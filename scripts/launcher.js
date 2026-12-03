@@ -28,6 +28,7 @@ const clients = new Set();
 let phase = 'starting'; // updating | update-failed | starting | running | stopped
 let server = null, updater = null, windowProc = null;
 let quitting = false;
+let stoppingOnPurpose = false; // Stop server was pressed (not a crash)
 
 function push(text, color = '', src = '') {
   const line = { text: String(text), color, src };
@@ -109,7 +110,9 @@ function startServer() {
     server = null;
     if (quitting) return;
     push('');
-    push(`The score server stopped${code ? ` (exit code ${code})` : ''}. The graphics are off until it is started again.`, 'Red');
+    if (stoppingOnPurpose) push('Score server stopped. The graphics are off until you press Start server.', 'Yellow');
+    else push(`The score server stopped${code ? ` (exit code ${code})` : ''}. The graphics are off until it is started again.`, 'Red');
+    stoppingOnPurpose = false;
     setPhase('stopped');
   });
 }
@@ -174,6 +177,7 @@ function windowGone() {
   }, 2500);
 }
 function confirmStop() {
+  if (!server && !updater) return Promise.resolve(true); // nothing running: just close
   if (process.env.SCORE_LAUNCHER_CONFIRM) return Promise.resolve(process.env.SCORE_LAUNCHER_CONFIRM === 'yes');
   if (!WIN) return Promise.resolve(true);
   const what = server ? 'Stop the score graphics?\n\nThe overlay, dock and replays stop working until you run update.bat again.'
@@ -215,6 +219,7 @@ const app = http.createServer((req, res) => {
     if (act === 'start') { if (!server && !updater) startServer(); }
     else if (act === 'retry-update') { if (!server && !updater) runUpdate(); }
     else if (act === 'restart') { stopServer().then(() => { push(''); startServer(); }); }
+    else if (act === 'stop') { if (server) { stoppingOnPurpose = true; push('Stopping the score server...', 'Cyan'); stopServer(); } }
     else if (act === 'open-dock') {
       const dock = `http://localhost:${serverPort()}/dock`;
       if (WIN) spawn('cmd.exe', ['/c', 'start', '""', dock], { windowsHide: true, detached: true, stdio: 'ignore' }).unref();
