@@ -63,6 +63,12 @@ test('starts the server, shows its output, restarts it; closing the window (afte
   assert.equal(L.p.exitCode, null, '...so that did not stop it');
   await post(base, 'restart', L.token);
   await until(() => w.lines.filter(l => /Score Overlays running/.test(l.text)).length >= 2);
+  await post(base, 'stop', L.token);
+  await until(() => w.phase === 'stopped');
+  assert.equal(await serverUp(L.sport), false, 'Stop server stops it');
+  assert.ok(w.lines.some(l => /Score server stopped\. The graphics are off until you press Start server/.test(l.text)));
+  await post(base, 'restart', L.token); // the same button reads "Start server" when stopped
+  await until(() => w.phase === 'running');
   w.ctrl.abort(); // the window is closed
   await L.exited;
   assert.equal(await serverUp(L.sport), false, 'server stopped with it');

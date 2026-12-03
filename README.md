@@ -51,7 +51,7 @@ are kept. If anything goes wrong, it stops and says why, without changing anythi
 ### The Score Overlays window
 `update.bat` and `start.bat` open a **Score Overlays** window instead of a black terminal. It shows everything the
 terminal used to: the update steps, then the server's messages, in colour. The top has the status (*Updating…*,
-*Running*, *Stopped*) and **Open the dock** / **Restart server**. If an update fails (e.g. no internet) it offers
+*Running*, *Stopped*) and **Open the dock**, **Restart server** and **Stop server** (asks first; the window stays open with **Start server**). If an update fails (e.g. no internet) it offers
 **Start without updating**, so a failed update never stops a match. Closing the window stops the score graphics,
 after asking first. Running `update.bat` again while it's open replaces the old window. The window uses Microsoft
 Edge (part of Windows); without Edge it opens in your browser. For troubleshooting, `update.bat terminal` and

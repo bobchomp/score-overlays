@@ -22,6 +22,8 @@
     padding: 8px 14px; border-radius: 8px; cursor: pointer; }
   button:hover { border-color: #47525e; }
   button.primary { background: #2f81f7; border-color: #2f81f7; color: #fff; }
+  button.danger { color: #ff7b72; border-color: #6e2b2b; }
+  button.danger:hover { border-color: #f85149; }
   button[hidden] { display: none; }
   #log { flex: 1; overflow-y: auto; margin: 0; padding: 12px 16px; font: 13px/1.5 Consolas, "Cascadia Mono", ui-monospace, monospace;
     white-space: pre-wrap; word-break: break-word; user-select: text; }
@@ -40,6 +42,7 @@
     <span class="grow"></span>
     <button id="b-retry" hidden>Try updating again</button>
     <button id="b-start" class="primary" hidden>Start without updating</button>
+    <button id="b-stop" class="danger" hidden>Stop server</button>
     <button id="b-restart" hidden>Restart server</button>
     <button id="b-dock" class="primary" hidden>Open the dock</button>
   </header>
@@ -69,12 +72,16 @@
     $('b-restart').hidden = !(p === 'running' || p === 'stopped');
     $('b-restart').textContent = p === 'stopped' ? 'Start server' : 'Restart server';
     $('b-dock').hidden = p !== 'running';
+    $('b-stop').hidden = p !== 'running';
   }
   const post = what => fetch(`/${what}`, { method: 'POST', headers: { 'x-token': token } });
   $('b-retry').onclick = () => post('retry-update');
   $('b-start').onclick = () => post('start');
   $('b-restart').onclick = () => post('restart');
   $('b-dock').onclick = () => post('open-dock');
+  $('b-stop').onclick = () => {
+    if (confirm('Stop the score graphics?\n\nThe overlay, dock and replays stop working until you press Start server.')) post('stop');
+  };
 
   const es = new EventSource(`/events?t=${token}`);
   es.addEventListener('hello', e => { const d = JSON.parse(e.data); log.textContent = ''; d.lines.forEach(add); phase(d.phase); });
