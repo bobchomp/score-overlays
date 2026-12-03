@@ -57,7 +57,6 @@ const OFFLINE_PAGE = `<!doctype html>
   .icon { width: 84px; height: 84px; margin: 0 auto 18px; }
   h1 { font-size: 24px; margin: 0 0 8px; }
   p { margin: 0 0 14px; color: #8b98a7; }
-  .retry { margin: 0; color: #e8edf2; font-weight: 600; }
   .help { margin-top: 22px; padding-top: 16px; border-top: 1px solid #2d3640; font-size: 14px; text-align: left; }
   .help b { color: #e8edf2; }
 </style>
@@ -74,7 +73,6 @@ const OFFLINE_PAGE = `<!doctype html>
     </svg>
     <h1>Match Control is offline</h1>
     <p>The score server isn't running on the streaming PC, or the PC is off or has lost its internet connection.</p>
-    <p class="retry">Refresh the page to try again.</p>
     <div class="help">
       <p>To bring it back, double-click <b>update.bat</b> on the streaming PC and leave its window open.</p>
       <p style="margin:0">The dock reopens here by itself once the server is back.</p>
