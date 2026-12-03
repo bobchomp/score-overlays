@@ -1,0 +1,255 @@
+// The "Score Overlays" window: update.bat / start.bat open this instead of a black terminal.
+//
+// A tiny local web page (only reachable from this PC) shown in a Microsoft Edge app window: it runs the updater
+// (with --update), then the score server, and shows everything they print, in colour. Closing the window asks
+// "Stop the score graphics?" first. No dependencies, so it works before "npm install".
+//
+//   node scripts/launcher.js [--update] [--no-window]
+//     --update     run scripts/update.ps1 first (what update.bat does)
+//     --no-window  don't open a window (tests; open the printed address yourself)
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawn, execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const args = new Set(process.argv.slice(2));
+const WANT_UPDATE = args.has('--update');
+const NO_WINDOW = args.has('--no-window');
+const LAUNCHER_PORT = Number(process.env.SCORE_LAUNCHER_PORT) || 47321;
+const TOKEN = crypto.randomBytes(16).toString('hex'); // every action must carry it (stops other web pages poking us)
+const WIN = process.platform === 'win32';
+
+// ------------------------------------------------------------------ state shown in the window
+const lines = []; // { text, color, src }
+const clients = new Set();
+let phase = 'starting'; // updating | update-failed | starting | running | stopped
+let server = null, updater = null, windowProc = null;
+let quitting = false;
+
+function push(text, color = '', src = '') {
+  const line = { text: String(text), color, src };
+  lines.push(line);
+  if (lines.length > 3000) lines.splice(0, lines.length - 3000);
+  broadcast('line', line);
+}
+function setPhase(p) { phase = p; broadcast('phase', { phase, port: serverPort() }); }
+function broadcast(type, data) {
+  const msg = `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (const res of clients) res.write(msg);
+}
+
+function serverPort() {
+  if (Number(process.env.PORT)) return Number(process.env.PORT); // .env never overrides a PORT already set
+  try {
+    const m = /^\s*PORT\s*=\s*(\d+)/m.exec(fs.readFileSync(path.join(ROOT, '.env'), 'utf8'));
+    if (m) return Number(m[1]);
+  } catch {}
+  return 3000;
+}
+
+/** Feed a child's output in line by line (the updater tags coloured lines as "@@Color@@text"). */
+function pipeLines(stream, src, defaultColor = '') {
+  let buf = '';
+  stream.setEncoding('utf8');
+  stream.on('data', d => {
+    buf += d;
+    const parts = buf.split(/\r?\n/);
+    buf = parts.pop();
+    for (const raw of parts) {
+      const m = /^@@(\w+)@@(.*)$/.exec(raw);
+      push(m ? m[2] : raw, m ? m[1] : defaultColor, src);
+    }
+  });
+  stream.on('end', () => { if (buf) push(buf, defaultColor, src); });
+}
+
+// ------------------------------------------------------------------ update, then the server
+function runUpdate() {
+  setPhase('updating');
+  const ps = WIN ? 'powershell.exe' : 'pwsh';
+  const script = process.env.SCORE_LAUNCHER_UPDATE_SCRIPT || path.join(ROOT, 'scripts', 'update.ps1'); // tests use a stand-in
+  updater = spawn(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script], {
+    cwd: ROOT, windowsHide: true, env: { ...process.env, SCORE_LAUNCHER: '1' },
+  });
+  pipeLines(updater.stdout, 'update');
+  pipeLines(updater.stderr, 'update', 'Red');
+  updater.on('error', err => { push(`Could not run the updater: ${err.message}`, 'Red'); updateDone(1); });
+  updater.on('exit', code => updateDone(code));
+}
+function updateDone(code) {
+  if (!updater) return;
+  updater = null;
+  if (quitting) return;
+  if (code === 0) { push(''); startServer(); return; }
+  push('');
+  push('The update did not finish, so the server was not started. See the messages above.', 'Red');
+  push('You can try again, or start the server without updating (it runs the version you already have).', 'Yellow');
+  setPhase('update-failed');
+}
+
+function startServer() {
+  if (server) return;
+  push('Starting the score server...', 'Cyan');
+  setPhase('starting');
+  if (!fs.existsSync(path.join(ROOT, 'node_modules'))) push('First run: dependencies are missing. Use update.bat, which installs them.', 'Yellow');
+  if (!fs.existsSync(path.join(ROOT, '.env')) && fs.existsSync(path.join(ROOT, '.env.example'))) {
+    fs.copyFileSync(path.join(ROOT, '.env.example'), path.join(ROOT, '.env'));
+    push('Created .env - edit it to set CONTROL_PIN and your OBS password.', 'Yellow');
+  }
+  server = spawn(process.execPath, [path.join(ROOT, 'server', 'index.js')], {
+    cwd: ROOT, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: { ...process.env, FORCE_COLOR: '0' },
+  });
+  pipeLines(server.stdout, 'server');
+  pipeLines(server.stderr, 'server', 'Yellow');
+  server.stdout.once('data', () => { if (server) setPhase('running'); });
+  server.on('exit', code => {
+    server = null;
+    if (quitting) return;
+    push('');
+    push(`The score server stopped${code ? ` (exit code ${code})` : ''}. The graphics are off until it is started again.`, 'Red');
+    setPhase('stopped');
+  });
+}
+
+/** Stop the server properly (it saves and stops its tunnel), forcing it after a few seconds. */
+function stopServer() {
+  return new Promise(resolve => {
+    if (!server) return resolve();
+    const s = server;
+    const timer = setTimeout(() => { try { s.kill(); } catch {} }, 5000);
+    s.once('exit', () => { clearTimeout(timer); resolve(); });
+    try { s.send('shutdown'); } catch { try { s.kill(); } catch {} }
+  });
+}
+
+async function quit() {
+  if (quitting) return;
+  quitting = true;
+  push('Stopping...', 'Cyan');
+  try { updater?.kill(); } catch {}
+  await stopServer();
+  broadcast('bye', {});
+  for (const res of clients) res.end();
+  try { windowProc?.kill(); } catch {}
+  setTimeout(() => process.exit(0), 300);
+}
+
+// ------------------------------------------------------------------ the window
+function edgePath() {
+  const candidates = [
+    `${process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)'}\\Microsoft\\Edge\\Application\\msedge.exe`,
+    `${process.env.ProgramFiles || 'C:\\Program Files'}\\Microsoft\\Edge\\Application\\msedge.exe`,
+    `${process.env.LOCALAPPDATA || ''}\\Microsoft\\Edge\\Application\\msedge.exe`,
+  ];
+  return candidates.find(p => fs.existsSync(p));
+}
+function openWindow() {
+  const url = `http://127.0.0.1:${LAUNCHER_PORT}/?t=${TOKEN}`;
+  if (NO_WINDOW) { console.log(`Score Overlays window: ${url}`); return; }
+  const edge = WIN && edgePath();
+  if (edge) {
+    // Its own profile, so this is a separate app window (not a tab in someone's browser).
+    const profile = path.join(process.env.LOCALAPPDATA || ROOT, 'ScoreOverlays', 'window');
+    windowProc = spawn(edge, [`--app=${url}`, `--user-data-dir=${profile}`, '--window-size=900,640', '--no-first-run', '--no-default-browser-check'], { detached: true, stdio: 'ignore' });
+    windowProc.unref();
+  } else if (WIN) {
+    spawn('cmd.exe', ['/c', 'start', '""', url], { windowsHide: true, detached: true, stdio: 'ignore' }).unref();
+  } else {
+    console.log(`Open ${url}`);
+  }
+}
+
+/** The window was closed: ask before stopping. "No" opens it again. */
+let closeTimer = null;
+function windowGone() {
+  clearTimeout(closeTimer);
+  closeTimer = setTimeout(async () => {
+    if (clients.size || quitting) return; // it came back (e.g. the page was reloaded)
+    const stop = await confirmStop();
+    if (clients.size || quitting) return;
+    if (stop) quit(); else openWindow();
+  }, 2500);
+}
+function confirmStop() {
+  if (process.env.SCORE_LAUNCHER_CONFIRM) return Promise.resolve(process.env.SCORE_LAUNCHER_CONFIRM === 'yes');
+  if (!WIN) return Promise.resolve(true);
+  const what = server ? 'Stop the score graphics?\n\nThe overlay, dock and replays stop working until you run update.bat again.'
+    : 'Stop updating and close Score Overlays?';
+  // A normal Windows question box, on top of other windows, with "No" as the safe default.
+  const ps = `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show('${what.replace(/'/g, "''")}', 'Score Overlays', 'YesNo', 'Warning', 'Button2', [System.Windows.Forms.MessageBoxOptions]::DefaultDesktopOnly)`;
+  return new Promise(resolve => {
+    execFile('powershell.exe', ['-NoProfile', '-Command', ps], { windowsHide: true }, (err, out) => resolve(!err && /Yes/.test(out)));
+  });
+}
+
+// ------------------------------------------------------------------ local web server for the window
+const PAGE = path.join(ROOT, 'scripts', 'launcher.html');
+const ICON = path.join(ROOT, 'public', 'assets', 'app-icon.png');
+
+const app = http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://x');
+  if (req.method === 'GET' && url.pathname === '/') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+    return fs.createReadStream(PAGE).pipe(res);
+  }
+  if (req.method === 'GET' && url.pathname === '/icon.png') {
+    res.writeHead(200, { 'content-type': 'image/png' });
+    return fs.createReadStream(ICON).pipe(res);
+  }
+  if (url.searchParams.get('t') !== TOKEN && req.headers['x-token'] !== TOKEN) { res.writeHead(403); return res.end(); }
+  if (req.method === 'GET' && url.pathname === '/events') {
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+    res.write(`event: hello\ndata: ${JSON.stringify({ lines, phase, port: serverPort() })}\n\n`);
+    clients.add(res);
+    clearTimeout(closeTimer);
+    req.on('close', () => { clients.delete(res); if (!clients.size) windowGone(); });
+    return;
+  }
+  if (req.method === 'POST') {
+    const act = url.pathname.slice(1);
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end('{"ok":true}');
+    if (act === 'start') { if (!server && !updater) startServer(); }
+    else if (act === 'retry-update') { if (!server && !updater) runUpdate(); }
+    else if (act === 'restart') { stopServer().then(() => { push(''); startServer(); }); }
+    else if (act === 'open-dock') {
+      const dock = `http://localhost:${serverPort()}/dock`;
+      if (WIN) spawn('cmd.exe', ['/c', 'start', '""', dock], { windowsHide: true, detached: true, stdio: 'ignore' }).unref();
+    } else if (act === 'handover') quit(); // a newer Score Overlays window is starting
+    return;
+  }
+  res.writeHead(404); res.end();
+});
+
+// One window at a time: if another is already running, it closes (and stops its server) for this one.
+function listen(triesLeft = 20) {
+  app.once('error', async err => {
+    if (err.code !== 'EADDRINUSE' || !triesLeft) { console.error(err); process.exit(1); }
+    if (triesLeft === 20) await askOldToQuit();
+    setTimeout(() => listen(triesLeft - 1), 500);
+  });
+  app.listen(LAUNCHER_PORT, '127.0.0.1', () => {
+    openWindow();
+    if (WANT_UPDATE) runUpdate(); else startServer();
+  });
+}
+function askOldToQuit() {
+  return new Promise(resolve => {
+    // The old window's token is unknown, so ask through its one token-free door: the page tells it to hand over.
+    const req = http.request({ host: '127.0.0.1', port: LAUNCHER_PORT, path: '/handover-request', method: 'POST', headers: { 'x-score-launcher': '1' } }, r => { r.resume(); r.on('end', resolve); });
+    req.on('error', resolve);
+    req.end();
+  });
+}
+// Token-free handover door (only from this PC): a second launch replaces the first. It needs a custom header,
+// which web pages can't send to us without our permission, so a website can't use it to stop the graphics.
+app.prependListener('request', req => {
+  if (req.method === 'POST' && req.url === '/handover-request' && req.headers['x-score-launcher'] === '1') req.url = `/handover?t=${TOKEN}`;
+});
+
+listen();
+process.on('SIGINT', quit);
+process.on('SIGTERM', quit);

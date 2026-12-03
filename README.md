@@ -48,6 +48,15 @@ server again. The overlay in OBS and the dock reload themselves. If you've edite
 as an example team), they're backed up to `data\update-backup\<date>\` first. Your teams, theme, match and replays
 are kept. If anything goes wrong, it stops and says why, without changing anything else.
 
+### The Score Overlays window
+`update.bat` and `start.bat` open a **Score Overlays** window instead of a black terminal. It shows everything the
+terminal used to: the update steps, then the server's messages, in colour. The top has the status (*Updating…*,
+*Running*, *Stopped*) and **Open the dock** / **Restart server**. If an update fails (e.g. no internet) it offers
+**Start without updating**, so a failed update never stops a match. Closing the window stops the score graphics,
+after asking first. Running `update.bat` again while it's open replaces the old window. The window uses Microsoft
+Edge (part of Windows); without Edge it opens in your browser. For troubleshooting, `update.bat terminal` and
+`start.bat terminal` still run everything in a terminal as before.
+
 ## 2. Set up OBS (once)
 
 OBS Studio 28 or newer.
@@ -172,7 +181,7 @@ PUBLIC_URL=https://scores.yourdomain.com
 ```
 then run `update.bat`. The first time it installs `cloudflared` (Windows may ask to allow it), and after that every
 `update.bat` updates it to the latest version (the pre-match check shows which version is running). From then on the
-tunnel starts and stops with the server (`start.bat` and `update.bat`), the server window shows the address, and
+tunnel starts and stops with the server (`start.bat` and `update.bat`), the Score Overlays window shows the address, and
 the pre-match check shows **remote access on** under *Graphics server*. If the tunnel drops it reconnects by itself;
 the graphics never depend on it.
 
@@ -200,7 +209,7 @@ within 10 seconds. A dock that's already open keeps showing its own *Disconnecte
 
 Start with **Settings → Pre-match check**: it catches most setup problems and says how to fix them.
 
-- **Dock shows DISCONNECTED:** the server isn't running. Run `start.bat`. Pages reconnect by themselves.
+- **Dock shows DISCONNECTED:** the server isn't running. Run `update.bat`. Pages reconnect by themselves.
 - **"ANOTHER PROGRAM IS USING PORT" in the server window,** or "connection was reset" in the browser: another app is on
   that port. Set e.g. `PORT=3080` in `.env`, restart, and change the overlay/dock URLs in OBS to `:3080`.
 - **"Port … is already in use":** the server is already running in another window.
@@ -213,7 +222,7 @@ server/    index.js (HTTP + WebSocket), store.js + actions.js (match state, undo
            replays.js + highlights.js (replays, reel), health.js (pre-match check), api.js, demo.js, build.js
 public/    overlay/, dock/, setup/, shared/ (code used by server and pages), assets/ (fonts, logos)
 config/    default theme, example teams        data/  live state, theme, replays (not in git)
-scripts/   update.ps1 (used by update.bat)     test/  npm test, plus updater.ps1 (Windows dry run)
+scripts/   update.ps1 (used by update.bat), launcher.js + launcher.html (the Score Overlays window)     test/  npm test, plus updater.ps1 (Windows dry run)
 ```
 
 `npm test` runs the test suite (simulated OBS instances, real ffmpeg). GitHub Actions runs it on Windows and Linux on

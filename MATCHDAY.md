@@ -7,7 +7,7 @@ A short checklist for running a match. Setup and reference are in [README.md](RE
 
 1. **Start everything**
    - Main OBS, then the Replay OBS (if you're using replays), and click **Start Replay Buffer** in it.
-   - Double-click **`start.bat`**. Leave the black server window open all match.
+   - Double-click **`update.bat`**. It updates, then starts the server in the **Score Overlays** window. Leave that window open all match.
 2. **Pick the teams.** In the dock, open the **Lineups** tab:
    - Choose home and away, the competition, and kit colours if there's a clash.
    - Tick **XI / SUB** for each player and pick the captain.
@@ -40,10 +40,10 @@ A short checklist for running a match. Setup and reference are in [README.md](RE
 - **Highlights:** reorder the replay queue if you like, then **🎬 Make highlights reel** (under the queue).
   **Show in folder** opens the finished MP4.
 - **Event log:** **Settings → Export CSV / JSON** for a minute-by-minute record.
-- Close the server window when you're done. Everything is saved and comes back next time.
+- Close the Score Overlays window when you're done (say Yes when it asks). Everything is saved and comes back next time.
 
 ## If something goes wrong live
 
-- **Dock says DISCONNECTED:** the server window was closed. Run `start.bat` again. Everything comes back as it was, clock included.
+- **Dock says DISCONNECTED:** the Score Overlays window was closed. Run `update.bat` again. Everything comes back as it was, clock included.
 - **Graphics missing in OBS:** look at **Settings → Pre-match check**. It says what's wrong, and **Refresh overlay in OBS** fixes an out-of-date overlay.
 - **Replay buttons greyed out:** the reason is shown above them (usually the Replay OBS is closed, or its Replay Buffer is stopped). The rest of the graphics carry on as normal.

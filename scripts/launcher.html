@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Score Overlays</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/icon.png">
+<style>
+  :root { --bg: #0d1117; --card: #161b22; --line: #2d3640; --text: #e8edf2; --muted: #8b98a7; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--card); }
+  header img { width: 34px; height: 34px; border-radius: 8px; }
+  h1 { font-size: 17px; margin: 0; }
+  .pill { font-weight: 700; font-size: 13px; padding: 4px 12px; border-radius: 999px; border: 1px solid; white-space: nowrap; }
+  .pill.updating, .pill.starting { color: #9ecbff; border-color: #2f81f7; background: #0e2a52; }
+  .pill.running { color: #bff0cc; border-color: #2ea043; background: #123d22; }
+  .pill.update-failed, .pill.stopped { color: #ffb3ae; border-color: #f85149; background: #4a1416; }
+  .grow { flex: 1; }
+  button { appearance: none; border: 1px solid var(--line); background: #1f2630; color: var(--text); font: 600 14px "Segoe UI", system-ui, sans-serif;
+    padding: 8px 14px; border-radius: 8px; cursor: pointer; }
+  button:hover { border-color: #47525e; }
+  button.primary { background: #2f81f7; border-color: #2f81f7; color: #fff; }
+  button[hidden] { display: none; }
+  #log { flex: 1; overflow-y: auto; margin: 0; padding: 12px 16px; font: 13px/1.5 Consolas, "Cascadia Mono", ui-monospace, monospace;
+    white-space: pre-wrap; word-break: break-word; user-select: text; }
+  #log div { min-height: 1.5em; }
+  .c-Cyan { color: #58c4dc; } .c-Green { color: #3fb950; } .c-Yellow { color: #f2cc60; } .c-Red { color: #ff7b72; }
+  .c-White { color: #fff; } .c-DarkGray, .c-Gray { color: #c9d1d9; } .c-Magenta { color: #d2a8ff; }
+  footer { padding: 8px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; background: var(--card); }
+  #gone { position: fixed; inset: 0; background: var(--bg); display: none; align-items: center; justify-content: center; font-size: 16px; color: var(--muted); }
+</style>
+</head>
+<body>
+  <header>
+    <img src="/icon.png" alt="">
+    <h1>Score Overlays</h1>
+    <span class="pill starting" id="pill">Starting…</span>
+    <span class="grow"></span>
+    <button id="b-retry" hidden>Try updating again</button>
+    <button id="b-start" class="primary" hidden>Start without updating</button>
+    <button id="b-restart" hidden>Restart server</button>
+    <button id="b-dock" class="primary" hidden>Open the dock</button>
+  </header>
+  <div id="log" aria-live="polite"></div>
+  <footer>Leave this window open during the match. Closing it stops the score graphics (it asks first).</footer>
+  <div id="gone">Score Overlays has stopped. You can close this window.</div>
+<script>
+  const token = new URLSearchParams(location.search).get('t');
+  const log = document.getElementById('log');
+  const $ = id => document.getElementById(id);
+  const PHASE = {
+    updating: 'Updating…', starting: 'Starting…', running: 'Running', stopped: 'Stopped', 'update-failed': 'Update failed',
+  };
+
+  function add(line) {
+    const stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 30; // follow new lines unless you scrolled up
+    const div = document.createElement('div');
+    if (line.color) div.className = `c-${line.color}`;
+    div.textContent = line.text;
+    log.appendChild(div);
+    if (stick) log.scrollTop = log.scrollHeight;
+  }
+  function phase(p) {
+    $('pill').className = `pill ${p}`;
+    $('pill').textContent = PHASE[p] || p;
+    $('b-retry').hidden = $('b-start').hidden = p !== 'update-failed';
+    $('b-restart').hidden = !(p === 'running' || p === 'stopped');
+    $('b-restart').textContent = p === 'stopped' ? 'Start server' : 'Restart server';
+    $('b-dock').hidden = p !== 'running';
+  }
+  const post = what => fetch(`/${what}`, { method: 'POST', headers: { 'x-token': token } });
+  $('b-retry').onclick = () => post('retry-update');
+  $('b-start').onclick = () => post('start');
+  $('b-restart').onclick = () => post('restart');
+  $('b-dock').onclick = () => post('open-dock');
+
+  const es = new EventSource(`/events?t=${token}`);
+  es.addEventListener('hello', e => { const d = JSON.parse(e.data); log.textContent = ''; d.lines.forEach(add); phase(d.phase); });
+  es.addEventListener('line', e => add(JSON.parse(e.data)));
+  es.addEventListener('phase', e => phase(JSON.parse(e.data).phase));
+  es.addEventListener('bye', () => { es.close(); $('gone').style.display = 'flex'; setTimeout(() => window.close(), 800); });
+</script>
+</body>
+</html>
