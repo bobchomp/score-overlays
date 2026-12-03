@@ -178,6 +178,24 @@ the graphics never depend on it.
 
 The PIN still protects every control. A visitor guessing PINs only locks themselves out, not you.
 
+### Offline page (optional)
+
+When the streaming PC or the score server is off, the remote address would show Cloudflare's "Error 1033". A small
+Cloudflare Worker (free) shows our own page instead: *Match Control is offline*, with how to bring it back. It checks
+every 10 seconds and opens the dock by itself once the server is running again. When the server is up, the Worker
+just passes everything through.
+
+1. Cloudflare dashboard → **Compute → Workers & Pages → Create → Create Worker** (the *Hello World* one). Name it
+   e.g. `score-offline` and **Deploy**.
+2. **Edit code**, delete everything there, paste the whole of `cloudflare/offline-worker.js` from this folder, and
+   **Deploy** again.
+3. In the Worker: **Settings → Domains & Routes → Add → Route**. Zone: your domain. Route: your address followed by
+   `/*`, e.g. `score-aepcgs4.rossmackenzie.co.uk/*`. Failure mode: **Fail open** (if Workers ever had a problem, visitors
+   still reach the dock). **Add route**.
+
+To test: close the score server window and open the address; start it again and the page should switch to the dock
+within 10 seconds. A dock that's already open keeps showing its own *Disconnected* banner until the server is back.
+
 ## Troubleshooting
 
 Start with **Settings → Pre-match check**: it catches most setup problems and says how to fix them.
