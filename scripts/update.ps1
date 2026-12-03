@@ -15,11 +15,17 @@ $ErrorActionPreference = 'Continue'   # we check every git/npm exit code ourselv
 if ($Folder) { $root = (Resolve-Path $Folder).Path } else { $root = Split-Path -Parent $PSScriptRoot }
 Set-Location $root
 
-function Say([string]$msg, [string]$color = 'Gray') { Write-Host $msg -ForegroundColor $color }
+# In the Score Overlays window (scripts/launcher.js) each line is tagged with its colour, e.g. "@@Green@@Updated.",
+# so the window can show the same colours. In a normal terminal it prints in colour as before.
+function Say([string]$msg, [string]$color = 'Gray') {
+  if ($env:SCORE_LAUNCHER -eq '1') {
+    foreach ($line in ($msg -split "`r?`n")) { [Console]::Out.WriteLine("@@$color@@$line") }
+  } else { Write-Host $msg -ForegroundColor $color }
+}
 function Fail([string]$msg) {
-  Write-Host ''
-  Write-Host "UPDATE STOPPED: $msg" -ForegroundColor Red
-  Write-Host 'Nothing else was changed. Send a screenshot of this window if you need help.' -ForegroundColor Red
+  Say ''
+  Say "UPDATE STOPPED: $msg" 'Red'
+  Say 'Nothing else was changed. Send a screenshot of this window if you need help.' 'Red'
   exit 1
 }
 function Run-Git([string[]]$GitArgs) {

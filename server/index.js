@@ -329,3 +329,9 @@ function shutdown() {
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+// Started by the Score Overlays window (scripts/launcher.js): it asks us to stop, and if the window's helper
+// goes away we stop too (as closing the old terminal window did).
+if (process.send) {
+  process.on('message', m => { if (m === 'shutdown') shutdown(); });
+  process.on('disconnect', shutdown);
+}
