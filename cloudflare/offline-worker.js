@@ -77,12 +77,12 @@ const OFFLINE_PAGE = `<!doctype html>
       <text x="42" y="72" text-anchor="middle" font-family="-apple-system, system-ui, sans-serif" font-weight="800" font-size="17" fill="#0f1722">1–0</text>
     </svg>
     <h1>Match Control is offline</h1>
-    <p>The score server on the streaming PC isn't running, or the PC is off or not connected to the internet.</p>
+    <p>The score server isn't running on the streaming PC, or the PC is off or has lost its internet connection.</p>
     <div class="status" id="status"><span class="dot"></span><span id="status-text">Checking again in 10 s…</span></div>
     <div><button type="button" id="retry">Try now</button></div>
     <div class="help">
-      <p><b>To bring it back:</b> on the streaming PC, double-click <b>start.bat</b> (or run <b>update.bat</b>) and leave its window open.</p>
-      <p style="margin:0">This page keeps checking and opens the dock by itself as soon as it's back.</p>
+      <p>To bring it back, double-click <b>start.bat</b> on the streaming PC (or run <b>update.bat</b>) and leave its window open.</p>
+      <p style="margin:0">The dock reopens here by itself once the server is back.</p>
     </div>
   </div>
 <script>
