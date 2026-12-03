@@ -10,7 +10,7 @@ or your phone.
 - **Graphics:** scorebug (clock, added time, red cards, aggregate), goal sting and scorer, cards, subs, kick-off /
   half-time / full-time boards, lineups, text lower thirds, penalty shootout tracker, REPLAY bug and wipe.
 - **Control dock:** squad pickers (no typing names mid-match), undo, pre-match check, everything saves by itself.
-- **Replays** (optional): instant replays from a second OBS, a clip queue, and a highlights reel after the match.
+- **Replays** (optional): instant replays from a second OBS, and a clip queue. Each match's clips are saved in their own folder, ready for an editor such as DaVinci Resolve.
 - **Reliable:** all state is saved on every change. Refresh any page or restart the server and everything comes
   back, clock included. **No internet needed** at match time.
 
@@ -219,11 +219,11 @@ Start with **Settings → Pre-match check**: it catches most setup problems and 
 
 ```
 server/    index.js (HTTP + WebSocket), store.js + actions.js (match state, undo), obs.js (obs-websocket),
-           replays.js + highlights.js (replays, reel), health.js (pre-match check), api.js, demo.js, build.js
+           replays.js (replays), health.js (pre-match check), api.js, demo.js, build.js
 public/    overlay/, dock/, setup/, shared/ (code used by server and pages), assets/ (fonts, logos)
 config/    default theme, example teams        data/  live state, theme, replays (not in git)
 scripts/   update.ps1 (used by update.bat), launcher.js + launcher.html (the Score Overlays window)     test/  npm test, plus updater.ps1 (Windows dry run)
 ```
 
-`npm test` runs the test suite (simulated OBS instances, real ffmpeg). GitHub Actions runs it on Windows and Linux on
+`npm test` runs the test suite (simulated OBS instances). GitHub Actions runs it on Windows and Linux on
 every push, along with a dry run of the updater in Windows PowerShell.
