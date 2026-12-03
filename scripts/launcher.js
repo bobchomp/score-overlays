@@ -137,6 +137,7 @@ async function quit() {
   broadcast('bye', {});
   for (const res of clients) res.end();
   try { windowProc?.kill(); } catch {}
+  asker.stop();
   setTimeout(() => process.exit(0), 300);
 }
 
@@ -174,7 +175,7 @@ function windowGone() {
     const stop = await confirmStop();
     if (clients.size || quitting) return;
     if (stop) quit(); else openWindow();
-  }, 2500);
+  }, 700); // long enough for a page reload to reconnect, short enough to feel immediate
 }
 function confirmStop() {
   if (!server && !updater) return Promise.resolve(true); // nothing running: just close
@@ -182,12 +183,64 @@ function confirmStop() {
   if (!WIN) return Promise.resolve(true);
   const what = server ? 'Stop the score graphics?\n\nThe overlay, dock and replays stop working until you run update.bat again.'
     : 'Stop updating and close Score Overlays?';
-  // A normal Windows question box, on top of other windows, with "No" as the safe default.
-  const ps = `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show('${what.replace(/'/g, "''")}', 'Score Overlays', 'YesNo', 'Warning', 'Button2', [System.Windows.Forms.MessageBoxOptions]::DefaultDesktopOnly)`;
-  return new Promise(resolve => {
-    execFile('powershell.exe', ['-NoProfile', '-Command', ps], { windowsHide: true }, (err, out) => resolve(!err && /Yes/.test(out)));
-  });
+  return asker.ask(what);
 }
+
+// A normal Windows question box, on top of other windows, with "No" as the safe default. PowerShell takes a few
+// seconds to start and load the dialog code, so one is started in the background ahead of time and waits; asking
+// then shows the box straight away. If that helper isn't available, a fresh PowerShell is used (slower).
+const ASKER_SCRIPT = `
+Add-Type -AssemblyName System.Windows.Forms
+while ($true) {
+  $line = [Console]::In.ReadLine()
+  if ($line -eq $null) { break }
+  $msg = $line.Replace('\\n', [Environment]::NewLine)
+  $r = [System.Windows.Forms.MessageBox]::Show($msg, 'Score Overlays', 'YesNo', 'Warning', 'Button2', [System.Windows.Forms.MessageBoxOptions]::DefaultDesktopOnly)
+  [Console]::Out.WriteLine([string]$r)
+}`;
+const asker = {
+  proc: null, out: '', waiting: null,
+  warm() {
+    if (!WIN || this.proc) return;
+    // Tests can't click a box, so SCORE_LAUNCHER_ASKER_FAKE answers for it (everything else is the real thing).
+    const script = process.env.SCORE_LAUNCHER_ASKER_FAKE
+      ? ASKER_SCRIPT.replace(/\[System\.Windows\.Forms\.MessageBox\]::Show\([^\n]*\)/, `'${process.env.SCORE_LAUNCHER_ASKER_FAKE === 'yes' ? 'Yes' : 'No'}'`)
+      : ASKER_SCRIPT;
+    const encoded = Buffer.from(script, 'utf16le').toString('base64');
+    const p = spawn('powershell.exe', ['-NoProfile', '-NoLogo', '-NonInteractive', '-EncodedCommand', encoded], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+    this.proc = p;
+    p.stdout.setEncoding('utf8');
+    p.stdout.on('data', d => {
+      this.out += d;
+      const i = this.out.indexOf('\n');
+      if (i < 0 || !this.waiting) return;
+      const answer = this.out.slice(0, i).trim();
+      this.out = '';
+      const w = this.waiting; this.waiting = null;
+      w(answer === 'Yes');
+    });
+    const gone = () => { if (this.proc === p) this.proc = null; if (this.waiting) { const w = this.waiting; this.waiting = null; w(null); } };
+    p.on('exit', gone);
+    p.on('error', gone);
+  },
+  async ask(text) {
+    this.warm();
+    if (this.proc && !this.waiting) {
+      const answer = await new Promise(resolve => {
+        this.waiting = resolve;
+        this.out = '';
+        this.proc.stdin.write(`${text.replace(/\r?\n/g, '\\n')}\n`);
+      });
+      if (answer !== null) return answer;
+    }
+    // Fallback: a one-off PowerShell (takes a few seconds to appear).
+    const ps = `Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show('${text.replace(/'/g, "''")}', 'Score Overlays', 'YesNo', 'Warning', 'Button2', [System.Windows.Forms.MessageBoxOptions]::DefaultDesktopOnly)`;
+    return new Promise(resolve => {
+      execFile('powershell.exe', ['-NoProfile', '-Command', ps], { windowsHide: true }, (err, out) => resolve(!err && /Yes/.test(out)));
+    });
+  },
+  stop() { try { this.proc?.stdin.end(); this.proc?.kill(); } catch {} },
+};
 
 // ------------------------------------------------------------------ local web server for the window
 const PAGE = path.join(ROOT, 'scripts', 'launcher.html');
@@ -238,6 +291,7 @@ function listen(triesLeft = 20) {
   });
   app.listen(LAUNCHER_PORT, '127.0.0.1', () => {
     openWindow();
+    if (!process.env.SCORE_LAUNCHER_CONFIRM) asker.warm(); // have the close question ready before it's needed
     if (WANT_UPDATE) runUpdate(); else startServer();
   });
 }

@@ -101,3 +101,15 @@ test('a failed update says so and offers to start anyway; a second launch takes 
   L2.p.kill('SIGTERM');
   await L2.exited;
 });
+
+test('Windows: the close question is ready in advance, so it appears straight away', { skip: process.platform !== 'win32' }, async () => {
+  const L = await launch([], { SCORE_LAUNCHER_ASKER_FAKE: 'yes' }); // the real background PowerShell; only the click is automatic
+  const w = watch(L.url, L.token);
+  await until(() => w.phase === 'running');
+  await new Promise(r => setTimeout(r, 4000)); // give the background PowerShell time to get ready, as in real use
+  const closedAt = Date.now();
+  w.ctrl.abort(); // close the window
+  await L.exited;
+  const ms = Date.now() - closedAt;
+  assert.ok(ms < 3500, `answered and stopped ${ms} ms after closing`);
+});
