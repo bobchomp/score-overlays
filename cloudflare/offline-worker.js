@@ -48,22 +48,18 @@ const OFFLINE_PAGE = `<!doctype html>
   html, body { height: 100%; }
   body { margin: 0; background: #0d1117; color: #e8edf2; font: 16px/1.45 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
     display: -webkit-box; display: flex; -webkit-box-align: center; align-items: center; -webkit-box-pack: center; justify-content: center; }
-  .card { width: 100%; max-width: 520px; margin: 20px; background: #161b22; border: 1px solid #2d3640; border-radius: 14px; padding: 28px 26px;
-    box-shadow: 0 20px 50px rgba(0,0,0,.45); text-align: center; }
+  .card { position: relative; overflow: hidden; width: 100%; max-width: 520px; margin: 20px; background: #161b22; border: 1px solid #2d3640;
+    border-radius: 14px; padding: 28px 26px; box-shadow: 0 20px 50px rgba(0,0,0,.45); text-align: center; }
+  /* time until the next check: a line along the bottom that shrinks from the right */
+  .timer { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #f2cc60;
+    -webkit-transform-origin: left center; transform-origin: left center; }
+  .timer.back { background: #2ea043; }
   .icon { width: 84px; height: 84px; margin: 0 auto 18px; }
   h1 { font-size: 24px; margin: 0 0 8px; }
   p { margin: 0 0 14px; color: #8b98a7; }
-  .status { display: inline-block; margin-top: 6px; padding: 8px 14px; border-radius: 999px; background: #3d2e05; border: 1px solid #c99a14;
-    color: #f2cc60; font-weight: 700; font-size: 14px; }
-  .status.back { background: #123d22; border-color: #2ea043; color: #bff0cc; }
-  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #f2cc60; margin-right: 8px; vertical-align: 1px;
-    -webkit-animation: pulse 1.4s infinite; animation: pulse 1.4s infinite; }
-  .back .dot { background: #2ea043; -webkit-animation: none; animation: none; }
-  @-webkit-keyframes pulse { 50% { opacity: .25; } } @keyframes pulse { 50% { opacity: .25; } }
+  .retry { margin: 0; color: #e8edf2; font-weight: 600; }
   .help { margin-top: 22px; padding-top: 16px; border-top: 1px solid #2d3640; font-size: 14px; text-align: left; }
   .help b { color: #e8edf2; }
-  button { -webkit-appearance: none; appearance: none; margin-top: 18px; border: 1px solid #2f81f7; background: #2f81f7; color: #fff;
-    font: 600 15px -apple-system, system-ui, sans-serif; padding: 12px 18px; border-radius: 8px; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -78,41 +74,50 @@ const OFFLINE_PAGE = `<!doctype html>
     </svg>
     <h1>Match Control is offline</h1>
     <p>The score server isn't running on the streaming PC, or the PC is off or has lost its internet connection.</p>
-    <div class="status" id="status"><span class="dot"></span><span id="status-text">Checking again in 10 s…</span></div>
-    <div><button type="button" id="retry">Try now</button></div>
+    <p class="retry">Refresh the page to try again.</p>
     <div class="help">
       <p>To bring it back, double-click <b>start.bat</b> on the streaming PC (or run <b>update.bat</b>) and leave its window open.</p>
       <p style="margin:0">The dock reopens here by itself once the server is back.</p>
     </div>
+    <div class="timer" id="timer"></div>
   </div>
 <script>
 (function () {
-  var left = 10, busy = false;
-  var text = document.getElementById('status-text');
+  var WAIT = 10000, busy = false, next = null;
+  var bar = document.getElementById('timer');
+  function setBar(scale, ms) {
+    var t = ms ? '-webkit-transform ' + ms + 'ms linear, transform ' + ms + 'ms linear' : 'none';
+    bar.style.webkitTransition = t; bar.style.transition = t;
+    bar.style.webkitTransform = 'scaleX(' + scale + ')'; bar.style.transform = 'scaleX(' + scale + ')';
+  }
+  // Full line, then shrink to nothing over 10 seconds; check when it runs out.
+  function wait() {
+    clearTimeout(next);
+    setBar(1, 0);
+    void bar.offsetWidth; // start the shrink from full width
+    setBar(0, WAIT);
+    next = setTimeout(check, WAIT);
+  }
   function check() {
     if (busy) return;
     busy = true;
-    text.textContent = 'Checking…';
+    clearTimeout(next);
+    setBar(0, 0);
     var x = new XMLHttpRequest();
     x.open('GET', location.href, true);
     x.setRequestHeader('Accept', 'application/json');
     x.onload = function () {
       busy = false;
       if (x.status > 0 && x.status < 500 && !x.getResponseHeader('x-score-offline')) {
-        document.getElementById('status').className = 'status back';
-        text.textContent = 'Back online, opening…';
+        bar.className = 'timer back';
+        setBar(1, 0);
         location.reload();
-      } else { left = 10; }
+      } else wait();
     };
-    x.onerror = function () { busy = false; left = 10; };
+    x.onerror = function () { busy = false; wait(); };
     x.send();
   }
-  setInterval(function () {
-    if (busy) return;
-    left -= 1;
-    if (left <= 0) check(); else text.textContent = 'Checking again in ' + left + ' s…';
-  }, 1000);
-  document.getElementById('retry').onclick = check;
+  wait();
 })();
 </script>
 </body>
