@@ -4,8 +4,8 @@ Local football match graphics and instant replays for OBS. A small Node server o
 OBS shows the graphics as a Browser Source, and you run everything from a control dock in OBS, a browser window,
 or your phone.
 
-**Running a match? Use [MATCHDAY.md](MATCHDAY.md).** This page is setup and reference. Replays are set up in
-[REPLAYS.md](REPLAYS.md).
+**Setting up for the first time? Follow [SETUP.md](SETUP.md)**, step by step. **Running a match? Use
+[MATCHDAY.md](MATCHDAY.md).** This page is the full reference; replays are covered in [REPLAYS.md](REPLAYS.md).
 
 - **Graphics:** scorebug (clock, added time, red cards, aggregate), goal sting and scorer, cards, subs, kick-off /
   half-time / full-time boards, lineups, text lower thirds, penalty shootout tracker, REPLAY bug and wipe.
@@ -24,8 +24,8 @@ or your phone.
    cd $HOME\Documents
    git clone https://github.com/bobchomp/score-overlays.git
    ```
-3. Double-click **`start.bat`** in the new folder. The first run installs everything and creates a `.env` file.
-4. Open `.env` in Notepad, set these, then restart (close the server window and run `start.bat` again):
+3. Double-click **`update.bat`** in the new folder. The first run installs everything and creates a `.env` file.
+4. Open `.env` in Notepad, set these, then click **Restart server** in the Score Overlays window:
    ```ini
    PORT=3000                  # change if another program uses 3000 (the server warns you)
    CONTROL_PIN=your-pin-here  # needed for the dock, setup screen and Stream Deck

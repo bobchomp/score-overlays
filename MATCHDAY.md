@@ -38,7 +38,6 @@ A short checklist for running a match. Setup and reference are in [README.md](RE
 ## After the match
 
 - **Highlights:** the match's replay clips are in their own folder inside the Replay OBS recording folder (e.g. `2026-11-24 Ross County v Airdrie`), ready to bring into DaVinci Resolve.
-  **Show in folder** opens the finished MP4.
 - **Event log:** **Settings → Export CSV / JSON** for a minute-by-minute record.
 - Close the Score Overlays window when you're done (say Yes when it asks). Everything is saved and comes back next time.
 
