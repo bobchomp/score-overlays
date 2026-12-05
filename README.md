@@ -136,6 +136,16 @@ The dock has three tabs: **Live**, **Lineups** (teams, starting XI, formation, c
 - Badges are stored in `public/assets/logos/`. Fonts live in `public/assets/fonts/<Font Name>/<weight>.woff2`: drop in a
   folder and restart to add one.
 
+### Moving to another device (backup)
+**Settings → General → Backup & move to another device.** **⬇ Export settings** downloads one file
+(`score-overlays-settings-<date>.json`) with your teams and squads, every badge image, the theme, the options, the
+replay settings and the current match. On the other device, **⬆ Import settings…** shows what's in the file, then
+lets you **Add and update** teams (others on that device are kept) or **Replace all teams**, and choose whether to
+load the match too (Undo brings that device's previous match back). Passwords, the PIN and the remote-access key
+aren't in the file: set those in `.env` and Replay settings on each device. A badge with the same name but a different
+picture on the other device is kept; the imported one is saved under a new name. Fonts you added yourself to
+`public/assets/fonts` aren't included: copy that folder across if you use one.
+
 ## 5. Stream Deck / Bitfocus Companion
 
 **Turned off by default.** To use these, add `STREAM_DECK_API=on` to `.env` and restart the server. Until then they

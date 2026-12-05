@@ -1,0 +1,144 @@
+// Settings backup: export everything that makes up this setup into one file, and import it on another device.
+//
+// In the file: teams (squads, colours, managers, formations), every badge image, the theme, the dock's options,
+// the replay settings and the current match. Left out on purpose: passwords, the PIN and the remote-access key
+// (.env and the replay OBS passwords), so the file is safe to send or keep anywhere. Those are set once per device.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { LOGOS_DIR, listTeams, saveTeam, deleteTeam, loadTheme, saveTheme } from './config.js';
+
+export const BACKUP_KIND = 'score-overlays-backup';
+const LOGO_URL = '/assets/logos/';
+const IMAGE_EXT = /\.(png|jpe?g|svg|webp|gif)$/i;
+
+export function exportBackup({ store, replays, commit = null }) {
+  const logos = {};
+  for (const f of fs.readdirSync(LOGOS_DIR)) {
+    if (IMAGE_EXT.test(f)) logos[f] = fs.readFileSync(path.join(LOGOS_DIR, f)).toString('base64');
+  }
+  let replaySettings = null;
+  try {
+    replaySettings = structuredClone(replays.settings);
+    delete replaySettings.main?.password;
+    delete replaySettings.replay?.password;
+    delete replaySettings.shortcuts;
+  } catch { replaySettings = null; }
+  const state = structuredClone(store.state);
+  return {
+    kind: BACKUP_KIND,
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    appVersion: commit,
+    teams: listTeams(),
+    theme: loadTheme(),
+    options: state.settings,
+    replaySettings,
+    match: { state },
+    logos,
+  };
+}
+
+/** What's in a backup, for the "are you sure?" step. */
+export function describeBackup(b) {
+  checkBackup(b);
+  const st = b.match?.state;
+  const score = st ? scoreOf(st) : null;
+  return {
+    exportedAt: b.exportedAt,
+    teams: (b.teams || []).map(t => t.name),
+    hasTheme: !!b.theme,
+    hasOptions: !!b.options,
+    hasReplaySettings: !!b.replaySettings,
+    match: st?.teams?.home?.id ? `${st.teams.home.name} ${score.home}–${score.away} ${st.teams.away.name}` : null,
+    logos: Object.keys(b.logos || {}).length,
+  };
+}
+
+/**
+ * Bring a backup in. teamsMode: 'merge' (add and update teams) or 'replace' (end up with exactly the file's teams).
+ * includeMatch: replace the current match with the one in the file.
+ */
+export function importBackup(b, { store, replays, onThemeChange, teamsMode = 'merge', includeMatch = false }) {
+  checkBackup(b);
+  const done = [];
+
+  // Badges first, so teams and the theme can point at them. A file with the same name but different content
+  // on this device is kept: the imported one gets a new name, and everything that used it follows.
+  const rename = new Map();
+  for (const [name, data] of Object.entries(b.logos || {})) {
+    const base = path.basename(name);
+    if (!IMAGE_EXT.test(base)) continue;
+    const buf = Buffer.from(String(data), 'base64');
+    let target = base;
+    for (let n = 2; fs.existsSync(path.join(LOGOS_DIR, target)) && !sameFile(path.join(LOGOS_DIR, target), buf); n++) {
+      target = base.replace(IMAGE_EXT, m => `-${n}${m}`);
+    }
+    if (!fs.existsSync(path.join(LOGOS_DIR, target))) fs.writeFileSync(path.join(LOGOS_DIR, target), buf);
+    if (target !== base) rename.set(LOGO_URL + base, LOGO_URL + target);
+  }
+  const logo = url => rename.get(url) || url;
+  if (Object.keys(b.logos || {}).length) done.push(`${Object.keys(b.logos).length} badge image(s)`);
+
+  // Teams
+  if (Array.isArray(b.teams)) {
+    const incoming = new Set();
+    for (const t of b.teams) {
+      const saved = saveTeam({ ...t, logo: logo(t.logo || '') });
+      incoming.add(saved.id);
+    }
+    let removed = 0;
+    if (teamsMode === 'replace') {
+      for (const t of listTeams()) if (!incoming.has(t.id)) { deleteTeam(t.id); removed++; }
+    }
+    done.push(`${b.teams.length} team(s)${teamsMode === 'replace' ? `, ${removed} other team(s) removed` : ''}`);
+  }
+
+  // Theme and the dock's options
+  if (b.theme) {
+    saveTheme({ ...b.theme, clubLogo: logo(b.theme.clubLogo || '') });
+    onThemeChange?.();
+    done.push('theme');
+  }
+  if (b.options) { store.dispatch('settings.set', b.options); done.push('options'); }
+
+  // Replay settings (passwords on this device are kept: they aren't in the file)
+  if (b.replaySettings && replays?.updateSettings) {
+    try { replays.updateSettings(b.replaySettings); done.push('replay settings'); } catch (err) { done.push(`replay settings skipped (${err.message})`); }
+  }
+
+  // The match, with nothing left on air. Otherwise refresh the current match's copies of any imported teams.
+  if (includeMatch && b.match?.state) {
+    const st = structuredClone(b.match.state);
+    for (const s of ['home', 'away']) if (st.teams?.[s]) st.teams[s].logo = logo(st.teams[s].logo || '');
+    if (st.match) st.match.competitionLogo = logo(st.match.competitionLogo || '');
+    if (st.graphics) for (const g of ['lowerThird', 'board', 'lineup', 'shootout']) if (st.graphics[g]) st.graphics[g].visible = false;
+    // Undo brings back the match that was here before the import.
+    const before = {};
+    for (const k of ['match', 'teams', 'clock', 'events', 'shootout']) before[k] = structuredClone(store.state[k]);
+    store.replace(st, [...store.undoStack, { label: 'Import settings', type: 'backup.import', snapshot: before, at: Date.now() }].slice(-30));
+    done.push('the match');
+  } else {
+    for (const s of ['home', 'away']) {
+      const id = store.state.teams[s].id;
+      if (id && b.teams?.some(t => t.id === id)) store.dispatch('team.refresh', { teamId: id });
+    }
+  }
+  return { imported: done };
+}
+
+function checkBackup(b) {
+  if (!b || typeof b !== 'object' || b.kind !== BACKUP_KIND) throw new Error("That isn't a Score Overlays settings file");
+  if (b.version !== 1) throw new Error('That settings file is from a newer version of Score Overlays: update this device first');
+}
+
+function sameFile(file, buf) {
+  const hash = x => crypto.createHash('sha1').update(x).digest('hex');
+  try { return hash(fs.readFileSync(file)) === hash(buf); } catch { return false; }
+}
+
+function scoreOf(st) {
+  const s = { home: 0, away: 0 };
+  for (const e of st.events || []) if (e.type === 'goal' && s[e.team] !== undefined) s[e.team]++;
+  return s;
+}

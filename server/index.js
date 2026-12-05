@@ -102,7 +102,7 @@ app.get('/theme.css', (req, res) => {
 });
 
 app.use('/api', createApi({
-  store, obs, auth, demo, snapshot, replays, health, streamDeck: env.streamDeckApi,
+  store, obs, auth, demo, snapshot, replays, health, streamDeck: env.streamDeckApi, commit: COMMIT,
   onThemeChange() { theme = loadTheme(); themeRev = Date.now(); broadcastState(); },
 }));
 

@@ -5,10 +5,14 @@ import {
 } from './config.js';
 import { pinFromRequest, clientIp } from './auth.js';
 import { exportJson, exportCsv } from './export.js';
+import { exportBackup, importBackup, describeBackup } from './backup.js';
 
-export function createApi({ store, obs, auth, demo, onThemeChange, snapshot, replays, health, streamDeck = false }) {
+export function createApi({ store, obs, auth, demo, onThemeChange, snapshot, replays, health, streamDeck = false, commit = null }) {
   const api = express.Router();
-  api.use(express.json({ limit: '1mb' }));
+  // A settings backup carries badge images, so it may be bigger than everything else the API receives.
+  const smallJson = express.json({ limit: '1mb' });
+  const bigJson = express.json({ limit: '50mb' });
+  api.use((req, res, next) => (req.path.startsWith('/backup/') ? bigJson : smallJson)(req, res, next));
 
   const requirePin = (req, res, next) => {
     const r = auth.check(pinFromRequest(req), clientIp(req));
@@ -114,6 +118,24 @@ export function createApi({ store, obs, auth, demo, onThemeChange, snapshot, rep
   });
   api.post('/upload', express.raw({ type: 'image/*', limit: '10mb' }), (req, res) => {
     try { res.json({ ok: true, url: saveLogo(req.query.name, req.get('content-type'), req.body) }); } catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+
+  // ---------- settings backup (export on one device, import on another) ----------
+  api.get('/backup.json', (req, res) => {
+    res.attachment(`score-overlays-settings-${dateStamp().slice(0, 8)}.json`).json(exportBackup({ store, replays, commit }));
+  });
+  api.post('/backup/describe', (req, res) => {
+    try { res.json({ ok: true, ...describeBackup(req.body?.backup) }); } catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  api.post('/backup/import', (req, res) => {
+    try {
+      const r = importBackup(req.body?.backup, {
+        store, replays, onThemeChange,
+        teamsMode: req.body?.teamsMode === 'replace' ? 'replace' : 'merge',
+        includeMatch: !!req.body?.includeMatch,
+      });
+      res.json({ ok: true, ...r });
+    } catch (err) { res.status(400).json({ ok: false, error: err.message }); }
   });
 
   // ---------- demo ----------
