@@ -68,7 +68,9 @@ and enter both names under *Stinger between clips*. Without them, Play all cuts 
 
 ## 3. Connect the dock
 
-Open the dock's **Settings** tab and find **Replay settings**:
+Open the dock's **Settings** tab and find **Replay settings**. **Use instant replays** must be ticked (untick it on
+days you don't use the Replay OBS: the app then stops trying to connect to it, so there are no "Replay OBS not
+connected" messages, the replay buttons and queue are hidden, and + GOAL doesn't save a clip).
 
 - **Main OBS**: leave the URL blank to use `OBS_HOST` / `OBS_PORT` / `OBS_PASSWORD` from `.env`, or enter
   another address and password.

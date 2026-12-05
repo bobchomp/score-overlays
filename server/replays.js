@@ -15,6 +15,7 @@ import { ObsLink } from './obs.js';
 export const REPLAYS_FILE = path.join(DATA_DIR, 'replays.json');
 
 export const DEFAULT_SETTINGS = {
+  enabled: true,         // off: no Replay OBS connection at all (no "not connected" messages), replay buttons hidden
   main: { url: '', password: '' },                       // blank = use OBS_HOST/OBS_PORT/OBS_PASSWORD from .env
   replay: { url: 'ws://127.0.0.1:4456', password: '' },
   names: {
@@ -131,7 +132,7 @@ export class Replays extends EventEmitter {
   // ------------------------------------------------------------------ plumbing
   start() {
     this.applyMainSettings();
-    this.replayObs.start();
+    if (this.settings.enabled !== false) this.replayObs.start();
   }
 
   stop() { clearTimeout(this.renameTimer); this.renameTimer = null; this.replayObs.stop(); }
@@ -167,6 +168,7 @@ export class Replays extends EventEmitter {
 
   // ------------------------------------------------------------------ status for the dock / overlay
   saveBlockedReason() {
+    if (this.settings.enabled === false) return 'Replays are turned off (Settings → Replay settings)';
     if (!this.replayObs.status.connected) return `Replay OBS not connected (${this.replayObs.status.error || 'connecting…'})`;
     if (this.status.bufferActive === false) return 'Replay Buffer is not running on the Replay OBS';
     if (this.status.saving) return 'Saving…';
@@ -174,6 +176,7 @@ export class Replays extends EventEmitter {
   }
 
   playBlockedReason() {
+    if (this.settings.enabled === false) return 'Replays are turned off (Settings → Replay settings)';
     if (!this.mainObs.status.connected) return `Main OBS not connected (${this.mainObs.status.error || 'connecting…'})`;
     return null;
   }
@@ -739,6 +742,7 @@ export class Replays extends EventEmitter {
       if (p.stinger.durationMs !== undefined) s.stinger.durationMs = wipeTiming(p.stinger.durationMs).totalMs;
     }
     if (p.autoGoalClip !== undefined) s.autoGoalClip = !!p.autoGoalClip;
+    if (p.enabled !== undefined) s.enabled = !!p.enabled;
     if (p.volume !== undefined) s.volume = clampInt(p.volume, 0, 100, s.volume);
     if (p.lengthSec !== undefined) s.lengthSec = clampInt(p.lengthSec, 2, 60, s.lengthSec);
     if (p.slowSpeed !== undefined) s.slowSpeed = clampInt(p.slowSpeed, 10, 99, s.slowSpeed);
@@ -747,10 +751,22 @@ export class Replays extends EventEmitter {
         if (p.shortcuts[k] !== undefined) s.shortcuts[k] = String(p.shortcuts[k] || '').toLowerCase().slice(0, 20);
       }
     }
+    const wasOn = this.settings.enabled !== false;
     this.settings = s;
     this.persist();
     this.applyMainSettings();
     this.replayObs.reconfigure({ url: s.replay.url, password: s.replay.password });
+    // Turning replays off disconnects from the Replay OBS and stops retrying; turning them on connects again.
+    if (s.enabled === false && wasOn) {
+      this.replayObs.stop();
+      this.replayObs.update?.({ connected: false, connecting: false, error: null });
+      this.status.bufferActive = null;
+      this.status.bufferWarning = null;
+      console.log('[replays] Replays turned off: not connecting to the Replay OBS.');
+    } else if (s.enabled !== false && !wasOn) {
+      console.log('[replays] Replays turned on.');
+      this.replayObs.start();
+    }
     this.changed();
   }
 

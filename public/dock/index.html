@@ -190,6 +190,7 @@
     <div class="col col-r">
       <section class="card r-actions">
         <h2>Replays</h2>
+        <p class="r-off-note">Replays are turned off. Turn them on in <b>Settings → General → Replay settings</b>.</p>
         <div class="r-status" id="r-status"></div>
         <div class="r-blocked" id="r-blocked" hidden></div>
         <div class="r-big">
@@ -279,6 +280,9 @@
     <div class="scol">
       <section class="card r-settings-card">
         <h2>Replay settings</h2>
+        <label class="check r-enable"><input type="checkbox" id="r-enabled" checked> <span><b>Use instant replays</b>
+          <span class="muted">Untick if you're not using the Replay OBS: the app stops trying to connect to it, so there are no
+          "Replay OBS not connected" messages, and the replay buttons are hidden.</span></span></label>
         <form id="r-settings" autocomplete="off"></form>
       </section>
     </div>

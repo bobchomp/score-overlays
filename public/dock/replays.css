@@ -101,3 +101,12 @@
 .embed-app { display: flex; flex: 1; min-height: calc(100vh - 110px); }
 .embed-app iframe { flex: 1; width: 100%; border: 0; background: var(--ui-bg); }
 @media (min-width: 1000px) { .embed-app { min-height: 0; } }
+
+/* replays turned off (Settings → Replay settings → Use instant replays) */
+.r-off-note { display: none; margin: 4px 0 0; color: var(--ui-muted); font-size: 13.5px; }
+.replays-off .r-off-note { display: block; }
+.replays-off .r-actions > :not(h2):not(.r-off-note), .replays-off .r-queue-card, .replays-off .r-notice-card,
+.replays-off #r-settings { display: none !important; }
+.r-enable { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 10px; }
+.r-enable .muted { display: block; font-size: 12.5px; margin-top: 2px; }
+@media (min-width: 1000px) { .replays-off #app { grid-template-rows: auto minmax(0, 1fr); } }
