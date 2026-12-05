@@ -1,8 +1,8 @@
 // Settings backup: export everything that makes up this setup into one file, and import it on another device.
 //
 // In the file: teams (squads, colours, managers, formations), every badge image, the theme, the dock's options,
-// the replay settings and the current match. Left out on purpose: passwords, the PIN and the remote-access key
-// (.env and the replay OBS passwords), so the file is safe to send or keep anywhere. Those are set once per device.
+// the replay settings, the current match, and the remote-access (Cloudflare tunnel) key and address. Left out:
+// the PIN and the OBS passwords, which are set once per device. Because of the tunnel key, keep the file private.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -12,7 +12,7 @@ export const BACKUP_KIND = 'score-overlays-backup';
 const LOGO_URL = '/assets/logos/';
 const IMAGE_EXT = /\.(png|jpe?g|svg|webp|gif)$/i;
 
-export function exportBackup({ store, replays, commit = null }) {
+export function exportBackup({ store, replays, commit = null, remote = null }) {
   const logos = {};
   for (const f of fs.readdirSync(LOGOS_DIR)) {
     if (IMAGE_EXT.test(f)) logos[f] = fs.readFileSync(path.join(LOGOS_DIR, f)).toString('base64');
@@ -35,6 +35,7 @@ export function exportBackup({ store, replays, commit = null }) {
     options: state.settings,
     replaySettings,
     match: { state },
+    remote: remote?.token ? { tunnelToken: remote.token, publicUrl: remote.publicUrl || '' } : null,
     logos,
   };
 }
@@ -51,6 +52,7 @@ export function describeBackup(b) {
     hasOptions: !!b.options,
     hasReplaySettings: !!b.replaySettings,
     match: st?.teams?.home?.id ? `${st.teams.home.name} ${score.home}–${score.away} ${st.teams.away.name}` : null,
+    remote: b.remote?.tunnelToken ? (b.remote.publicUrl || 'remote access (no address saved)') : null,
     logos: Object.keys(b.logos || {}).length,
   };
 }
@@ -59,7 +61,7 @@ export function describeBackup(b) {
  * Bring a backup in. teamsMode: 'merge' (add and update teams) or 'replace' (end up with exactly the file's teams).
  * includeMatch: replace the current match with the one in the file.
  */
-export function importBackup(b, { store, replays, onThemeChange, teamsMode = 'merge', includeMatch = false }) {
+export function importBackup(b, { store, replays, onThemeChange, onRemote, teamsMode = 'merge', includeMatch = false, includeRemote = true }) {
   checkBackup(b);
   const done = [];
 
@@ -105,6 +107,12 @@ export function importBackup(b, { store, replays, onThemeChange, teamsMode = 'me
   // Replay settings (passwords on this device are kept: they aren't in the file)
   if (b.replaySettings && replays?.updateSettings) {
     try { replays.updateSettings(b.replaySettings); done.push('replay settings'); } catch (err) { done.push(`replay settings skipped (${err.message})`); }
+  }
+
+  // Remote access: written into this device's .env, and the tunnel (re)starts straight away.
+  if (includeRemote && b.remote?.tunnelToken && onRemote) {
+    onRemote({ token: String(b.remote.tunnelToken), publicUrl: String(b.remote.publicUrl || '') });
+    done.push('remote access');
   }
 
   // The match, with nothing left on air. Otherwise refresh the current match's copies of any imported teams.

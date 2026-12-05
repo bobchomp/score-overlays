@@ -232,8 +232,10 @@ When the PC is off, the address would show a Cloudflare error. To show *Match Co
 Already set up on another PC? Do Part 1 and Part 2 on the new PC, then on the **old** PC export everything: in the dock,
 **Settings → General → Backup → ⬇ Export settings**. Copy that file across (USB stick, email, cloud drive). On the
 **new** PC: **Settings → General → Backup → ⬆ Import settings…**, pick the file and press **Import**. Your teams,
-badges, theme, options, replay settings and the match come across. The PIN, OBS passwords and remote-access key
-aren't in the file, so set those again on the new PC (steps 4, 5, 15 and 18).
+badges, theme, options, replay settings, the match and remote access come across. Run **`update.bat`** once more so
+it installs Cloudflare's connector on the new PC. The PIN and OBS passwords aren't in the file, so set those again
+(steps 4, 5 and 15). Keep the file private, as it contains the remote-access key, and only run the score server on
+one PC at a time.
 
 ## Every match after this
 

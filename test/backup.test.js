@@ -36,12 +36,13 @@ test('export → import round trip: teams, badges, theme, options, replay settin
   store.dispatch('settings.set', { stingAway: true });
   const replays = fakeReplays();
 
-  const file = JSON.parse(JSON.stringify(exportBackup({ store, replays })));
+  const file = JSON.parse(JSON.stringify(exportBackup({ store, replays, remote: { token: 'tunnel-key', publicUrl: 'https://score.example.co.uk' } })));
   const text = JSON.stringify(file);
   assert.ok(!text.includes('secret-main') && !text.includes('secret-replay'), 'no passwords in the file');
   const d = describeBackup(file);
   assert.ok(d.teams.includes('Backup Athletic'));
   assert.equal(d.match, 'Backup Athletic 1–0 Backup Rovers');
+  assert.equal(d.remote, 'https://score.example.co.uk', 'remote access is in the file');
 
   // "Another device": a different picture under the same badge name, a team of its own, and an empty match.
   fs.writeFileSync(path.join(LOGOS_DIR, 'zz-backup-badge.png'), 'device B has a different picture here');
@@ -50,7 +51,9 @@ test('export → import round trip: teams, badges, theme, options, replay settin
   const store2 = new Store({ persist: false, getTheme: () => ({}) });
   const replays2 = fakeReplays();
   let themeChanged = false;
-  const r = importBackup(file, { store: store2, replays: replays2, onThemeChange: () => { themeChanged = true; }, teamsMode: 'merge', includeMatch: true });
+  let remoteSet = null;
+  const r = importBackup(file, { store: store2, replays: replays2, onThemeChange: () => { themeChanged = true; }, onRemote: x => { remoteSet = x; }, teamsMode: 'merge', includeMatch: true });
+  assert.deepEqual(remoteSet, { token: 'tunnel-key', publicUrl: 'https://score.example.co.uk' }, 'remote access set up on this device');
   made.push('zz-backup-badge-2.png');
   assert.ok(r.imported.length >= 4);
 
@@ -75,7 +78,9 @@ test('export → import round trip: teams, badges, theme, options, replay settin
 
   // Replace all teams: the device ends up with exactly the file's teams.
   const before = listTeams().map(t => t.id);
-  importBackup(file, { store: store2, replays: replays2, teamsMode: 'replace', includeMatch: false });
+  let remoteAgain = null;
+  importBackup(file, { store: store2, replays: replays2, onRemote: x => { remoteAgain = x; }, teamsMode: 'replace', includeMatch: false, includeRemote: false });
+  assert.equal(remoteAgain, null, 'unticked: remote access left alone');
   const ids = listTeams().map(t => t.id).sort();
   assert.deepEqual(ids, file.teams.map(t => t.id).sort());
   assert.ok(before.includes('zz-backup-local') && !ids.includes('zz-backup-local'));

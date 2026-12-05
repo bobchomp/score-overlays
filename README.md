@@ -139,10 +139,13 @@ The dock has three tabs: **Live**, **Lineups** (teams, starting XI, formation, c
 ### Moving to another device (backup)
 **Settings → General → Backup & move to another device.** **⬇ Export settings** downloads one file
 (`score-overlays-settings-<date>.json`) with your teams and squads, every badge image, the theme, the options, the
-replay settings and the current match. On the other device, **⬆ Import settings…** shows what's in the file, then
-lets you **Add and update** teams (others on that device are kept) or **Replace all teams**, and choose whether to
-load the match too (Undo brings that device's previous match back). Passwords, the PIN and the remote-access key
-aren't in the file: set those in `.env` and Replay settings on each device. A badge with the same name but a different
+replay settings, the current match and remote access (the Cloudflare tunnel key and address). **Keep the file
+private**: the tunnel key works like a password. On the other device, **⬆ Import settings…** shows what's in the file,
+then lets you **Add and update** teams (others on that device are kept) or **Replace all teams**, choose whether to
+load the match too (Undo brings that device's previous match back), and whether to set up remote access there. That
+writes the key and address into its `.env` and starts remote access straight away (run `update.bat` once if that PC
+doesn't have `cloudflared` yet). Only run the score server on one PC at a time with the same tunnel, or remote
+visitors may reach either one. The PIN and the OBS passwords aren't in the file: set those on each device. A badge with the same name but a different
 picture on the other device is kept; the imported one is saved under a new name. Fonts you added yourself to
 `public/assets/fonts` aren't included: copy that folder across if you use one.
 

@@ -46,6 +46,24 @@ export function loadEnv() {
   };
 }
 
+/**
+ * Set lines in .env (e.g. the remote-access key from an imported settings file). Other lines and comments are kept;
+ * a key that's already there is changed in place, a new one goes at the end.
+ */
+export function setEnvValues(values) {
+  const file = path.join(ROOT, '.env');
+  let text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  const nl = text.includes('\r\n') ? '\r\n' : '\n';
+  for (const [key, raw] of Object.entries(values)) {
+    const value = String(raw ?? '').replace(/[\r\n]/g, '');
+    const re = new RegExp(`^[ \\t]*${key}[ \\t]*=.*$`, 'm');
+    if (re.test(text)) text = text.replace(re, `${key}=${value}`);
+    else text += `${text && !text.endsWith('\n') ? nl : ''}${key}=${value}${nl}`;
+    process.env[key] = value;
+  }
+  fs.writeFileSync(file, text);
+}
+
 // ---------- JSON helpers ----------
 export function readJson(file, fallback) {
   try {
