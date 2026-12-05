@@ -210,6 +210,12 @@ export function initReplays({ sock, toast, promptSheet, openSheet, closeSheet, g
   // ---------------------------------------------------------------- render
   function dot(ok, warn = false) { return `<span class="dot ${ok ? 'on' : warn ? 'warn' : ''}"></span>`; }
 
+  $('r-enabled').addEventListener('change', async e => {
+    const on = e.target.checked;
+    const r = await cmd('settings', { enabled: on });
+    if (r?.ok !== false) toast(on ? 'Replays turned on: connecting to the Replay OBS' : 'Replays turned off');
+  });
+
   function render(next) {
     snap = next;
     const r = snap?.replay;
@@ -219,6 +225,12 @@ export function initReplays({ sock, toast, promptSheet, openSheet, closeSheet, g
       return;
     }
     const s = r.settings;
+
+    // Replays turned off: the Live tab shows a short note instead of the buttons and queue.
+    const on = s.enabled !== false;
+    document.body.classList.toggle('replays-off', !on);
+    if (document.activeElement !== $('r-enabled')) $('r-enabled').checked = on;
+    if (!on) { renderSettings(); return; }
 
     // status
     const buf = r.bufferActive == null ? '—' : r.bufferActive ? 'running' : 'STOPPED';

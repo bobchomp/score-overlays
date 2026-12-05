@@ -212,7 +212,7 @@ export async function runHealth({ env, obs, replays, clients, build, commit, sta
     if (sources.length) {
       const names = sources.map(s => s.name);
       const live = obs.status.currentScene;
-      const replayScene = replays?.settings?.names?.scene;
+      const replayScene = replays?.settings?.enabled !== false ? replays?.settings?.names?.scene : null;
       for (const [label, scene] of [['live scene', live], ['replay scene', replayScene]]) {
         if (!scene || (label === 'live scene' && scene === replayScene)) continue;
         await safe(async () => {
@@ -228,7 +228,7 @@ export async function runHealth({ env, obs, replays, clients, build, commit, sta
   }
 
   // ---- live sound keeps playing during replays
-  const replaySceneName = replays?.settings?.names?.scene;
+  const replaySceneName = replays?.settings?.enabled !== false ? replays?.settings?.names?.scene : null;
   if (obs.status.connected && replaySceneName && obs.status.currentScene && obs.status.currentScene !== replaySceneName) {
     await safe(async () => {
       const n = replays.settings.names;
@@ -251,7 +251,9 @@ export async function runHealth({ env, obs, replays, clients, build, commit, sta
   }
 
   // ---- replays
-  if (replays && !replays.publicStatus().disabled && replays.replayObs) {
+  if (replays?.settings?.enabled === false) {
+    items.push(item('replays', 'Replays', SKIP, 'Turned off (Settings → General → Replay settings)'));
+  } else if (replays && !replays.publicStatus().disabled && replays.replayObs) {
     const ro = replays.replayObs;
     if (!ro.status.connected) {
       items.push(item('replay-obs', 'Replay OBS', BAD, ro.status.error || 'Not connected',

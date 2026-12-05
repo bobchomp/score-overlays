@@ -508,3 +508,23 @@ test('if the replay module cannot start, a stand-in reports why and graphics car
   assert.match(r.publicStatus().saveBlocked, /boom/);
   await assert.rejects(r.handle('now', {}), /Replays unavailable: boom/);
 });
+
+test('replays can be turned off: no Replay OBS connection or retries, replay actions blocked; on again reconnects', async () => {
+  await setup();
+  try {
+    await until(() => replays.replayObs.status.connected, 4000, 'connected');
+    replays.updateSettings({ enabled: false });
+    await until(() => !replays.replayObs.status.connected, 4000, 'disconnected');
+    assert.equal(replays.replayObs.stopped, true, 'not retrying in the background');
+    assert.match(replays.saveBlockedReason(), /turned off/);
+    assert.match(replays.playBlockedReason(), /turned off/);
+    assert.equal(await replays.goalClip('Riverside FC 1'), null, 'no goal clip');
+    await assert.rejects(replays.handle('now', { speed: 100 }), /turned off/);
+    assert.equal(replays.publicStatus().settings.enabled, false);
+    const saved = JSON.parse(fs.readFileSync(replays.file, 'utf8'));
+    assert.equal(saved.settings.enabled, false, 'remembered after a restart');
+    replays.updateSettings({ enabled: true });
+    await until(() => replays.replayObs.status.connected, 6000, 'reconnected');
+    assert.doesNotMatch(replays.saveBlockedReason() || '', /turned off/, 'replays usable again');
+  } finally { await teardown(); }
+});
