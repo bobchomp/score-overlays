@@ -7,7 +7,7 @@ import { pinFromRequest, clientIp } from './auth.js';
 import { exportJson, exportCsv } from './export.js';
 import { exportBackup, importBackup, describeBackup } from './backup.js';
 
-export function createApi({ store, obs, auth, demo, onThemeChange, snapshot, replays, health, streamDeck = false, commit = null }) {
+export function createApi({ store, obs, auth, demo, onThemeChange, snapshot, replays, health, streamDeck = false, commit = null, remote = null }) {
   const api = express.Router();
   // A settings backup carries badge images, so it may be bigger than everything else the API receives.
   const smallJson = express.json({ limit: '1mb' });
@@ -122,7 +122,7 @@ export function createApi({ store, obs, auth, demo, onThemeChange, snapshot, rep
 
   // ---------- settings backup (export on one device, import on another) ----------
   api.get('/backup.json', (req, res) => {
-    res.attachment(`score-overlays-settings-${dateStamp().slice(0, 8)}.json`).json(exportBackup({ store, replays, commit }));
+    res.attachment(`score-overlays-settings-${dateStamp().slice(0, 8)}.json`).json(exportBackup({ store, replays, commit, remote: remote?.get() }));
   });
   api.post('/backup/describe', (req, res) => {
     try { res.json({ ok: true, ...describeBackup(req.body?.backup) }); } catch (err) { res.status(400).json({ ok: false, error: err.message }); }
@@ -130,9 +130,10 @@ export function createApi({ store, obs, auth, demo, onThemeChange, snapshot, rep
   api.post('/backup/import', (req, res) => {
     try {
       const r = importBackup(req.body?.backup, {
-        store, replays, onThemeChange,
+        store, replays, onThemeChange, onRemote: remote?.set,
         teamsMode: req.body?.teamsMode === 'replace' ? 'replace' : 'merge',
         includeMatch: !!req.body?.includeMatch,
+        includeRemote: req.body?.includeRemote !== false,
       });
       res.json({ ok: true, ...r });
     } catch (err) { res.status(400).json({ ok: false, error: err.message }); }

@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import express from 'express';
 import { WebSocketServer } from 'ws';
-import { loadEnv, loadTheme, loadObsConfig, themeCss, PUBLIC_DIR, DATA_DIR } from './config.js';
+import { loadEnv, loadTheme, loadObsConfig, themeCss, PUBLIC_DIR, DATA_DIR, setEnvValues } from './config.js';
 import { Store } from './store.js';
 import { ObsLink } from './obs.js';
 import { Demo } from './demo.js';
@@ -55,10 +55,23 @@ async function health() {
 }
 
 // Remote access (Cloudflare Tunnel): runs alongside the server when .env has CLOUDFLARE_TUNNEL_TOKEN.
-const tunnel = new Tunnel({ ...env.tunnel, pidFile: tunnelPidFile(DATA_DIR) });
+let tunnel = new Tunnel({ ...env.tunnel, pidFile: tunnelPidFile(DATA_DIR) });
 let lastTunnelState = null;
 let lastOriginWarn = 0;
-tunnel.on('change', s => {
+tunnel.on('change', onTunnelChange);
+/** New remote-access settings (e.g. from an imported settings file): restart the tunnel with them. */
+function restartTunnel({ token, publicUrl }) {
+  env.tunnel = { ...env.tunnel, token: String(token || '').trim(), publicUrl: String(publicUrl || '').trim().replace(/\/+$/, '') };
+  try { tunnel.stop(); } catch {}
+  tunnel = new Tunnel({ ...env.tunnel, pidFile: tunnelPidFile(DATA_DIR) });
+  tunnel.on('change', onTunnelChange);
+  lastTunnelState = null;
+  if (env.tunnel.token) {
+    console.log(`[remote] Starting remote access${env.tunnel.publicUrl ? `: ${env.tunnel.publicUrl}/dock` : ''}`);
+    try { tunnel.start(); } catch (err) { console.warn('[remote] could not start:', err.message); }
+  }
+}
+function onTunnelChange(s) {
   if (s.originErrorAt && s.originErrorAt - lastOriginWarn > 60000) {
     lastOriginWarn = s.originErrorAt;
     console.warn(`[remote] Cloudflare can't reach this server (visitors see "Bad gateway"). In Cloudflare, set the hostname's service to HTTP and URL 127.0.0.1:${env.port}.`);
@@ -67,7 +80,7 @@ tunnel.on('change', s => {
   lastTunnelState = s.state;
   if (s.state === 'connected') console.log(`[remote] Connected${s.url ? `: ${s.url}/dock` : ''}`);
   else if (s.state === 'error') console.warn(`[remote] ${s.error || 'tunnel problem'} (the graphics are unaffected)`);
-});
+}
 
 function replayStatus() {
   try { return replays.publicStatus(); } catch (err) { return { disabled: err.message, queue: [], bug: { visible: false } }; }
@@ -103,6 +116,7 @@ app.get('/theme.css', (req, res) => {
 
 app.use('/api', createApi({
   store, obs, auth, demo, snapshot, replays, health, streamDeck: env.streamDeckApi, commit: COMMIT,
+  remote: { get: () => ({ token: env.tunnel.token, publicUrl: env.tunnel.publicUrl }), set: r => { setEnvValues({ CLOUDFLARE_TUNNEL_TOKEN: r.token, PUBLIC_URL: r.publicUrl }); restartTunnel(r); } },
   onThemeChange() { theme = loadTheme(); themeRev = Date.now(); broadcastState(); },
 }));
 
