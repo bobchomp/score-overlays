@@ -5,6 +5,7 @@ import {
 import { getPin, setPin, clearPin } from '/shared/pin.js';
 import { initReplays } from '/dock/replays.js';
 import { initHealth } from '/dock/health.js';
+import { initBackup } from '/dock/backup.js';
 
 window.__appReady = true; // the code started (see /shared/legacy.js)
 // The real visible height: on iPad Safari 100vh includes the part hidden behind the toolbar.
@@ -80,6 +81,7 @@ if (urlTab) {
   try { setTab(localStorage.getItem('dock-tab') || 'live'); } catch { setTab('live'); }
 }
 try { initHealth({ sock, toast, setTab }); } catch (err) { console.warn('health check failed to start:', err); }
+try { initBackup({ toast, openSheet, closeSheet, getPin }); } catch (err) { console.warn('backup failed to start:', err); }
 $('pin-form').addEventListener('submit', e => {
   e.preventDefault();
   const pin = $('pin-input').value.trim();

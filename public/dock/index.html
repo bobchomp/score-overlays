@@ -264,6 +264,16 @@
         <button class="btn danger reset-btn" data-act="reset-game">Reset game…</button>
         <p class="hint">Clears score, events &amp; clock and hides graphics. You choose whether to keep teams &amp; lineups. Undo works afterwards.</p>
       </section>
+      <section class="card backup-card">
+        <h2>Backup &amp; move to another device</h2>
+        <div class="row wrap">
+          <a class="btn" id="backup-export" href="#" download>⬇ Export settings</a>
+          <button class="btn" id="backup-import">⬆ Import settings…</button>
+          <input type="file" id="backup-file" accept=".json,application/json" hidden>
+        </div>
+        <p class="hint">One file with your teams, squads, badges, theme, options, replay settings and the current match.
+          Passwords, the PIN and the remote-access key aren't included: set those once on each device.</p>
+      </section>
     </div>
     <div class="scol">
       <section class="card r-settings-card">

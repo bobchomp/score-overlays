@@ -223,3 +223,9 @@ body { padding-bottom: 40px; }
 .h-problem.bad { border-left-color: var(--ui-bad); } .h-problem.warn { border-left-color: #c99a14; }
 .h-plabel { font-weight: 700; font-size: 13.5px; }
 .h-problem .btn { margin-top: 4px; }
+
+/* settings backup */
+.backup-list { margin: 6px 0 12px; padding-left: 20px; }
+.backup-list li { margin: 3px 0; }
+.sheet .sec-title { margin: 14px 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ui-muted); }
+.sheet .check { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; }
