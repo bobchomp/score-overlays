@@ -143,6 +143,7 @@
             <button class="tog" id="tog-FT" data-act="board" data-kind="FT"><small>Board</small><span class="lu-name">Full time</span></button>
           </div>
           <button class="tog" id="tog-scores" data-act="scores-toggle">Scores board</button>
+          <button class="tog" id="tog-table" data-act="table-toggle">League table</button>
           <div class="tog-split" role="group" aria-label="Lineups">
             <button class="tog" id="tog-lu-home" data-act="lineup" data-side="home"><small>Lineup</small><span class="lu-name">HOME</span></button>
             <button class="tog" id="tog-lu-away" data-act="lineup" data-side="away"><small>Lineup</small><span class="lu-name">AWAY</span></button>
@@ -187,6 +188,17 @@
           <button class="btn primary grow" data-act="lt-show">Show</button>
           <button class="btn grow" data-act="lt-hide">Hide</button>
         </div>
+      </section>
+      <section class="card table-card">
+        <h2>League table <span class="muted" id="tb-info"></span></h2>
+        <div class="tb-leagues" id="tb-leagues"></div>
+        <div class="row">
+          <button class="btn grow" data-act="table-next" id="tb-next">Next page ▸</button>
+        </div>
+        <div class="row wrap sc-opts">
+          <label class="check"><input type="checkbox" id="tb-auto"> Turn pages every 10 s</label>
+        </div>
+        <p class="hint" id="tb-status"></p>
       </section>
       <section class="card scores-card">
         <h2>Other scores <span class="muted" id="sc-info"></span></h2>

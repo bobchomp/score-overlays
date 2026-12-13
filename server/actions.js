@@ -2,6 +2,7 @@
 // `undo` is either a label string or a function returning one; actions without it are not undoable.
 import { loadTeam } from './config.js';
 import { isFormation, fitSlots } from '../public/shared/formations.js';
+import { TABLE_LEAGUES } from '../public/shared/tables.js';
 import {
   PERIODS, PLAYING_PERIODS, eventMinute, shootoutSummary, elapsedMs, findPlayer, otherSide, yellowCount, isSentOff,
 } from '../public/shared/match.js';
@@ -46,6 +47,7 @@ function lowerThirdFor(state, ctx, fields) {
   // A lower third replaces any full-screen graphic (and the shootout lower third).
   state.graphics.board.visible = false;
   state.graphics.scores.visible = false;
+  state.graphics.table.visible = false;
   state.graphics.lineup.visible = false;
   state.graphics.shootout.visible = false;
 }
@@ -56,7 +58,7 @@ function liveEventQueue(state) {
   return (state.graphics.eventQueue || []).filter(id => ok.has(id));
 }
 
-/** The scores board page showing now (before wrapping round the number of pages). */
+/** The page showing now on the scores board or league table (before wrapping round the number of pages). */
 export function currentScoresPage(sc, now) {
   if (!sc.auto) return sc.page;
   return sc.page + Math.max(0, Math.floor((now - (sc.pageSetAt || now)) / ((sc.pageSec || 10) * 1000)));
@@ -450,6 +452,7 @@ export const actions = {
       if (p.toggle && b.visible && b.kind === p.kind) { b.visible = false; return; }
       state.graphics.board = { visible: true, kind: p.kind };
       state.graphics.scores.visible = false;
+      state.graphics.table.visible = false;
       state.graphics.lineup.visible = false;
       state.graphics.lowerThird.visible = false;
       state.graphics.shootout.visible = false;
@@ -466,6 +469,7 @@ export const actions = {
       if (!show) return;
       sc.page = 0;
       sc.pageSetAt = ctx.now;
+      state.graphics.table.visible = false;
       state.graphics.board.visible = false;
       state.graphics.lineup.visible = false;
       state.graphics.lowerThird.visible = false;
@@ -487,6 +491,40 @@ export const actions = {
       if ('pageSec' in p) sc.pageSec = Math.max(3, Math.min(60, Math.round(Number(p.pageSec) || 10)));
     },
   },
+
+  // ---------------- league table board ----------------
+  'table.show': {
+    run(state, p, ctx) {
+      const tb = state.graphics.table;
+      const show = p.visible !== undefined ? !!p.visible : !tb.visible;
+      tb.visible = show;
+      if (!show) return;
+      tb.page = 0;
+      tb.pageSetAt = ctx.now;
+      state.graphics.scores.visible = false;
+      state.graphics.board.visible = false;
+      state.graphics.lineup.visible = false;
+      state.graphics.lowerThird.visible = false;
+      state.graphics.shootout.visible = false;
+    },
+  },
+  'table.next': {
+    run(state, p, ctx) {
+      const tb = state.graphics.table;
+      tb.page = currentScoresPage(tb, ctx.now) + 1; // the overlay wraps this round the pages it has
+      tb.pageSetAt = ctx.now;
+    },
+  },
+  'table.set': {
+    run(state, p, ctx) {
+      const tb = state.graphics.table;
+      if ('auto' in p) { tb.page = currentScoresPage(tb, ctx.now); tb.pageSetAt = ctx.now; tb.auto = !!p.auto; }
+      if ('leagues' in p) {
+        tb.leagues = TABLE_LEAGUES.map(l => l.id).filter(id => (p.leagues || []).includes(id));
+        tb.page = 0; tb.pageSetAt = ctx.now;
+      }
+    },
+  },
   'lineup.show': {
     run(state, p) {
       const s = side(p.team);
@@ -494,6 +532,7 @@ export const actions = {
       if (p.toggle && l.visible && l.team === s) { l.visible = false; return; }
       state.graphics.lineup = { visible: true, team: s };
       state.graphics.scores.visible = false;
+      state.graphics.table.visible = false;
       state.graphics.board.visible = false;
       state.graphics.lowerThird.visible = false;
       state.graphics.shootout.visible = false;
@@ -503,6 +542,7 @@ export const actions = {
   'graphics.hideAll': {
     run(state) {
       state.graphics.scores.visible = false;
+      state.graphics.table.visible = false;
       state.graphics.lowerThird.visible = false;
       state.graphics.board.visible = false;
       state.graphics.lineup.visible = false;

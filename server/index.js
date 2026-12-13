@@ -13,6 +13,7 @@ import { createAuth, clientIp } from './auth.js';
 import { Tunnel, tunnelPidFile } from './tunnel.js';
 import { legacyScripts } from './legacy.js';
 import { Scores } from './scores.js';
+import { Tables } from './tables.js';
 import { createApi } from './api.js';
 import { score, eventMinute, timerMinute, PLAYING_PERIODS } from '../public/shared/match.js';
 import { Replays, disabledReplays } from './replays.js';
@@ -57,7 +58,10 @@ async function health() {
 
 // Remote access (Cloudflare Tunnel): runs alongside the server when .env has CLOUDFLARE_TUNNEL_TOKEN.
 // Other scores (BBC Sport feed) for the scores board. Problems here never affect the rest of the graphics.
-const scores = new Scores({ isOnScreen: () => !!store.state.graphics.scores?.visible });
+// The league table uses the scores feed too, to know which leagues have games being played ("as it stands").
+const scores = new Scores({ isOnScreen: () => !!(store.state.graphics.scores?.visible || store.state.graphics.table?.visible) });
+// League tables (BBC Sport feed) for the league table board.
+const tables = new Tables({ isOnScreen: () => !!store.state.graphics.table?.visible });
 
 let tunnel = new Tunnel({ ...env.tunnel, pidFile: tunnelPidFile(DATA_DIR) });
 let lastTunnelState = null;
@@ -100,6 +104,7 @@ function snapshot() {
     build: BUILD,
     replay: replayStatus(),
     scores: scores.status,
+    tables: tables.status,
     theme,
     themeRev,
     serverTime: Date.now(),
@@ -268,12 +273,14 @@ obs.on('status', broadcastState);
 demo.on('change', broadcastState);
 replays.on('change', broadcastState);
 scores.on('change', broadcastState);
-// The scores board going on screen fetches fresh scores straight away (then every minute while it's up).
-let scoresWasUp = false;
+tables.on('change', broadcastState);
+// The scores board or league table going on screen fetches fresh data straight away (then every minute while it's up).
+let scoresWasUp = false, tableWasUp = false;
 store.on('change', st => {
-  const up = !!st.graphics.scores?.visible;
-  if (up && !scoresWasUp) scores.wake();
-  scoresWasUp = up;
+  const up = !!st.graphics.scores?.visible, tableUp = !!st.graphics.table?.visible;
+  if ((up && !scoresWasUp) || (tableUp && !tableWasUp)) scores.wake();
+  if (tableUp && !tableWasUp) tables.wake();
+  scoresWasUp = up; tableWasUp = tableUp;
 });
 
 // A live show must keep going: log unexpected errors (e.g. from an OBS callback) instead of exiting.
@@ -329,6 +336,7 @@ server.listen(env.port, '0.0.0.0', () => {
   obs.start();
   try { tunnel.start(); } catch (err) { console.warn('[remote] could not start:', err.message); }
   try { scores.start(); } catch (err) { console.warn('[scores] could not start:', err.message); }
+  try { tables.start(); } catch (err) { console.warn('[tables] could not start:', err.message); }
   try { replays.start(); } catch (err) { console.error('[replays] could not start:', err.message); }
   if (process.argv.includes('--demo')) {
     try { demo.start(); } catch (err) { console.warn('[demo]', err.message); }
@@ -354,6 +362,7 @@ function shutdown() {
   try { replays.stop(); } catch {}
   try { tunnel.stop(); } catch {}
   try { scores.stop(); } catch {}
+  try { tables.stop(); } catch {}
   process.exit(0);
 }
 process.on('SIGINT', shutdown);

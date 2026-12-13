@@ -416,3 +416,35 @@ body.has-full #scorebug { opacity: 0; transform: translateY(-24px); }
 .sc-dots i { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: rgba(255,255,255,.35); margin-left: 10px; vertical-align: -1px; }
 .sc-dots i.on { background: var(--c-accent); }
 .sc-dots { margin-left: 8px; }
+
+/* ---------------- league table (full-screen board) ---------------- */
+.tb-board { width: 1600px; height: 900px; display: flex; flex-direction: column; border-radius: 42px; overflow: hidden;
+  background: rgba(8,12,20,.88); box-shadow: 0 20px 60px rgba(0,0,0,.45); font-family: var(--font-heading); color: #fff;
+  opacity: 0; transform: translateY(24px); transition: opacity .45s ease, transform .55s cubic-bezier(.2,.8,.2,1); --rh: 68.8px; }
+#table.show .tb-board { opacity: 1; transform: none; }
+.tb-head { display: flex; align-items: center; gap: 24px; padding: 0 56px; height: 120px; flex: 0 0 120px; background: var(--c-accent); color: var(--c-accent-text); }
+.tb-comp { flex: 1; font-weight: 800; font-size: 56px; text-transform: uppercase; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-tag { font-weight: 700; font-size: 32px; text-transform: uppercase; white-space: nowrap; }
+.tb-tag i { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: #c8102e; margin-right: 12px; vertical-align: 4px; }
+.tb-head .tb-comp, .tb-head .tb-tag, .tb-body { transition: opacity .28s ease; }
+.tb-turn .tb-head .tb-comp, .tb-turn .tb-head .tb-tag, .tb-turn .tb-body { opacity: 0; }
+.tb-body { flex: 1; display: flex; flex-direction: column; padding: 14px 56px 26px; }
+.tb-view { height: 688px; overflow: hidden; }
+.tb-list { will-change: transform; }
+.tb-row { display: grid; grid-template-columns: 60px 34px 1fr 90px 90px 90px 90px 110px 120px; align-items: center; height: calc(var(--rh) - 6px); margin-bottom: 6px;
+  padding: 0 20px; border-radius: 10px; font-size: 40px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tb-row > span:not(.nm):not(.pos), .tb-row b { text-align: center; }
+.tb-row .pos { font-weight: 800; text-align: right; padding-right: 8px; }
+.tb-row .nm { font-weight: 700; text-transform: uppercase; padding-left: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tb-row b { font-weight: 800; font-size: 44px; }
+.tb-cols { height: 40px; margin-bottom: 8px; font-size: 26px; font-weight: 700; opacity: .65; text-transform: uppercase; }
+.tb-cols b { font-size: 26px; }
+.tb-list .tb-row:not(.hl):nth-child(odd) { background: rgba(255,255,255,.05); }
+.tb-row.hl { background: var(--tp); color: var(--tt); box-shadow: inset 0 0 0 2px rgba(255,255,255,.25); }
+.tb-row i { font-style: normal; font-size: 22px; text-align: center; }
+.tb-row .up { color: #3fdc6a; } .tb-row .dn { color: #ff6b5e; }
+.tb-row.hl .up, .tb-row.hl .dn { color: inherit; }
+.tb-row .eq { display: block; width: 14px; height: 4px; background: rgba(255,255,255,.35); margin: auto; border-radius: 2px; }
+.tb-row.hl .eq { background: currentColor; opacity: .5; }
+.tb-dense .tb-list .tb-row { font-size: 36px; } .tb-dense .tb-list .tb-row b { font-size: 40px; }
+.tb-empty { display: grid; place-items: center; height: 100%; min-height: 600px; font-size: 40px; font-weight: 600; opacity: .85; }

@@ -6,6 +6,7 @@ import { getPin, setPin, clearPin } from '/shared/pin.js';
 import { initReplays } from '/dock/replays.js';
 import { initHealth } from '/dock/health.js';
 import { initBackup } from '/dock/backup.js';
+import { TABLE_LEAGUES, tablePages, tickedLeagues } from '/shared/tables.js';
 
 window.__appReady = true; // the code started (see /shared/legacy.js)
 // The real visible height: on iPad Safari 100vh includes the part hidden behind the toolbar.
@@ -447,6 +448,8 @@ document.addEventListener('click', async e => {
     case 'hide-all': return act('graphics.hideAll');
     case 'scores-toggle': return act('scores.show', {});
     case 'scores-next': return act('scores.next');
+    case 'table-toggle': return act('table.show', {});
+    case 'table-next': return act('table.next');
     case 'card': return cardFlow(d.side, d.card);
     case 'sub': return subFlow(d.side);
     case 'subq-show': return act('eventQueue.show');
@@ -504,6 +507,11 @@ addedInput.addEventListener('focus', () => addedInput.select());
 // other scores options
 $('sc-auto').addEventListener('change', e => act('scores.set', { auto: e.target.checked }));
 $('sc-short').addEventListener('change', e => act('scores.set', { shortNames: e.target.checked }));
+$('tb-auto').addEventListener('change', e => act('table.set', { auto: e.target.checked }));
+$('tb-leagues').innerHTML = TABLE_LEAGUES.map(l => `<label class="check"><input type="checkbox" value="${l.id}"> ${esc(l.name.replace(/^Scottish /, ''))}</label>`).join('');
+$('tb-leagues').addEventListener('change', () => {
+  act('table.set', { leagues: [...$('tb-leagues').querySelectorAll('input:checked')].map(i => i.value) });
+});
 
 // settings checkboxes
 for (const [id, key] of [['opt-show-goal', 'goal'], ['opt-show-card', 'card'], ['opt-show-sub', 'sub']]) {
@@ -661,6 +669,23 @@ function render() {
   for (const k of ['KO', 'HT', 'FT']) setOn(`tog-${k}`, g.board.visible && g.board.kind === k);
   setOn('tog-lu-home', g.lineup.visible && g.lineup.team === 'home');
   setOn('tog-lu-away', g.lineup.visible && g.lineup.team === 'away');
+
+  // league table board
+  const tb = g.table || {};
+  const tbs = snap.tables || {};
+  const ticked = tickedLeagues(tb, st.match.competition);
+  setOn('tog-table', tb.visible);
+  if (document.activeElement !== $('tb-auto')) $('tb-auto').checked = tb.auto !== false;
+  for (const box of $('tb-leagues').querySelectorAll('input')) if (document.activeElement !== box) box.checked = ticked.includes(box.value);
+  const tPages = tablePages(tbs.leagues, ticked).length;
+  $('tb-info').textContent = tPages > 1 ? `(${tPages} pages)` : '';
+  $('tb-next').disabled = !tb.visible || tPages < 2;
+  const tWhen = tbs.updatedAt ? new Date(tbs.updatedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : null;
+  $('tb-status').className = `hint ${tbs.error ? 'sc-err' : ''}`;
+  $('tb-status').textContent = !ticked.length ? 'Tick the leagues to show. More than one: they take turns.'
+    : tbs.error && !tWhen ? `Couldn't get the tables: ${tbs.error}.`
+      : tWhen ? `From BBC Sport, updated ${tWhen}${tb.visible ? ' (every minute while on screen)' : ''}.${tbs.error ? ` Some didn't update: ${tbs.error}.` : ''}`
+        : 'Getting the tables…';
 
   // other scores board
   const sc = g.scores || {};

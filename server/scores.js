@@ -96,7 +96,7 @@ export function paginate(competitions, perPage = GAMES_PER_PAGE) {
   for (const c of competitions) {
     const n = Math.ceil(c.games.length / perPage);
     for (let i = 0; i < n; i++) {
-      pages.push({ comp: c.name, part: n > 1 ? `${i + 1}/${n}` : '', games: c.games.slice(i * perPage, (i + 1) * perPage) });
+      pages.push({ id: c.id, comp: c.name, part: n > 1 ? `${i + 1}/${n}` : '', games: c.games.slice(i * perPage, (i + 1) * perPage) });
     }
   }
   return pages;

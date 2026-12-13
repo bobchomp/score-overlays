@@ -44,7 +44,7 @@ body { padding-bottom: 40px; }
 .tog::before { content: ""; position: absolute; left: 10px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: #3a4450; }
 .tog.on { background: #102a19; border-color: var(--ui-ok); }
 .tog.on::before { background: #3fdc6a; box-shadow: 0 0 8px #3fdc6a; }
-.tog.hide-all { padding-left: 10px; text-align: center; color: #ffb3ae; }
+.tog.hide-all { grid-column: 1 / -1; padding-left: 10px; text-align: center; color: #ffb3ae; }
 .tog.hide-all::before { display: none; }
 .tog:active { transform: scale(.97); }
 /* one tile, two halves: home lineup | away lineup */
@@ -106,7 +106,7 @@ body { padding-bottom: 40px; }
 .col { display: contents; }
 .score-card { order: 1; } .clock-card { order: 2; } .pens-card { order: 3; }
 .r-actions { order: 4; } .r-notice-card { order: 5; }
-.graphics-card { order: 6; } .cards-card { order: 7; } .text-card { order: 8; } .scores-card { order: 8; }
+.graphics-card { order: 6; } .cards-card { order: 7; } .text-card { order: 8; } .scores-card { order: 8; } .table-card { order: 8; }
 .events-card { order: 9; } .r-queue-card { order: 10; }
 .reset-btn { width: 100%; min-height: 48px; font-size: 17px; }
 
@@ -235,3 +235,5 @@ body { padding-bottom: 40px; }
 .scores-card .tog.grow { flex: 1; }
 .sc-opts { margin-top: 6px; gap: 4px 16px; }
 .sc-err { color: #f2cc60; }
+
+.tb-leagues { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; margin-bottom: 8px; }

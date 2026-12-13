@@ -4,6 +4,7 @@ import {
   displayMs, formatClock, findPlayer, otherSide, scorers, shootoutSummary, aggregate, POSITION_ORDER, POSITION_NAMES, PLAYING_PERIODS,
 } from '/shared/match.js';
 import { slotPositions, lines as formationLines, currentSlots } from '/shared/formations.js';
+import { tablePages, tickedLeagues, rowIsTeam } from '/shared/tables.js';
 
 const params = new URLSearchParams(location.search);
 if (params.has('preview')) document.body.classList.add('preview');
@@ -57,6 +58,7 @@ const gfx = {
   board: graphic($('board'), 500),
   lineup: graphic($('lineup'), 700),
   scores: graphic($('scores'), 500),
+  table: graphic($('table'), 500),
   shootout: graphic($('shootout')),
 };
 
@@ -641,6 +643,66 @@ function updateScores() {
   setTimeout(() => { fill(); board.classList.remove('sc-turn'); }, 280);
 }
 
+// ---------------------------------------------------------------- league table (full-screen board)
+// Like the scores board: the frame is drawn once, then updateTable() fills each page. The next part of the same
+// table (the Premier League's 11-20) scrolls down to it; a different league fades in.
+let tableShown = null; // { key, table, start }
+function renderTableFrame() {
+  tableShown = null;
+  return `<div class="tb-board"><div class="tb-head"><div class="tb-comp"></div><div class="tb-tag"></div></div>
+    <div class="tb-body"><div class="tb-row tb-cols"><span></span><i></i><span></span><span>P</span><span>W</span><span>D</span><span>L</span><span>GD</span><b>Pts</b></div>
+    <div class="tb-view"><div class="tb-list"></div></div></div></div>`;
+}
+function tableRow(r, state) {
+  const side = ['home', 'away'].find(s => rowIsTeam(r, state.teams[s]));
+  const move = r.pos < r.prev ? '<i class="up">▲</i>' : r.pos > r.prev ? '<i class="dn">▼</i>' : '<i class="eq"></i>';
+  const gd = r.gd > 0 ? `+${r.gd}` : `${r.gd}`;
+  const name = r.name.length > 24 ? r.short : r.name;
+  return `<div class="tb-row${side ? ' hl' : ''}"${side ? ` style="${teamVars(state.teams[side])}"` : ''}><span class="pos">${r.pos}</span>${move}<span class="nm">${esc(name)}</span><span>${r.p}</span><span>${r.w}</span><span>${r.d}</span><span>${r.l}</span><span>${gd}</span><b>${r.pts}</b></div>`;
+}
+function updateTable() {
+  const board = $('table').querySelector('.tb-board');
+  const tb = snap?.state.graphics.table;
+  if (!board || !tb) return;
+  const state = snap.state;
+  const ticked = tickedLeagues(tb, state.match.competition);
+  const pages = tablePages(snap.tables?.leagues, ticked);
+  const i = scoresPageIndex(tb, pages.length, sock.now());
+  const page = pages[i];
+  const live = page && (snap.scores?.pages || []).some(p => p.id === page.id && p.games.some(g => g.state === 'live'));
+  const table = page ? `${page.id}|${page.name}` : '';
+  const key = [i, table, page?.start, live, teamsKey(state), JSON.stringify(page?.rows || null), ticked.join(','), !!snap.tables?.updatedAt].join('|');
+  if (tableShown?.key === key) return;
+  const before = tableShown;
+  tableShown = { key, table, start: page?.start || 0 };
+  const list = board.querySelector('.tb-list');
+  const scrollTo = start => { list.style.transform = `translateY(calc(var(--rh) * ${-start}))`; };
+  const fill = () => {
+    board.querySelector('.tb-comp').textContent = page ? page.name : 'League table';
+    board.querySelector('.tb-tag').innerHTML = live ? '<i></i>As it stands' : esc(scoresDate());
+    board.style.setProperty('--rh', `${(688 / (page?.shown || 10)).toFixed(2)}px`);
+    board.classList.toggle('tb-dense', (page?.shown || 0) > 10);
+    list.style.transition = 'none';
+    list.innerHTML = page ? page.rows.map(r => tableRow(r, state)).join('')
+      : `<div class="tb-empty">${!ticked.length ? 'Tick a league under League table in the dock.' : snap.tables?.updatedAt ? 'No table for this league right now.' : 'Getting the table…'}</div>`;
+    scrollTo(page?.start || 0);
+  };
+  if (!before || !board.dataset.filled) { fill(); board.dataset.filled = '1'; return; }
+  if (before.table === table) {                         // same table: new numbers in place, or scroll down/up to the next part
+    const from = before.start;
+    fill();
+    if (from !== (page?.start || 0)) {
+      scrollTo(from);
+      void list.offsetHeight;
+      list.style.transition = 'transform .9s cubic-bezier(.45,0,.2,1)';
+      scrollTo(page.start);
+    }
+    return;
+  }
+  board.classList.add('tb-turn');                       // another league: quick fade between
+  setTimeout(() => { fill(); board.classList.remove('tb-turn'); }, 280);
+}
+
 // ---------------------------------------------------------------- main loop
 function teamsKey(state) {
   const t = s => [s.short, s.name, s.logo, s.manager, s.colors.primary, s.colors.secondary, s.colors.text].join('|');
@@ -651,7 +713,7 @@ function render() {
   if (!snap) return;
   const { state, themeRev } = snap;
   const g = state.graphics;
-  const full = g.board.visible || g.lineup.visible || !!g.scores?.visible;
+  const full = g.board.visible || g.lineup.visible || !!g.scores?.visible || !!g.table?.visible;
   document.body.classList.toggle('has-full', full);
   $('scorebug').classList.toggle('no-clock', g.scorebug.clock === false);
 
@@ -671,6 +733,8 @@ function render() {
   updateShootoutLive();
   gfx.scores.set(!!g.scores?.visible, `${themeRev}`, renderScoresFrame);
   updateScores();
+  gfx.table.set(!!g.table?.visible, `${themeRev}`, renderTableFrame);
+  updateTable();
   gfx.lineup.set(g.lineup.visible, `${g.lineup.team}|${themeRev}|${teamsKey(state)}|${JSON.stringify(state.teams[g.lineup.team].lineup)}|${lineupEventsKey(state, g.lineup.team)}`, renderLineup);
 }
 

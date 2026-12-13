@@ -35,6 +35,8 @@ export function defaultState() {
       lineup: { visible: false, team: 'home' },
       // Other scores (full-screen board). page + pageSetAt: the page shown since then (it turns every pageSec).
       scores: { visible: false, page: 0, pageSetAt: 0, pageSec: 10, auto: true, shortNames: false },
+      // League table (full-screen board): the leagues ticked in the dock, shown in turn; pages work like scores.
+      table: { visible: false, page: 0, pageSetAt: 0, pageSec: 10, auto: true, leagues: [] },
       eventQueue: [], // card/sub event ids waiting to be shown back to back ("Show")
     },
     settings: { autoShow: { goal: true, card: true, sub: true }, sting: true, stingAway: false },
