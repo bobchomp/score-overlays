@@ -119,6 +119,8 @@ function openSheet(title, html, onClose, actionsHtml = '') {
   $('sheet-body').scrollTop = 0;
 }
 function closeSheet() {
+  // A card borrowed from another tab (e.g. the scores & table options) goes back where it lives.
+  $('sheet-body').querySelectorAll('[data-sheet-home]').forEach(el => $(el.dataset.sheetHome).append(el));
   $('sheet').hidden = true;
   $('sheet-body').innerHTML = '';
   $('sheet-actions').innerHTML = '';
@@ -433,8 +435,7 @@ document.addEventListener('click', async e => {
     }
     case 'added': return act('clock.addedTime', { minutes: (st.clock.addedTime || 0) + Number(d.delta) });
     case 'added-clear': return act('clock.addedTime', { minutes: 0 });
-    case 'added-show': return act('added.show', { visible: true });
-    case 'added-hide': return act('added.show', { visible: false });
+    case 'added-toggle': return act('added.show', { visible: st.graphics.added?.visible === false });
     case 'tog-scorebug': return act('scorebug.set', { visible: !st.graphics.scorebug.visible });
     case 'tog-clock': return act('scorebug.clock', { visible: st.graphics.scorebug.clock === false });
     case 'tog-lt': {
@@ -450,6 +451,8 @@ document.addEventListener('click', async e => {
     case 'scores-next': return act('scores.next');
     case 'table-toggle': return act('table.show', {});
     case 'table-next': return act('table.next');
+    case 'pg-next': return act(st.graphics.table?.visible ? 'table.next' : 'scores.next');
+    case 'pg-options': return openBoardsOptions();
     case 'card': return cardFlow(d.side, d.card);
     case 'sub': return subFlow(d.side);
     case 'subq-show': return act('eventQueue.show');
@@ -585,6 +588,51 @@ function eventRow(ev, st) {
 
 let lastEventsKey = '';
 
+// ------------------------------------------------------------------ layout
+// Cards & subs gets its own column, above the match events, with four columns (1400px+), or with three when
+// replays are off (their column is free). Otherwise it sits in the graphics column, under the Graphics buttons.
+const wideLayout = window.matchMedia('(min-width: 1400px)');
+const threeCols = window.matchMedia('(min-width: 1000px)');
+function placeCards() {
+  const cards = document.querySelector('.cards-card');
+  const own = wideLayout.matches || (threeCols.matches && document.body.classList.contains('replays-off'));
+  const home = own ? document.querySelector('.col-c') : document.querySelector('.col-b');
+  if (cards.parentElement === home) return;
+  if (own) home.append(cards); else document.querySelector('.graphics-card').after(cards);
+}
+placeCards();
+for (const mq of [wideLayout, threeCols]) { if (mq.addEventListener) mq.addEventListener('change', placeCards); else mq.addListener(placeCards); }
+new MutationObserver(placeCards).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+// ------------------------------------------------------------------ scores board / league table page bar
+// While either board is on screen, a bar under the Graphics buttons says which page is showing, with Next.
+function pageIndex(g, n, now) {
+  const step = g.auto ? Math.max(0, Math.floor((now - (g.pageSetAt || now)) / ((g.pageSec || 10) * 1000))) : 0;
+  return n ? (((g.page || 0) + step) % n + n) % n : 0;
+}
+function updatePageBar() {
+  if (!snap) return;
+  const st = snap.state, g = st.graphics;
+  const table = !!g.table?.visible, scores = !!g.scores?.visible;
+  $('pg-bar').hidden = !table && !scores;
+  if (!table && !scores) return;
+  const which = table ? g.table : g.scores;
+  const n = table ? tablePages(snap.tables?.leagues, tickedLeagues(g.table, st.match.competition)).length : (snap.scores?.pages || []).length;
+  const err = table ? (!snap.tables?.updatedAt && snap.tables?.error) : (!snap.scores?.pages?.length && snap.scores?.error);
+  const name = table ? 'League table' : 'Scores board';
+  $('pg-text').innerHTML = `<b>${name}</b>${err ? ` · <span class="sc-err">no data: ${esc(err)}</span>` : n > 1 ? ` · page ${pageIndex(which, n, sock.now()) + 1} of ${n}` : n ? '' : table ? ' · no league ticked' : ' · no games today'}`;
+  $('pg-next').disabled = n < 2;
+}
+setInterval(updatePageBar, 1000);
+
+/** The options card lives in Settings; the ⚙ on the page bar borrows it into a pop-up. */
+function openBoardsOptions() {
+  openSheet('Scores board & league table', '');
+  const card = $('boards-opts');
+  card.dataset.sheetHome = 'boards-opts-home';
+  $('sheet-body').append(card);
+}
+
 function render() {
   if (!snap) return;
   const { state: st, score, undo, obs, demo } = snap;
@@ -633,7 +681,7 @@ function render() {
   const addedOn = g.added?.visible !== false;
   setOn('tog-added', addedOn && c.addedTime > 0 && PLAYING_PERIODS.includes(c.period));
   $('tog-added').classList.toggle('armed', addedOn && !(c.addedTime > 0));
-  $('tog-added').title = addedOn ? (c.addedTime > 0 ? 'Showing on the scorebug' : 'Will show as soon as you set added time') : 'Hidden: press Show to put it on the scorebug';
+  $('tog-added').title = addedOn ? (c.addedTime > 0 ? 'Showing on the scorebug (press to hide it, the number is kept)' : 'Will show as soon as you set added time') : 'Hidden: press to put it back on the scorebug';
   updateClock();
 
   // two-legged tie
@@ -678,8 +726,6 @@ function render() {
   if (document.activeElement !== $('tb-auto')) $('tb-auto').checked = tb.auto !== false;
   for (const box of $('tb-leagues').querySelectorAll('input')) if (document.activeElement !== box) box.checked = ticked.includes(box.value);
   const tPages = tablePages(tbs.leagues, ticked).length;
-  $('tb-info').textContent = tPages > 1 ? `(${tPages} pages)` : '';
-  $('tb-next').disabled = !tb.visible || tPages < 2;
   const tWhen = tbs.updatedAt ? new Date(tbs.updatedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : null;
   $('tb-status').className = `hint ${tbs.error ? 'sc-err' : ''}`;
   $('tb-status').textContent = !ticked.length ? 'Tick the leagues to show. More than one: they take turns.'
@@ -694,9 +740,7 @@ function render() {
   if (document.activeElement !== $('sc-auto')) $('sc-auto').checked = sc.auto !== false;
   if (document.activeElement !== $('sc-short')) $('sc-short').checked = !!sc.shortNames;
   const nPages = (scs.pages || []).length;
-  const nGames = (scs.pages || []).reduce((n, p) => n + p.games.length, 0);
-  $('sc-info').textContent = nPages ? `(${nGames} game${nGames === 1 ? '' : 's'}, ${nPages} page${nPages === 1 ? '' : 's'})` : '';
-  $('sc-next').disabled = !sc.visible || nPages < 2;
+  updatePageBar();
   const when = scs.updatedAt ? new Date(scs.updatedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : null;
   $('sc-status').className = `hint ${scs.error ? 'sc-err' : ''}`;
   $('sc-status').textContent = scs.error

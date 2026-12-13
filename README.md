@@ -79,8 +79,10 @@ Then open **Settings → Pre-match check** in the dock: it checks all of the abo
 
 ## 3. The dock
 
-**Live tab** (during the match): score and clock · graphics, cards & subs, text lower third · replays and the replay
-queue · match events. On a narrow window it stacks, with score, clock and replay buttons first.
+**Live tab** (during the match): score and clock · graphics and the text lower third · cards & subs over the match
+events · replays and the replay queue. With replays turned off, the replays column goes and the others get wider. On a
+narrower window, cards & subs moves under the Graphics buttons; on a phone-sized window it stacks, with score, clock and
+replay buttons first.
 
 **Top bar:** **Preview ↗** opens the overlay preview in a new tab. `http://localhost:3000/` now opens the dock.
 
@@ -92,14 +94,14 @@ match setup, exports, demo, lock, **Reset game**, and replay settings.
 | Goal | **+ GOAL** updates the score and plays GOAL! straight away, then asks for the scorer (players on the pitch first; *Penalty* / *Own goal* toggles). Picking a scorer shows their name; close the popup if you don't know yet. *Scorer unknown* can be fixed later with **Edit**. Home goals get the big GOAL! sting; away goals don't, unless you switch that on in Options. A replay of the goal is saved to the queue as e.g. "Ross County 2". If the goal is taken off (**− remove**, ✕ or Undo), that clip becomes "Ross County 2 - Disallowed" and the next goal is number 2 again. |
 | Remove a goal | **− remove**, or **Undo**. |
 | Clock | **▶ KICK OFF** starts 1H. **HT**, then **▶ START 2ND HALF** (jumps to 45:00). Period buttons for FT, ET1, ET2, PEN. Nudge ±1s/10s/1m or **Set time…** to correct it. |
-| Added time | Type minutes in *Added time* and press Enter (or **+ / −**); **Clear** removes the "+3". **Hide** takes it off the scorebug but keeps the number; **Show** puts it back. It clears (and goes back to shown) when the period changes. |
+| Added time | Type minutes in *Added time* and press Enter (or **+ / −**); **Clear** removes the "+3". The **On scorebug** toggle at the end of the row takes it off the scorebug but keeps the number; press it again to put it back. It clears (and goes back on) when the period changes. |
 | Cards | Per team, then pick the player. A second yellow becomes a red. Each red raises a small red card above that team on the scorebug. |
 | Subs | Player **off**, then player **on**. Cards work the same way. The card or sub is logged straight away (a red card goes on the scorebug at once) and its graphic waits under **To show** (reorder with ↑ ↓, drop with ✕). **▶ Show** plays everything queued in one lower third: the names swap in place with a 1/3, 2/3… counter, each for the normal lower-third time, and it closes after the last. Untick *Queue card graphics* / *Queue sub graphics* in Settings to log them without a graphic. |
-| Boards & lineups | Toggles in *Graphics* (green light = on air). Boards hide the scorebug while shown. The half-time and full-time boards share one split button, like the lineups. |
+| Boards & lineups | Toggles in *Graphics* (green light = on air). Boards hide the scorebug while shown. The kick-off, half-time and full-time boards share one split button (**Board KO | HT | FT**), like the lineups. |
 | Hide the clock | **Scorebug clock** toggle. The clock keeps running underneath. |
-| Other scores | **Scores board** (in *Graphics*) puts today's games full screen, one competition per page: Premier League, Scottish Premiership, Championship, League One, League Two, Scottish Cup, League Cup and Challenge Cup, with goalscorers. Pages turn every 10 s (untick to turn them only with **Next page**). *Short team names* uses the shorter names. Scores come from BBC Sport and update every minute while the board is on screen, so the streaming PC needs internet. If the feed can't be reached, the card says so and the last scores stay up. |
-| League table | **League table** (in *Graphics*) shows a full-screen table from BBC Sport: Premier League, Scottish Premiership, Championship, League One or League Two. Tick the leagues in the *League table* card; with more than one ticked they take turns, 10 s each. The Premier League scrolls from 1-10 down to 11-20. With none ticked it shows the match's own league (if the competition is one of these). The two teams in your match are filled in their club colours. Arrows show who has moved since their last game; while that league has games on, the header says *As it stands* and the table updates every minute. Needs internet. |
-| Text lower third | Title + subtitle (or a preset, or *From player…*, which also offers the team's manager), then **Show**. |
+| Other scores | **Scores board** (in *Graphics*) puts today's games full screen, one competition per page: Premier League, Scottish Premiership, Championship, League One, League Two, Scottish Cup, League Cup and Challenge Cup, with goalscorers. While it's on, a green bar under the Graphics buttons shows the page, with **Next page ▸**. Pages turn every 10 s. Its options (turn pages by themselves, *Short team names*) are under **⚙** on that bar, or **Settings → Scores board & league table**. Scores come from BBC Sport and update every minute while the board is on screen, so the streaming PC needs internet. If the feed can't be reached, the card says so and the last scores stay up. |
+| League table | **League table** (in *Graphics*) shows a full-screen table from BBC Sport: Premier League, Scottish Premiership, Championship, League One or League Two. Tick the leagues under **⚙** on the page bar, or in **Settings → Scores board & league table**; with more than one ticked they take turns, 10 s each. The Premier League scrolls from 1-10 down to 11-20. With none ticked it shows the match's own league (if the competition is one of these). The two teams in your match are filled in their club colours. Arrows show who has moved since their last game; while that league has games on, the header says *As it stands* and the table updates every minute. Needs internet. |
+| Text lower third | Title + subtitle (or a preset, or **Player…**, which also offers the team's manager), then **Show**. |
 | Penalties | Period **PEN** → *Penalty shootout* tile: **✓ Scored / ✗ Missed** per kick; **Penalties lower third** shows the dots. The scorebug and full-time board show the result. |
 | Two-legged tie | **Lineups** → *Two-legged tie* + first-leg score: AGG tab on the scorebug, and an aggregate line on the boards. |
 | Re-show a graphic | **Show** next to any event in *Match events*. |
@@ -116,7 +118,7 @@ in the top corner says *Saving…* / *All changes saved*). Only *Start NEW match
 **Demo:** **Settings → Run demo match** plays a 3-minute simulated match to check every graphic. Your real match is
 put back when you press **Stop demo**.
 
-**iPad / tablet:** in landscape the dock is three columns that fit the screen (each column scrolls on its own). In
+**iPad / tablet:** in landscape the dock is three columns that fit the screen (each column scrolls on its own if it has to). In
 Safari, **Share → Add to Home Screen** gives it an icon and opens it full screen without Safari's bars. Older iPads
 that can't update past iOS 12 work too: the server automatically gives older Safari a version of the code it
 understands. If a page ever can't start in a browser, it says so at the bottom of the screen.

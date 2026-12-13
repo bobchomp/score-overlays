@@ -101,11 +101,7 @@
           <input class="added-val" id="added-val" type="number" inputmode="numeric" min="0" max="30" placeholder="0" title="Type minutes and press Enter" aria-label="Added time minutes">
           <button class="btn small" data-act="added" data-delta="1">+</button>
           <button class="btn small ghost" data-act="added-clear">Clear</button>
-        </div>
-        <div class="row added-vis">
-          <span class="label">On the scorebug</span>
-          <button class="tog small-tog" id="tog-added" data-act="added-show">Show</button>
-          <button class="btn small" data-act="added-hide">Hide</button>
+          <button class="tog small-tog" id="tog-added" data-act="added-toggle" title="Show or hide the +minutes on the scorebug (the number is kept)">On scorebug</button>
         </div>
       </section>
       <section class="card pens-card" id="pens-card" hidden>
@@ -136,22 +132,46 @@
         <h2>Graphics</h2>
         <div class="toggles">
           <button class="tog" id="tog-scorebug" data-act="tog-scorebug">Scorebug</button>
-          <button class="tog" id="tog-lt" data-act="tog-lt">Lower third</button>
-          <button class="tog" id="tog-KO" data-act="board" data-kind="KO">Kick-off board</button>
-          <div class="tog-split" role="group" aria-label="Half-time and full-time boards">
-            <button class="tog" id="tog-HT" data-act="board" data-kind="HT"><small>Board</small><span class="lu-name">Half time</span></button>
-            <button class="tog" id="tog-FT" data-act="board" data-kind="FT"><small>Board</small><span class="lu-name">Full time</span></button>
+          <button class="tog" id="tog-clock" data-act="tog-clock">Scorebug clock</button>
+          <div class="tog-split three" role="group" aria-label="Boards">
+            <button class="tog" id="tog-KO" data-act="board" data-kind="KO" title="Kick-off board"><small>Board</small><span class="lu-name">KO</span></button>
+            <button class="tog" id="tog-HT" data-act="board" data-kind="HT" title="Half-time board"><small>Board</small><span class="lu-name">HT</span></button>
+            <button class="tog" id="tog-FT" data-act="board" data-kind="FT" title="Full-time board"><small>Board</small><span class="lu-name">FT</span></button>
           </div>
-          <button class="tog" id="tog-scores" data-act="scores-toggle">Scores board</button>
-          <button class="tog" id="tog-table" data-act="table-toggle">League table</button>
           <div class="tog-split" role="group" aria-label="Lineups">
             <button class="tog" id="tog-lu-home" data-act="lineup" data-side="home"><small>Lineup</small><span class="lu-name">HOME</span></button>
             <button class="tog" id="tog-lu-away" data-act="lineup" data-side="away"><small>Lineup</small><span class="lu-name">AWAY</span></button>
           </div>
-          <button class="tog" id="tog-clock" data-act="tog-clock">Scorebug clock</button>
+          <button class="tog" id="tog-lt" data-act="tog-lt">Lower third</button>
+          <button class="tog" id="tog-scores" data-act="scores-toggle">Scores board</button>
+          <button class="tog" id="tog-table" data-act="table-toggle">League table</button>
           <button class="tog hide-all" data-act="hide-all">Hide all</button>
         </div>
+        <!-- while the scores board or league table is on screen: which page, and Next -->
+        <div class="pg-bar" id="pg-bar" hidden>
+          <span id="pg-text"></span>
+          <button class="btn" id="pg-next" data-act="pg-next">Next page ▸</button>
+          <button class="btn" data-act="pg-options" title="Scores board &amp; league table options" aria-label="Options">⚙</button>
+        </div>
       </section>
+      <section class="card text-card">
+        <h2>Lower third (text)</h2>
+        <div class="presets" id="presets"></div>
+        <input id="lt-title" class="input" placeholder="Title (e.g. Man of the Match)" maxlength="80">
+        <input id="lt-sub" class="input" placeholder="Subtitle" maxlength="120">
+        <div class="row lt-row">
+          <select id="lt-team" class="input slim">
+            <option value="">Club badge</option>
+            <option value="home">Home team</option>
+            <option value="away">Away team</option>
+          </select>
+          <button class="btn small" data-act="lt-player" title="Fill in the title and subtitle from a player (or manager)">Player…</button>
+          <button class="btn primary grow" data-act="lt-show">Show</button>
+          <button class="btn grow" data-act="lt-hide">Hide</button>
+        </div>
+      </section>
+    </div>
+    <div class="col col-c">
       <section class="card cards-card">
         <h2>Cards &amp; subs</h2>
         <div class="log-grid">
@@ -171,52 +191,11 @@
         </div>
         <div class="subq-onair" id="subq-onair" hidden></div>
       </section>
-      <section class="card text-card">
-        <h2>Lower third (text)</h2>
-        <div class="presets" id="presets"></div>
-        <input id="lt-title" class="input" placeholder="Title (e.g. Man of the Match)" maxlength="80">
-        <input id="lt-sub" class="input" placeholder="Subtitle" maxlength="120">
-        <div class="row">
-          <select id="lt-team" class="input slim">
-            <option value="">Club badge</option>
-            <option value="home">Home team</option>
-            <option value="away">Away team</option>
-          </select>
-          <button class="btn small" data-act="lt-player">From player…</button>
-        </div>
-        <div class="row">
-          <button class="btn primary grow" data-act="lt-show">Show</button>
-          <button class="btn grow" data-act="lt-hide">Hide</button>
-        </div>
-      </section>
-      <section class="card table-card">
-        <h2>League table <span class="muted" id="tb-info"></span></h2>
-        <div class="tb-leagues" id="tb-leagues"></div>
-        <div class="row">
-          <button class="btn grow" data-act="table-next" id="tb-next">Next page ▸</button>
-        </div>
-        <div class="row wrap sc-opts">
-          <label class="check"><input type="checkbox" id="tb-auto"> Turn pages every 10 s</label>
-        </div>
-        <p class="hint" id="tb-status"></p>
-      </section>
-      <section class="card scores-card">
-        <h2>Other scores <span class="muted" id="sc-info"></span></h2>
-        <div class="row">
-          <button class="btn grow" data-act="scores-next" id="sc-next">Next page ▸</button>
-        </div>
-        <div class="row wrap sc-opts">
-          <label class="check"><input type="checkbox" id="sc-auto"> Turn pages every 10 s</label>
-          <label class="check"><input type="checkbox" id="sc-short"> Short team names</label>
-        </div>
-        <p class="hint" id="sc-status"></p>
-      </section>
     </div>
     <!-- Replays (rendered by /dock/replays.js) -->
     <div class="col col-r">
       <section class="card r-actions">
         <h2>Replays</h2>
-        <p class="r-off-note">Replays are turned off. Turn them on in <b>Settings → General → Replay settings</b>.</p>
         <div class="r-status" id="r-status"></div>
         <div class="r-blocked" id="r-blocked" hidden></div>
         <div class="r-big">
@@ -269,6 +248,20 @@
         <div class="health-summary" id="health-summary">Not checked yet.</div>
         <ul class="health-list" id="health-list"></ul>
         <div class="row"><button class="btn primary grow" id="health-run">Run check now</button></div>
+      </section>
+      <section class="card boards-opts-card" id="boards-opts-home">
+        <div id="boards-opts">
+          <h2>Scores board &amp; league table</h2>
+          <p class="hint">League table: the leagues to show. With more than one ticked they take turns.</p>
+          <div class="tb-leagues" id="tb-leagues"></div>
+          <div class="sc-opts">
+            <label class="check"><input type="checkbox" id="tb-auto"> League table: turn pages every 10 s</label>
+            <label class="check"><input type="checkbox" id="sc-auto"> Scores board: turn pages every 10 s</label>
+            <label class="check"><input type="checkbox" id="sc-short"> Scores board: short team names</label>
+          </div>
+          <p class="hint" id="tb-status"></p>
+          <p class="hint" id="sc-status"></p>
+        </div>
       </section>
       <section class="card options-card">
         <h2>Options</h2>

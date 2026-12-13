@@ -16,7 +16,7 @@ A short checklist for running a match. Setup and reference are in [README.md](RE
    - Click **Start NEW match**.
 3. **Run the check.** **Settings → General → Pre-match check** must say *All good: ready for kick-off*. If anything is amber or red,
    each line says how to fix it (some have a button that fixes it for you).
-4. **Optional:** show the **Kick-off board**, then **Lineup** (home, then away) from **Graphics** on the **Live** tab.
+4. **Optional:** show the kick-off board (**Board: KO**), then **Lineup** (home, then away) from **Graphics** on the **Live** tab.
 
 ## During the match (Live tab)
 
@@ -27,14 +27,14 @@ A short checklist for running a match. Setup and reference are in [README.md](RE
 | Card / sub | **Cards & subs** → team → player. A second yellow becomes a red by itself. Card and sub graphics wait under **To show**: enter them, then **▶ Show** plays them back to back. |
 | Something worth a replay | **REPLAY 100%** / **REPLAY 50%** to show it now, or **Mark as: Chance / Save / Foul…** to save it for later (you'll be asked which team). |
 | Replay going wrong | **■ ABORT / BACK TO LIVE** (red bar at the top). |
-| Added time | Type the minutes in **Added time** and press Enter. **Hide** / **Show** take it off and back on the scorebug. |
+| Added time | Type the minutes in **Added time** and press Enter. The **On scorebug** toggle next to it takes it off and back on the scorebug. |
 | Mistake | **⟲ Undo** (top right) or **Ctrl+Z**. Wrong scorer or minute: **Edit** in *Match events*. |
-| Half time | **HT** (period buttons) → **Board: Half time**. Package of chances: **▶ Play all** in the replay queue. |
+| Half time | **HT** (period buttons) → **Board: HT**. Package of chances: **▶ Play all** in the replay queue. |
 | Second half | Hide the board → **▶ START 2ND HALF** (the clock jumps to 45:00). |
 | Extra time / penalties | **ET1 / ET2** buttons. For penalties pick **PEN**: a *Penalty shootout* tile appears. Log each kick with **✓ Scored / ✗ Missed**, and show the dots with **Penalties lower third**. |
-| Other scores (half time / full time) | **Scores board** (in *Graphics*). Pages turn by themselves; **Next page** in the *Other scores* card skips on. Toggle it off when done (any board or **Hide all** also takes it off). Needs internet. |
-| League table | **League table** (in *Graphics*). Tick the leagues in the *League table* card first (none ticked: the match's own league). **Next page** skips on. Needs internet. |
-| Full time | **FT** → **Board: Full time** (shows scorers, aggregate and penalties if any). |
+| Other scores (half time / full time) | **Scores board** (in *Graphics*). Pages turn by themselves; **Next page ▸** on the green bar under the Graphics buttons skips on. Toggle it off when done (any board or **Hide all** also takes it off). Needs internet. |
+| League table | **League table** (in *Graphics*). Tick the leagues first (**⚙** on the green bar, or Settings → Scores board & league table) (none ticked: the match's own league). **Next page** skips on. Needs internet. |
+| Full time | **FT** → **Board: FT** (shows scorers, aggregate and penalties if any). |
 
 
 ## After the match

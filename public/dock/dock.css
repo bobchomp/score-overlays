@@ -44,7 +44,7 @@ body { padding-bottom: 40px; }
 .tog::before { content: ""; position: absolute; left: 10px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: #3a4450; }
 .tog.on { background: #102a19; border-color: var(--ui-ok); }
 .tog.on::before { background: #3fdc6a; box-shadow: 0 0 8px #3fdc6a; }
-.tog.hide-all { grid-column: 1 / -1; padding-left: 10px; text-align: center; color: #ffb3ae; }
+.tog.hide-all { padding-left: 10px; text-align: center; color: #ffb3ae; }
 .tog.hide-all::before { display: none; }
 .tog:active { transform: scale(.97); }
 /* one tile, two halves: home lineup | away lineup */
@@ -56,6 +56,15 @@ body { padding-bottom: 40px; }
 .tog-split .tog.on:last-child { border-left-color: var(--ui-ok); }
 .tog-split small { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ui-muted); }
 .tog-split .lu-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* three halves: kick-off | half-time | full-time boards */
+.tog-split.three { grid-template-columns: 1fr 1fr 1fr; }
+.tog-split.three .tog:nth-child(2) { border-radius: 0; border-left-color: transparent; }
+.tog-split.three .tog.on:nth-child(2) { border-left-color: var(--ui-ok); }
+/* page bar: while the scores board or league table is on screen */
+.pg-bar { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 5px 5px 5px 10px; border: 1px solid var(--ui-ok); border-radius: 8px; background: #102a19; font-size: 13.5px; }
+.pg-bar[hidden] { display: none; }
+.pg-bar span { flex: 1; min-width: 0; color: #bff0cc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg-bar .btn { min-height: 34px; padding: 4px 10px; font-size: 13px; }
 
 /* log grid */
 .log-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -96,18 +105,21 @@ body { padding-bottom: 40px; }
 .pending-note { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: #102a19; border: 1px solid var(--ui-ok); color: #b6f0c6; font-weight: 600; font-size: 14px; }
 
 /* ===================== Layout =====================
-   LIVE tab (#app) has four column groups:
-     a = score, clock, penalties     b = graphics, cards & subs, text lower third
-     r = replays (buttons + queue)   e = match events
+   LIVE tab (#app) has five column groups:
+     a = score, clock, penalties     b = graphics, text lower third     c = cards & subs
+     e = match events                r = replays (buttons + queue)
    Narrow (OBS dock / phone): one column; groups are "display: contents" and "order" puts the
-   most-used controls first. 760px+: two columns. 1100px+: three columns that fit the screen
-   (replays above events on the right). 1400px+: four columns side by side.
+   most-used controls first. 760px+: two columns. 1000px+: three columns that fit the screen.
+   1400px+: four columns: score | graphics | cards & subs over match events | replays.
+   Below 1400px cards & subs sits in the graphics column (dock.js moves it), so group c is empty.
+   Replays turned off: the replays column goes and the others share the width.
    SETTINGS tab (#settings-app): pre-match check, options, reset | replay settings. */
 .col { display: contents; }
 .score-card { order: 1; } .clock-card { order: 2; } .pens-card { order: 3; }
 .r-actions { order: 4; } .r-notice-card { order: 5; }
-.graphics-card { order: 6; } .cards-card { order: 7; } .text-card { order: 8; } .scores-card { order: 8; } .table-card { order: 8; }
+.graphics-card { order: 6; } .cards-card { order: 7; } .text-card { order: 8; }
 .events-card { order: 9; } .r-queue-card { order: 10; }
+.replays-off .col-r { display: none !important; }
 .reset-btn { width: 100%; min-height: 48px; font-size: 17px; }
 
 #settings-app { display: flex; flex-direction: column; gap: 10px; padding: 10px; max-width: 640px; margin: 0 auto; }
@@ -115,11 +127,13 @@ body { padding-bottom: 40px; }
 
 @media (min-width: 760px) {
   #app { max-width: none; display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: "a b" "r e"; align-items: start; gap: 10px; }
+  .replays-off #app { grid-template-areas: "a b" "e e"; }
   .col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .col-c:empty { display: none; }
   /* Cards keep their full height and the column scrolls (older Safari would squash them and overlap their
      contents). The two list cards may still shrink: their lists scroll inside them. */
   .col > *:not(.events-card):not(.r-queue-card) { flex-shrink: 0; }
-  .col-a { grid-area: a; } .col-b { grid-area: b; } .col-r { grid-area: r; } .col-e { grid-area: e; }
+  .col-a { grid-area: a; } .col-b { grid-area: b; } .col-c { grid-area: c; } .col-r { grid-area: r; } .col-e { grid-area: e; }
   #settings-app { max-width: 1200px; display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
 }
 
@@ -130,6 +144,7 @@ body { padding-bottom: 40px; }
     grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr);
     grid-template-areas: "a b r" "a b e"; align-items: stretch;
   }
+  .replays-off #app { grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "a b c" "a b e"; }
   .col { overflow-y: auto; overscroll-behavior: contain; }
   #settings-app { flex: 1; min-height: 0; overflow-y: auto; width: 100%; }
   /* lists take the spare height in their column and scroll inside their card */
@@ -145,8 +160,11 @@ body { padding-bottom: 40px; }
 }
 
 @media (min-width: 1400px) {
-  #app { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); grid-template-areas: "a b r e"; }
+  /* cards & subs (its natural height) over match events (the rest) in the third column */
+  #app { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "a b c r" "a b e r"; }
+  .replays-off #app { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "a b c" "a b e"; }
 }
+@media (min-width: 1000px) { .col-c { overflow: visible; } }
 
 /* penalty shootout tile */
 .pens-card { display: flex; flex-direction: column; gap: 8px; }
@@ -231,9 +249,28 @@ body { padding-bottom: 40px; }
 .sheet .check { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; }
 
 /* other scores */
-.scores-card .row { gap: 8px; }
-.scores-card .tog.grow { flex: 1; }
-.sc-opts { margin-top: 6px; gap: 4px 16px; }
+.sc-opts { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.sheet-body #boards-opts h2 { display: none; }
 .sc-err { color: #f2cc60; }
 
 .tb-leagues { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; margin-bottom: 8px; }
+
+/* added time: one row, with the On scorebug toggle at the end. In a narrow column the label goes above. */
+.clock-card, .graphics-card { container-type: inline-size; }
+.row.added { flex-wrap: wrap; gap: 6px; }
+.row.added .label { flex: 1 0 100%; white-space: nowrap; }
+.row.added .ghost { margin-right: auto; }
+@container (min-width: 430px) {
+  .row.added { flex-wrap: nowrap; }
+  .row.added .label { flex: 1 1 auto; }
+  .row.added .ghost { margin-right: 6px; }
+}
+/* boards KO | HT | FT: in a narrow column there's no room for the small "Board" over each */
+.tog-split.three .tog { padding-left: 22px; }
+.tog-split.three .tog::before { left: 7px; }
+.tog-split.three small { letter-spacing: .02em; }
+@container (max-width: 400px) { .tog-split.three small { display: none; } }
+/* lower third (text): badge, From player, Show, Hide on one row (wraps on a narrow dock) */
+.lt-row { flex-wrap: wrap; }
+.lt-row select { flex: 1 1 120px; width: auto; min-width: 120px; }
+.lt-row .btn.grow { flex: 1 1 50px; }
