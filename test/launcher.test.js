@@ -94,9 +94,14 @@ test('a failed update says so and offers to start anyway; a second launch takes 
   assert.ok(w.lines.some(l => /server was not started/.test(l.text)));
   await post(new URL(L.url).origin, 'start', L.token);
   await until(() => w.phase === 'running');
-  const L2 = await launch([], { SCORE_LAUNCHER_PORT: String(lport) });
+  // update.bat while a window is open: the new window takes over and runs the update once, not twice at once
+  const L2 = await launch(['--update'], { SCORE_LAUNCHER_PORT: String(lport), SCORE_LAUNCHER_UPDATE_SCRIPT: path.resolve('test/fixtures/failing-update.ps1') });
   await L.exited; // the first one closed itself (and its server)
   const w2 = watch(L2.url, L2.token);
+  await until(() => w2.phase === 'update-failed');
+  await new Promise(r => setTimeout(r, 1500));
+  assert.equal(w2.lines.filter(l => /UPDATE STOPPED|Could not run the updater/.test(l.text)).length, 1, 'the update ran once');
+  await post(new URL(L2.url).origin, 'start', L2.token);
   await until(() => w2.phase === 'running');
   L2.p.kill('SIGTERM');
   await L2.exited;

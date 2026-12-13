@@ -69,6 +69,7 @@ function pipeLines(stream, src, defaultColor = '') {
 
 // ------------------------------------------------------------------ update, then the server
 function runUpdate() {
+  if (updater) return; // one update at a time
   setPhase('updating');
   const ps = WIN ? 'powershell.exe' : 'pwsh';
   const script = process.env.SCORE_LAUNCHER_UPDATE_SCRIPT || path.join(ROOT, 'scripts', 'update.ps1'); // tests use a stand-in
@@ -283,13 +284,18 @@ const app = http.createServer((req, res) => {
 });
 
 // One window at a time: if another is already running, it closes (and stops its server) for this one.
+let started = false;
 function listen(triesLeft = 20) {
   app.once('error', async err => {
     if (err.code !== 'EADDRINUSE' || !triesLeft) { console.error(err); process.exit(1); }
     if (triesLeft === 20) await askOldToQuit();
     setTimeout(() => listen(triesLeft - 1), 500);
   });
+  // Every listen() call queues its callback, and a failed try leaves its callback queued, so after a handover
+  // they would all run at once (two updates fighting over git). Only the first one may start things.
   app.listen(LAUNCHER_PORT, '127.0.0.1', () => {
+    if (started) return;
+    started = true;
     openWindow();
     if (!process.env.SCORE_LAUNCHER_CONFIRM) asker.warm(); // have the close question ready before it's needed
     if (WANT_UPDATE) runUpdate(); else startServer();
