@@ -56,6 +56,7 @@ const gfx = {
   lowerThird: graphic($('lower-third')),
   board: graphic($('board'), 500),
   lineup: graphic($('lineup'), 700),
+  scores: graphic($('scores'), 500),
   shootout: graphic($('shootout')),
 };
 
@@ -589,6 +590,57 @@ function renderLineupPitch(t, side) {
   </div>`;
 }
 
+// ---------------------------------------------------------------- other scores (full-screen board)
+// The board's frame is drawn once when it comes on; its page is filled in (and swapped when the page turns or new
+// scores arrive) by updateScores(), so it never closes and reopens between pages.
+let scoresShown = null; // what's on screen: `${pageIndex}|${page data}`
+function renderScoresFrame() {
+  scoresShown = null;
+  return `<div class="sc-board"><div class="sc-head"><div class="sc-comp"></div><div class="sc-date"></div></div>
+    <div class="sc-body"></div><div class="sc-foot"><span class="sc-pages"></span></div></div>`;
+}
+function scoresPageIndex(sc, n, now) {
+  const step = sc.auto ? Math.max(0, Math.floor((now - (sc.pageSetAt || now)) / ((sc.pageSec || 10) * 1000))) : 0;
+  return n ? (((sc.page || 0) + step) % n + n) % n : 0;
+}
+function scoresDate() {
+  return new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+function scoreRow(g, short) {
+  const name = t => esc(short ? t.short : (t.full.length > 20 ? t.short : t.full));
+  const pre = g.state === 'pre' || g.state === 'off';
+  const scorers = t => (pre || !t.scorers.length ? '' : `<div class="sc-goals">${esc(t.scorers.join(', '))}</div>`);
+  return `<div class="sc-row ${g.state}">
+    <div class="sc-team home"><div class="sc-name">${name(g.home)}</div>${scorers(g.home)}</div>
+    <div class="sc-score">${pre ? '<span class="v">v</span>' : `${esc(g.home.score)}<span class="dash">–</span>${esc(g.away.score)}`}</div>
+    <div class="sc-team away"><div class="sc-name">${name(g.away)}</div>${scorers(g.away)}</div>
+    <div class="sc-status">${g.state === 'live' ? '<i></i>' : ''}${esc(g.label)}</div></div>`;
+}
+function updateScores() {
+  const board = $('scores').querySelector('.sc-board');
+  const sc = snap?.state.graphics.scores;
+  if (!board || !sc) return;
+  const pages = snap.scores?.pages || [];
+  const i = scoresPageIndex(sc, pages.length, sock.now());
+  const page = pages[i];
+  const key = `${i}|${sc.shortNames}|${JSON.stringify(page || null)}`;
+  if (key === scoresShown) return;
+  const samePage = scoresShown && scoresShown.split('|')[0] === String(i);
+  scoresShown = key;
+  const fill = () => {
+    board.querySelector('.sc-comp').textContent = page ? `${page.comp}${page.part ? `  ${page.part}` : ''}` : 'Today\'s scores';
+    board.querySelector('.sc-date').textContent = scoresDate();
+    board.querySelector('.sc-body').innerHTML = page
+      ? page.games.map(g => scoreRow(g, sc.shortNames)).join('')
+      : '<div class="sc-empty">No games today in the chosen competitions.</div>';
+    board.querySelector('.sc-pages').innerHTML = pages.length > 1
+      ? `Page ${i + 1} of ${pages.length}<span class="sc-dots">${pages.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</span>` : '';
+  };
+  if (samePage || !board.dataset.filled) { fill(); board.dataset.filled = '1'; return; } // new scores on the same page: update in place
+  board.classList.add('sc-turn');                                                       // a new page: quick fade between
+  setTimeout(() => { fill(); board.classList.remove('sc-turn'); }, 280);
+}
+
 // ---------------------------------------------------------------- main loop
 function teamsKey(state) {
   const t = s => [s.short, s.name, s.logo, s.manager, s.colors.primary, s.colors.secondary, s.colors.text].join('|');
@@ -599,7 +651,7 @@ function render() {
   if (!snap) return;
   const { state, themeRev } = snap;
   const g = state.graphics;
-  const full = g.board.visible || g.lineup.visible;
+  const full = g.board.visible || g.lineup.visible || !!g.scores?.visible;
   document.body.classList.toggle('has-full', full);
   $('scorebug').classList.toggle('no-clock', g.scorebug.clock === false);
 
@@ -617,6 +669,8 @@ function render() {
   updateBoardLive();
   gfx.shootout.set(g.shootout.visible && !full, `${themeRev}|${teamsKey(state)}`, renderShootout);
   updateShootoutLive();
+  gfx.scores.set(!!g.scores?.visible, `${themeRev}`, renderScoresFrame);
+  updateScores();
   gfx.lineup.set(g.lineup.visible, `${g.lineup.team}|${themeRev}|${teamsKey(state)}|${JSON.stringify(state.teams[g.lineup.team].lineup)}|${lineupEventsKey(state, g.lineup.team)}`, renderLineup);
 }
 

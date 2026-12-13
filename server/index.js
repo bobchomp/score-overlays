@@ -12,6 +12,7 @@ import { Demo } from './demo.js';
 import { createAuth, clientIp } from './auth.js';
 import { Tunnel, tunnelPidFile } from './tunnel.js';
 import { legacyScripts } from './legacy.js';
+import { Scores } from './scores.js';
 import { createApi } from './api.js';
 import { score, eventMinute, timerMinute, PLAYING_PERIODS } from '../public/shared/match.js';
 import { Replays, disabledReplays } from './replays.js';
@@ -55,6 +56,9 @@ async function health() {
 }
 
 // Remote access (Cloudflare Tunnel): runs alongside the server when .env has CLOUDFLARE_TUNNEL_TOKEN.
+// Other scores (BBC Sport feed) for the scores board. Problems here never affect the rest of the graphics.
+const scores = new Scores({ isOnScreen: () => !!store.state.graphics.scores?.visible });
+
 let tunnel = new Tunnel({ ...env.tunnel, pidFile: tunnelPidFile(DATA_DIR) });
 let lastTunnelState = null;
 let lastOriginWarn = 0;
@@ -95,6 +99,7 @@ function snapshot() {
     demo: demo.status(),
     build: BUILD,
     replay: replayStatus(),
+    scores: scores.status,
     theme,
     themeRev,
     serverTime: Date.now(),
@@ -262,6 +267,14 @@ store.on('action', ({ type, undone, before, after }) => {
 obs.on('status', broadcastState);
 demo.on('change', broadcastState);
 replays.on('change', broadcastState);
+scores.on('change', broadcastState);
+// The scores board going on screen fetches fresh scores straight away (then every minute while it's up).
+let scoresWasUp = false;
+store.on('change', st => {
+  const up = !!st.graphics.scores?.visible;
+  if (up && !scoresWasUp) scores.wake();
+  scoresWasUp = up;
+});
 
 // A live show must keep going: log unexpected errors (e.g. from an OBS callback) instead of exiting.
 process.on('unhandledRejection', err => console.error('[server] unhandled rejection (ignored):', err));
@@ -315,6 +328,7 @@ server.listen(env.port, '0.0.0.0', () => {
   if (env.tunnel.token) console.log(`  Remote (Cloudflare tunnel):     ${env.tunnel.publicUrl ? `${env.tunnel.publicUrl}/dock` : 'starting (set PUBLIC_URL in .env to show the address here)'}`);
   obs.start();
   try { tunnel.start(); } catch (err) { console.warn('[remote] could not start:', err.message); }
+  try { scores.start(); } catch (err) { console.warn('[scores] could not start:', err.message); }
   try { replays.start(); } catch (err) { console.error('[replays] could not start:', err.message); }
   if (process.argv.includes('--demo')) {
     try { demo.start(); } catch (err) { console.warn('[demo]', err.message); }
@@ -339,6 +353,7 @@ function shutdown() {
   obs.stop();
   try { replays.stop(); } catch {}
   try { tunnel.stop(); } catch {}
+  try { scores.stop(); } catch {}
   process.exit(0);
 }
 process.on('SIGINT', shutdown);

@@ -384,3 +384,35 @@ body.has-full #scorebug { opacity: 0; transform: translateY(-24px); }
 .lu2-subs .mark.on svg { width: 15px; height: 15px; }
 .lu-player .lu-on { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--c-green); margin-left: 10px; position: relative; top: -4px; }
 .lu-player .lu-on svg { width: 16px; height: 16px; }
+
+/* --------- other scores (full-screen board, BBC Sport feed) --------- */
+.sc-board { width: 1600px; height: 900px; display: flex; flex-direction: column; border-radius: 42px; overflow: hidden;
+  background: rgba(8,12,20,.62); box-shadow: 0 20px 60px rgba(0,0,0,.45); font-family: var(--font-heading); color: #fff;
+  opacity: 0; transform: translateY(24px); transition: opacity .45s ease, transform .55s cubic-bezier(.2,.8,.2,1); }
+#scores.show .sc-board { opacity: 1; transform: none; }
+.sc-head { display: flex; align-items: center; gap: 24px; padding: 0 56px; height: 120px; flex: 0 0 120px; background: var(--c-accent); color: var(--c-accent-text); }
+.sc-comp { flex: 1; font-weight: 800; font-size: 56px; text-transform: uppercase; letter-spacing: .02em; white-space: pre; }
+.sc-date { font-weight: 600; font-size: 32px; opacity: .8; }
+.sc-body { flex: 1; display: flex; flex-direction: column; justify-content: space-evenly; padding: 16px 56px; }
+.sc-head .sc-comp, .sc-head .sc-date, .sc-body, .sc-foot { transition: opacity .28s ease; }
+.sc-turn .sc-head .sc-comp, .sc-turn .sc-head .sc-date, .sc-turn .sc-body, .sc-turn .sc-foot { opacity: 0; }
+.sc-row { display: grid; grid-template-columns: 1fr 190px 1fr 150px; align-items: center; column-gap: 28px; text-shadow: 0 2px 6px rgba(0,0,0,.7); }
+.sc-row + .sc-row { border-top: 1px solid rgba(255,255,255,.14); padding-top: 14px; }
+.sc-name { font-weight: 700; font-size: 46px; line-height: 1.05; text-transform: uppercase; }
+.sc-goals { font-weight: 400; font-size: 22px; opacity: .8; margin-top: 4px; }
+.sc-team.home { text-align: right; } .sc-team.away { text-align: left; }
+.sc-score { justify-self: center; min-width: 170px; box-sizing: border-box; text-align: center; font-weight: 800; font-size: 58px; background: rgba(255,255,255,.95);
+  color: #0f1722; border-radius: 10px; padding: 2px 14px; text-shadow: none; font-variant-numeric: tabular-nums; }
+.sc-score .dash { margin: 0 12px; opacity: .55; }
+.sc-row.pre .sc-score, .sc-row.off .sc-score { background: transparent; color: #fff; border: 2px solid rgba(255,255,255,.5); text-shadow: 0 2px 6px rgba(0,0,0,.7); }
+.sc-score .v { font-size: 40px; font-weight: 600; opacity: .8; }
+.sc-status { font-weight: 700; font-size: 36px; text-align: center; color: var(--c-accent); white-space: nowrap; }
+.sc-row.pre .sc-status { color: #fff; opacity: .85; }
+.sc-row.off .sc-status { color: #ff8a80; }
+.sc-row.live .sc-status { color: #3fdc6a; }
+.sc-row.live .sc-status i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #3fdc6a; margin-right: 10px; vertical-align: 6px; }
+.sc-empty { text-align: center; font-size: 40px; font-weight: 600; opacity: .85; }
+.sc-foot { display: flex; justify-content: flex-end; align-items: center; padding: 0 56px 26px; min-height: 24px; color: rgba(255,255,255,.7); font-size: 24px; font-weight: 600; }
+.sc-dots i { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: rgba(255,255,255,.35); margin-left: 10px; vertical-align: -1px; }
+.sc-dots i.on { background: var(--c-accent); }
+.sc-dots { margin-left: 8px; }

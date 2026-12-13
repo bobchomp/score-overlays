@@ -32,6 +32,7 @@ A short checklist for running a match. Setup and reference are in [README.md](RE
 | Half time | **HT** (period buttons) → **Half-time board**. Package of chances: **▶ Play all** in the replay queue. |
 | Second half | Hide the board → **▶ START 2ND HALF** (the clock jumps to 45:00). |
 | Extra time / penalties | **ET1 / ET2** buttons. For penalties pick **PEN**: a *Penalty shootout* tile appears. Log each kick with **✓ Scored / ✗ Missed**, and show the dots with **Penalties lower third**. |
+| Other scores (half time / full time) | **Other scores → Scores board**. Pages turn by themselves; **Next page** skips on. Toggle it off when done (any board or **Hide all** also takes it off). Needs internet. |
 | Full time | **FT** → **Full-time board** (shows scorers, aggregate and penalties if any). |
 
 

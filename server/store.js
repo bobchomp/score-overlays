@@ -33,6 +33,8 @@ export function defaultState() {
       board: { visible: false, kind: 'KO' },
       shootout: { visible: false },
       lineup: { visible: false, team: 'home' },
+      // Other scores (full-screen board). page + pageSetAt: the page shown since then (it turns every pageSec).
+      scores: { visible: false, page: 0, pageSetAt: 0, pageSec: 10, auto: true, shortNames: false },
       eventQueue: [], // card/sub event ids waiting to be shown back to back ("Show")
     },
     settings: { autoShow: { goal: true, card: true, sub: true }, sting: true, stingAway: false },

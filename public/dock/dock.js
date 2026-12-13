@@ -445,6 +445,8 @@ document.addEventListener('click', async e => {
     case 'board': return act('board.show', { kind: d.kind, toggle: true });
     case 'lineup': return act('lineup.show', { team: d.side, toggle: true });
     case 'hide-all': return act('graphics.hideAll');
+    case 'scores-toggle': return act('scores.show', {});
+    case 'scores-next': return act('scores.next');
     case 'card': return cardFlow(d.side, d.card);
     case 'sub': return subFlow(d.side);
     case 'subq-show': return act('eventQueue.show');
@@ -498,6 +500,10 @@ addedInput.addEventListener('keydown', e => {
 });
 addedInput.addEventListener('blur', applyAddedTime);
 addedInput.addEventListener('focus', () => addedInput.select());
+
+// other scores options
+$('sc-auto').addEventListener('change', e => act('scores.set', { auto: e.target.checked }));
+$('sc-short').addEventListener('change', e => act('scores.set', { shortNames: e.target.checked }));
 
 // settings checkboxes
 for (const [id, key] of [['opt-show-goal', 'goal'], ['opt-show-card', 'card'], ['opt-show-sub', 'sub']]) {
@@ -655,6 +661,23 @@ function render() {
   for (const k of ['KO', 'HT', 'FT']) setOn(`tog-${k}`, g.board.visible && g.board.kind === k);
   setOn('tog-lu-home', g.lineup.visible && g.lineup.team === 'home');
   setOn('tog-lu-away', g.lineup.visible && g.lineup.team === 'away');
+
+  // other scores board
+  const sc = g.scores || {};
+  const scs = snap.scores || {};
+  setOn('tog-scores', sc.visible);
+  if (document.activeElement !== $('sc-auto')) $('sc-auto').checked = sc.auto !== false;
+  if (document.activeElement !== $('sc-short')) $('sc-short').checked = !!sc.shortNames;
+  const nPages = (scs.pages || []).length;
+  const nGames = (scs.pages || []).reduce((n, p) => n + p.games.length, 0);
+  $('sc-info').textContent = nPages ? `(${nGames} game${nGames === 1 ? '' : 's'}, ${nPages} page${nPages === 1 ? '' : 's'})` : '';
+  $('sc-next').disabled = !sc.visible || nPages < 2;
+  const when = scs.updatedAt ? new Date(scs.updatedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : null;
+  $('sc-status').className = `hint ${scs.error ? 'sc-err' : ''}`;
+  $('sc-status').textContent = scs.error
+    ? `Couldn't get scores: ${scs.error}.${when ? ` Showing the ones from ${when}.` : ''}`
+    : when ? `Today's games, updated ${when}${sc.visible ? ' (every minute while on screen)' : ''}.${nPages ? '' : ' None in the chosen competitions today.'}`
+      : 'Getting today\'s scores…';
 
   // settings
   $('opt-show-goal').checked = st.settings.autoShow.goal;

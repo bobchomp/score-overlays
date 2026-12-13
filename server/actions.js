@@ -45,6 +45,7 @@ function lowerThirdFor(state, ctx, fields) {
   delete state.graphics.lowerThird.autoHide;
   // A lower third replaces any full-screen graphic (and the shootout lower third).
   state.graphics.board.visible = false;
+  state.graphics.scores.visible = false;
   state.graphics.lineup.visible = false;
   state.graphics.shootout.visible = false;
 }
@@ -53,6 +54,12 @@ function lowerThirdFor(state, ctx, fields) {
 function liveEventQueue(state) {
   const ok = new Set(state.events.filter(e => e.type === 'sub' || e.type === 'card').map(e => e.id));
   return (state.graphics.eventQueue || []).filter(id => ok.has(id));
+}
+
+/** The scores board page showing now (before wrapping round the number of pages). */
+export function currentScoresPage(sc, now) {
+  if (!sc.auto) return sc.page;
+  return sc.page + Math.max(0, Math.floor((now - (sc.pageSetAt || now)) / ((sc.pageSec || 10) * 1000)));
 }
 
 function showEvent(state, ctx, ev, { sting = false } = {}) {
@@ -442,18 +449,51 @@ export const actions = {
       const b = state.graphics.board;
       if (p.toggle && b.visible && b.kind === p.kind) { b.visible = false; return; }
       state.graphics.board = { visible: true, kind: p.kind };
+      state.graphics.scores.visible = false;
       state.graphics.lineup.visible = false;
       state.graphics.lowerThird.visible = false;
       state.graphics.shootout.visible = false;
     },
   },
   'board.hide': { run(state) { state.graphics.board.visible = false; } },
+
+  // ---------------- other scores board ----------------
+  'scores.show': {
+    run(state, p, ctx) {
+      const sc = state.graphics.scores;
+      const show = p.visible !== undefined ? !!p.visible : !sc.visible;
+      sc.visible = show;
+      if (!show) return;
+      sc.page = 0;
+      sc.pageSetAt = ctx.now;
+      state.graphics.board.visible = false;
+      state.graphics.lineup.visible = false;
+      state.graphics.lowerThird.visible = false;
+      state.graphics.shootout.visible = false;
+    },
+  },
+  'scores.next': {
+    run(state, p, ctx) {
+      const sc = state.graphics.scores;
+      sc.page = currentScoresPage(sc, ctx.now) + 1; // the overlay wraps this round the pages it has
+      sc.pageSetAt = ctx.now;
+    },
+  },
+  'scores.set': {
+    run(state, p, ctx) {
+      const sc = state.graphics.scores;
+      if ('auto' in p) { sc.page = currentScoresPage(sc, ctx.now); sc.pageSetAt = ctx.now; sc.auto = !!p.auto; }
+      if ('shortNames' in p) sc.shortNames = !!p.shortNames;
+      if ('pageSec' in p) sc.pageSec = Math.max(3, Math.min(60, Math.round(Number(p.pageSec) || 10)));
+    },
+  },
   'lineup.show': {
     run(state, p) {
       const s = side(p.team);
       const l = state.graphics.lineup;
       if (p.toggle && l.visible && l.team === s) { l.visible = false; return; }
       state.graphics.lineup = { visible: true, team: s };
+      state.graphics.scores.visible = false;
       state.graphics.board.visible = false;
       state.graphics.lowerThird.visible = false;
       state.graphics.shootout.visible = false;
@@ -462,6 +502,7 @@ export const actions = {
   'lineup.hide': { run(state) { state.graphics.lineup.visible = false; } },
   'graphics.hideAll': {
     run(state) {
+      state.graphics.scores.visible = false;
       state.graphics.lowerThird.visible = false;
       state.graphics.board.visible = false;
       state.graphics.lineup.visible = false;

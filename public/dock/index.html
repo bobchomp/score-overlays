@@ -185,6 +185,18 @@
           <button class="btn grow" data-act="lt-hide">Hide</button>
         </div>
       </section>
+      <section class="card scores-card">
+        <h2>Other scores <span class="muted" id="sc-info"></span></h2>
+        <div class="row">
+          <button class="tog grow" id="tog-scores" data-act="scores-toggle">Scores board</button>
+          <button class="btn" data-act="scores-next" id="sc-next">Next page ▸</button>
+        </div>
+        <div class="row wrap sc-opts">
+          <label class="check"><input type="checkbox" id="sc-auto"> Turn pages every 10 s</label>
+          <label class="check"><input type="checkbox" id="sc-short"> Short team names</label>
+        </div>
+        <p class="hint" id="sc-status"></p>
+      </section>
     </div>
     <!-- Replays (rendered by /dock/replays.js) -->
     <div class="col col-r">

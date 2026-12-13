@@ -106,7 +106,7 @@ body { padding-bottom: 40px; }
 .col { display: contents; }
 .score-card { order: 1; } .clock-card { order: 2; } .pens-card { order: 3; }
 .r-actions { order: 4; } .r-notice-card { order: 5; }
-.graphics-card { order: 6; } .cards-card { order: 7; } .text-card { order: 8; }
+.graphics-card { order: 6; } .cards-card { order: 7; } .text-card { order: 8; } .scores-card { order: 8; }
 .events-card { order: 9; } .r-queue-card { order: 10; }
 .reset-btn { width: 100%; min-height: 48px; font-size: 17px; }
 
@@ -229,3 +229,9 @@ body { padding-bottom: 40px; }
 .backup-list li { margin: 3px 0; }
 .sheet .sec-title { margin: 14px 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ui-muted); }
 .sheet .check { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; }
+
+/* other scores */
+.scores-card .row { gap: 8px; }
+.scores-card .tog.grow { flex: 1; }
+.sc-opts { margin-top: 6px; gap: 4px 16px; }
+.sc-err { color: #f2cc60; }
