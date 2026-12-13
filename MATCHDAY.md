@@ -29,11 +29,11 @@ A short checklist for running a match. Setup and reference are in [README.md](RE
 | Replay going wrong | **■ ABORT / BACK TO LIVE** (red bar at the top). |
 | Added time | Type the minutes in **Added time** and press Enter. **Hide** / **Show** take it off and back on the scorebug. |
 | Mistake | **⟲ Undo** (top right) or **Ctrl+Z**. Wrong scorer or minute: **Edit** in *Match events*. |
-| Half time | **HT** (period buttons) → **Half-time board**. Package of chances: **▶ Play all** in the replay queue. |
+| Half time | **HT** (period buttons) → **Board: Half time**. Package of chances: **▶ Play all** in the replay queue. |
 | Second half | Hide the board → **▶ START 2ND HALF** (the clock jumps to 45:00). |
 | Extra time / penalties | **ET1 / ET2** buttons. For penalties pick **PEN**: a *Penalty shootout* tile appears. Log each kick with **✓ Scored / ✗ Missed**, and show the dots with **Penalties lower third**. |
 | Other scores (half time / full time) | **Scores board** (in *Graphics*). Pages turn by themselves; **Next page** in the *Other scores* card skips on. Toggle it off when done (any board or **Hide all** also takes it off). Needs internet. |
-| Full time | **FT** → **Full-time board** (the half-time button turns into it once the period is FT; shows scorers, aggregate and penalties if any). |
+| Full time | **FT** → **Board: Full time** (shows scorers, aggregate and penalties if any). |
 
 
 ## After the match

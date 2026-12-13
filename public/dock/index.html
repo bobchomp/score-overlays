@@ -138,7 +138,10 @@
           <button class="tog" id="tog-scorebug" data-act="tog-scorebug">Scorebug</button>
           <button class="tog" id="tog-lt" data-act="tog-lt">Lower third</button>
           <button class="tog" id="tog-KO" data-act="board" data-kind="KO">Kick-off board</button>
-          <button class="tog" id="tog-HTFT" data-act="board-htft">Half-time board</button>
+          <div class="tog-split" role="group" aria-label="Half-time and full-time boards">
+            <button class="tog" id="tog-HT" data-act="board" data-kind="HT"><small>Board</small><span class="lu-name">Half time</span></button>
+            <button class="tog" id="tog-FT" data-act="board" data-kind="FT"><small>Board</small><span class="lu-name">Full time</span></button>
+          </div>
           <button class="tog" id="tog-scores" data-act="scores-toggle">Scores board</button>
           <div class="tog-split" role="group" aria-label="Lineups">
             <button class="tog" id="tog-lu-home" data-act="lineup" data-side="home"><small>Lineup</small><span class="lu-name">HOME</span></button>
