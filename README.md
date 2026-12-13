@@ -91,8 +91,8 @@ match setup, exports, demo, lock, **Reset game**, and replay settings.
 
 | Action | How |
 | --- | --- |
-| Goal | **+ GOAL** updates the score and plays GOAL! straight away, then asks for the scorer (players on the pitch first; *Penalty* / *Own goal* toggles). Picking a scorer shows their name; close the popup if you don't know yet. *Scorer unknown* can be fixed later with **Edit**. Home goals get the big GOAL! sting; away goals don't, unless you switch that on in Options. A replay of the goal is saved to the queue as e.g. "Ross County 2". If the goal is taken off (**− remove**, ✕ or Undo), that clip becomes "Ross County 2 - Disallowed" and the next goal is number 2 again. |
-| Remove a goal | **− remove**, or **Undo**. |
+| Goal | **+ GOAL** updates the score and plays GOAL! straight away, then asks for the scorer (players on the pitch first; *Penalty* / *Own goal* toggles). Picking a scorer shows their name; close the popup if you don't know yet. *Scorer unknown* can be fixed later with **Edit**. Home goals get the big GOAL! sting; away goals don't, unless you switch that on in Options. A replay of the goal is saved to the queue as e.g. "Ross County 2". If the goal is taken off (**−** next to + GOAL, ✕ or Undo), that clip becomes "Ross County 2 - Disallowed" and the next goal is number 2 again. |
+| Remove a goal | **−** next to that team's **+ GOAL** (it asks first), or **Undo**. |
 | Clock | **▶ KICK OFF** starts 1H. **HT**, then **▶ START 2ND HALF** (jumps to 45:00). Period buttons for FT, ET1, ET2, PEN. Nudge ±1s/10s/1m or **Set time…** to correct it. |
 | Added time | Type minutes in *Added time* and press Enter (or **+ / −**); **Clear** removes the "+3". The **On scorebug** toggle at the end of the row takes it off the scorebug but keeps the number; press it again to put it back. It clears (and goes back on) when the period changes. |
 | Cards | Per team, then pick the player. A second yellow becomes a red. Each red raises a small red card above that team on the scorebug. |

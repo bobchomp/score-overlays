@@ -52,18 +52,22 @@
   <main id="app">
     <div class="col col-a">
       <section class="card score-card">
-        <div class="score-grid">
-          <div class="team-col" data-side="home">
-            <div class="team-head"><span class="chip" id="chip-home"></span><span class="short" id="short-home">HOME</span></div>
-            <div class="score" id="score-home">0</div>
+        <!-- the scoreline, like the scorebug, then each team's goal buttons under its side -->
+        <div class="scoreline">
+          <div class="team-head home"><span class="chip" id="chip-home"></span><span class="short" id="short-home">HOME</span></div>
+          <div class="score" id="score-home">0</div>
+          <div class="score-dash">–</div>
+          <div class="score" id="score-away">0</div>
+          <div class="team-head away"><span class="chip" id="chip-away"></span><span class="short" id="short-away">AWAY</span></div>
+        </div>
+        <div class="goal-grid">
+          <div class="goal-pair">
             <button class="btn goal" data-act="goal" data-side="home">+ GOAL</button>
-            <button class="btn small ghost" data-act="goal-remove" data-side="home">− remove</button>
+            <button class="btn goal-minus" data-act="goal-remove" data-side="home" title="Remove the last home goal" aria-label="Remove the last home goal">−</button>
           </div>
-          <div class="team-col" data-side="away">
-            <div class="team-head"><span class="chip" id="chip-away"></span><span class="short" id="short-away">AWAY</span></div>
-            <div class="score" id="score-away">0</div>
+          <div class="goal-pair">
             <button class="btn goal" data-act="goal" data-side="away">+ GOAL</button>
-            <button class="btn small ghost" data-act="goal-remove" data-side="away">− remove</button>
+            <button class="btn goal-minus" data-act="goal-remove" data-side="away" title="Remove the last away goal" aria-label="Remove the last away goal">−</button>
           </div>
         </div>
         <div class="agg-line" id="agg-line" hidden></div>
