@@ -62,6 +62,15 @@ Edge (part of Windows); without Edge it opens in your browser. For troubleshooti
 
 OBS Studio 28 or newer.
 
+**Quickest:** double-click **`setup-obs.bat`**. It installs OBS if needed, makes the Replay OBS (portable copy +
+Desktop shortcut), turns on both WebSocket servers with the passwords in `.env`, then asks for your camera, live
+sound, clean feed and frame rate (25/30/50 fps) and adds whatever's missing: the live scene, `Match Graphics` on top
+of the live and REPLAY scenes, the REPLAY scene with its Replay Player (and your live sound underneath), the clean
+camera and the Replay Buffer (20 s, Videos\Replays). Run it any time: it only fixes what's missing and never changes
+or removes what you've set up. The dock's **Settings → General → Set up OBS…** does the scene and source part too.
+
+By hand:
+
 1. **WebSocket:** **Tools → WebSocket Server Settings** → tick *Enable WebSocket server* (port 4455) and *Enable
    Authentication*. **Show Connect Info** shows the password: put it in `OBS_PASSWORD` in `.env`.
 2. **Overlay:** in your live scene, **+ → Browser**, name it `Match Graphics`:

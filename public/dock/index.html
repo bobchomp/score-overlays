@@ -251,8 +251,11 @@
       <section class="card health-card" id="health-card">
         <h2>Pre-match check <span class="muted" id="health-when"></span></h2>
         <div class="health-summary" id="health-summary">Not checked yet.</div>
+        <div class="os-banner" id="obs-setup-banner" hidden><span><b>OBS setup:</b> <span id="obs-setup-count"></span>
+          (scenes, sources, replay buffer).</span><button class="btn small primary" id="obs-setup-fix">Set up OBS…</button></div>
         <ul class="health-list" id="health-list"></ul>
-        <div class="row"><button class="btn primary grow" id="health-run">Run check now</button></div>
+        <div class="row"><button class="btn primary grow" id="health-run">Run check now</button>
+          <button class="btn" id="obs-setup-open" title="Check both OBS and add whatever's missing">Set up OBS…</button></div>
       </section>
     </div>
     <div class="scol">

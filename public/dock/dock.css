@@ -204,6 +204,20 @@ body { padding-bottom: 40px; }
 .health-summary.ok { color: #7ee2a0; border-color: var(--ui-ok); }
 .health-summary.warn { color: #f2cc60; border-color: #c99a14; }
 .health-summary.bad { color: #ffb3ae; border-color: var(--ui-bad); }
+/* Set up OBS */
+.os-banner { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid #6b5a14; background: #2a2410; border-radius: 8px; margin-bottom: 8px; font-size: 13.5px; }
+.os-banner[hidden] { display: none; }
+.os-banner > span { flex: 1; }
+.os-intro { margin-top: 0; }
+.os-sec { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ui-muted); font-weight: 700; margin: 14px 0 6px; }
+.os-li { align-items: flex-start; }
+.os-li .os-main { flex: 1; min-width: 0; }
+.os-li b { display: block; }
+.os-li small { color: var(--ui-muted); display: block; }
+.os-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin-top: 6px; }
+.os-pick label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--ui-muted); }
+.os-actions { margin-top: 14px; }
+.os-restart { color: #f2cc60; }
 .health-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .health-list li { display: flex; gap: 10px; padding: 6px 8px; border-radius: 6px; background: var(--ui-bg); border: 1px solid var(--ui-line); }
 .health-list .h-icon { flex: 0 0 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-weight: 900; font-size: 13px; color: #fff; background: #3a4450; }

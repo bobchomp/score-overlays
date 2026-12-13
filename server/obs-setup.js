@@ -1,0 +1,391 @@
+// "Set up OBS": checks the main OBS and the Replay OBS for everything the app needs, and adds only what's
+// missing. Nothing that's already there is changed or removed, so it's safe to run any time.
+// Used by the dock (Settings → General → pre-match check → Set up OBS…) and by setup-obs.bat.
+//
+// The camera / sound choices need answers from the person (device names differ on every laptop): inspect()
+// returns each check with any choices it needs, apply() fixes what's missing using those answers.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DATA_DIR, readJson, writeJsonAtomic } from './config.js';
+import { liveAudioMissingFromReplay } from './health.js';
+
+export const OBS_SETUP_FILE = path.join(DATA_DIR, 'obs-setup.json');
+export const FPS_OPTIONS = [25, 30, 50];
+export const GRAPHICS_NAME = 'Match Graphics';
+const LIVE_SCENE = 'Main';
+const CAMERA_NAME = 'Camera';
+const LIVE_SOUND_NAME = 'Live sound';
+const CLEAN_NAME = 'Clean camera';
+const PROBE_SCENE = 'Score Overlays setup (temporary)';
+const BUFFER_SEC = 20;
+
+// Video / audio capture kinds by platform, and the property that lists their devices.
+const VIDEO_KINDS = [['dshow_input', 'video_device_id'], ['av_capture_input_v2', 'device'], ['av_capture_input', 'device'], ['v4l2_input', 'device_id']];
+const AUDIO_KINDS = [['wasapi_input_capture', 'device_id'], ['coreaudio_input_capture', 'device_id'], ['pulse_input_capture', 'device_id']];
+
+/** Videos\Replays in the user's Videos folder (where the Replay OBS saves clips). */
+export function defaultReplayFolder() {
+  return path.join(os.homedir(), 'Videos', 'Replays');
+}
+
+const deviceLabel = item => String(item.itemName || item.itemValue || '').replace(/:\\\\\?\\.*$/, '').trim();
+
+/**
+ * @param {object} o
+ * @param {{call: Function, status: {connected: boolean}}} o.mainObs
+ * @param {() => ({call: Function, status: {connected: boolean}}|null)} o.getReplayObs  null when replays are off
+ * @param {() => {scene: string, player: string}} o.getNames  replay scene / media source names
+ * @param {number} o.port  the graphics server's port (for the overlay URL)
+ * @param {string} [o.liveScene]  preferred live scene name (config/obs.json mainScene)
+ * @param {string} [o.file]  where the person's choices are remembered
+ * @param {string} [o.replayFolder]
+ */
+export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, port, liveScene = '', file = OBS_SETUP_FILE, replayFolder = defaultReplayFolder() }) {
+  const saved = () => readJson(file, {}) || {};
+  const remember = choices => { try { writeJsonAtomic(file, { ...saved(), ...choices }); } catch {} };
+  const overlayUrl = `http://localhost:${port}/overlay`;
+
+  async function kindsOf(obs) {
+    try { return new Set((await obs.call('GetInputKindList', { unversioned: false })).inputKinds || []); } catch { return new Set(); }
+  }
+  const pick = (kinds, list) => list.find(([k]) => kinds.has(k)) || null;
+
+  /** Device list for an input kind, read from a temporary input (removed straight after). */
+  async function listDevices(obs, kind, prop) {
+    const name = `${PROBE_SCENE} ${kind}`;
+    let made = false;
+    try {
+      try { await obs.call('CreateScene', { sceneName: PROBE_SCENE }); } catch {}
+      await obs.call('CreateInput', { sceneName: PROBE_SCENE, inputName: name, inputKind: kind, inputSettings: {}, sceneItemEnabled: false });
+      made = true;
+      const { propertyItems } = await obs.call('GetInputPropertiesListPropertyItems', { inputName: name, propertyName: prop });
+      return (propertyItems || []).filter(i => i.itemValue && i.itemEnabled !== false).map(i => ({ value: String(i.itemValue), label: deviceLabel(i) }));
+    } catch { return []; } finally {
+      if (made) { try { await obs.call('RemoveInput', { inputName: name }); } catch {} }
+      try { await obs.call('RemoveScene', { sceneName: PROBE_SCENE }); } catch {}
+    }
+  }
+
+  async function sceneNames(obs) {
+    const r = await obs.call('GetSceneList');
+    return { names: (r.scenes || []).map(s => s.sceneName), program: r.currentProgramSceneName };
+  }
+  async function sceneItems(obs, sceneName) {
+    try { return (await obs.call('GetSceneItemList', { sceneName })).sceneItems || []; } catch { return []; }
+  }
+  async function inputsOfKind(obs, kind) {
+    try { return (await obs.call('GetInputList', { inputKind: kind })).inputs || []; } catch { return []; }
+  }
+  async function inputExists(obs, inputName) {
+    try { await obs.call('GetInputSettings', { inputName }); return true; } catch { return false; }
+  }
+
+  /** Which scene is the live one: the configured/“Main” scene, else the current scene if it has something in it. */
+  async function findLiveScene(obs, replayScene) {
+    const { names, program } = await sceneNames(obs);
+    const wanted = liveScene || LIVE_SCENE;
+    if (names.includes(wanted)) return { name: wanted, exists: true, names };
+    if (program && program !== replayScene && program !== PROBE_SCENE && (await sceneItems(obs, program)).length) return { name: program, exists: true, names };
+    return { name: wanted, exists: false, names };
+  }
+
+  /** Browser Sources showing our overlay. */
+  async function overlaySources(obs) {
+    const out = [];
+    for (const i of await inputsOfKind(obs, 'browser_source')) {
+      try {
+        const { inputSettings } = await obs.call('GetInputSettings', { inputName: i.inputName });
+        if (/\/overlay\/?(\?|#|$)/.test(String(inputSettings?.url || '')) && !/preview=1/.test(inputSettings.url)) out.push(i.inputName);
+      } catch {}
+    }
+    return out;
+  }
+
+  async function videoOf(obs) {
+    const v = await obs.call('GetVideoSettings');
+    const fps = v.fpsDenominator ? v.fpsNumerator / v.fpsDenominator : 0;
+    return { ...v, fps, hd: v.baseWidth === 1920 && v.baseHeight === 1080 && v.outputWidth === 1920 && v.outputHeight === 1080 };
+  }
+  const fpsText = fps => (Number.isInteger(fps) ? String(fps) : fps.toFixed(2));
+
+  async function profileParam(obs, cat, name) {
+    try { return (await obs.call('GetProfileParameter', { parameterCategory: cat, parameterName: name })).parameterValue; } catch { return null; }
+  }
+  async function bufferInfo(obs) {
+    const mode = (await profileParam(obs, 'Output', 'Mode')) || 'Simple';
+    const cat = mode === 'Advanced' ? 'AdvOut' : 'SimpleOutput';
+    const enabled = String(await profileParam(obs, cat, 'RecRB')).toLowerCase() === 'true';
+    const seconds = Number(await profileParam(obs, cat, 'RecRBTime')) || 0;
+    const folder = await profileParam(obs, cat, mode === 'Advanced' ? 'RecFilePath' : 'FilePath');
+    let active = null;
+    try { active = !!(await obs.call('GetReplayBufferStatus')).outputActive; } catch { active = null; }
+    return { mode, cat, enabled: enabled || active !== null, seconds, folder, active };
+  }
+
+  /** The video capture device ids already used by the main OBS (one device can't be open in both). */
+  async function mainCameraIds(kind, prop) {
+    const ids = new Set();
+    if (!mainObs.status.connected || !kind) return ids;
+    for (const i of await inputsOfKind(mainObs, kind)) {
+      try { const s = (await mainObs.call('GetInputSettings', { inputName: i.inputName })).inputSettings || {}; if (s[prop]) ids.add(String(s[prop])); } catch {}
+    }
+    return ids;
+  }
+
+  // ------------------------------------------------------------------ inspect
+  /**
+   * Every check, with what's missing and the choices needed to fix it. Read-only apart from the device probe
+   * (a temporary input, removed straight after). quick: skip the probe, just count what's missing.
+   */
+  async function inspect({ quick = false } = {}) {
+    const replayObs = getReplayObs();
+    const mem = saved();
+    const items = [];
+    const add = (obsName, id, status, label, detail = '', choices = []) => items.push({ obs: obsName, id, status, label, detail, choices });
+    const names = getNames();
+    const choice = (key, label, options, fallback) => {
+      const remembered = options.find(o => o.value === mem[key]);
+      return { key, label, options, value: (remembered || options.find(o => o.value === fallback) || options[0] || {}).value ?? '' };
+    };
+    const fpsOptions = FPS_OPTIONS.map(f => ({ value: String(f), label: `${f} fps` }));
+    let mainFps = null;
+
+    // ---- main OBS
+    if (!mainObs.status.connected) {
+      add('main', 'main-connected', 'blocked', 'Main OBS not connected', mainObs.status.error || 'Is OBS open with its WebSocket server on? setup-obs.bat turns it on.');
+    } else {
+      add('main', 'main-connected', 'ok', 'Connected');
+      const v = await videoOf(mainObs);
+      mainFps = v.fps;
+      const good = v.hd && FPS_OPTIONS.includes(v.fps);
+      add('main', 'main-video', good ? 'ok' : 'fix', `Video: ${good ? `1920×1080, ${fpsText(v.fps)} fps` : '1920×1080 at 25, 30 or 50 fps'}`,
+        good ? 'Change the frame rate here if you need to.' : `Now ${v.baseWidth}×${v.baseHeight} → ${v.outputWidth}×${v.outputHeight}, ${fpsText(v.fps)} fps.`,
+        [choice('fps', 'Frame rate', fpsOptions, good ? String(v.fps) : '25')]);
+      if (good) items.at(-1).choices[0].value = String(v.fps); // shows what OBS has; picking another changes it
+
+      const live = await findLiveScene(mainObs, names.scene);
+      if (live.exists) add('main', 'main-live', 'ok', `Live scene "${live.name}"`, 'Already there');
+      else {
+        const kinds = await kindsOf(mainObs);
+        const vk = pick(kinds, VIDEO_KINDS), ak = pick(kinds, AUDIO_KINDS);
+        const cams = vk && !quick ? await listDevices(mainObs, ...vk) : [];
+        const mics = ak && !quick ? await listDevices(mainObs, ...ak) : [];
+        add('main', 'main-live', 'fix', `Live scene "${live.name}"`, 'Not found: it will be made with your camera and sound.', [
+          choice('camera', 'Camera / vision mixer', cams.length ? cams : [{ value: '', label: 'No video devices found' }]),
+          choice('sound', 'Live sound', [{ value: 'camera', label: 'From the camera above' }, ...mics.map(m => ({ ...m, value: `mic:${m.value}` })), { value: 'none', label: 'None (Desktop Audio only)' }], 'camera'),
+        ]);
+      }
+
+      const sources = await overlaySources(mainObs);
+      const scenesNeeding = [];
+      const replayOn = !!replayObs;
+      for (const scene of [live.name, replayOn ? names.scene : null].filter(Boolean)) {
+        if (!live.names.includes(scene)) { scenesNeeding.push(scene); continue; }
+        const items_ = await sceneItems(mainObs, scene);
+        if (!items_.some(it => sources.includes(it.sourceName))) scenesNeeding.push(scene);
+      }
+      add('main', 'main-graphics', scenesNeeding.length ? 'fix' : 'ok', GRAPHICS_NAME,
+        scenesNeeding.length ? `Browser Source (${overlayUrl}, 1920×1080) at the top of ${scenesNeeding.map(s => `"${s}"`).join(' and ')}`
+          : `"${sources[0]}" in ${[live.name, replayOn ? names.scene : null].filter(Boolean).map(s => `"${s}"`).join(' and ')}`);
+
+      if (replayOn) {
+        const hasScene = live.names.includes(names.scene);
+        const hasPlayer = await inputExists(mainObs, names.player);
+        add('main', 'main-replay', hasScene && hasPlayer ? 'ok' : 'fix', `${names.scene} scene + ${names.player}`,
+          hasScene && hasPlayer ? 'Already there' : 'Media Source for the replays, with your live sound kept playing underneath');
+      }
+    }
+
+    // ---- Replay OBS
+    if (!replayObs) {
+      add('replay', 'replay-off', 'off', 'Replays turned off', 'Turn them on in Settings → Replays to set up the Replay OBS.');
+    } else if (!replayObs.status.connected) {
+      add('replay', 'replay-connected', 'blocked', 'Replay OBS not connected', replayObs.status.error || 'Is the Replay OBS open? setup-obs.bat makes it and turns its WebSocket on.');
+    } else {
+      add('replay', 'replay-connected', 'ok', 'Connected');
+      const kinds = await kindsOf(replayObs);
+      const vk = pick(kinds, VIDEO_KINDS);
+      const have = vk ? await inputsOfKind(replayObs, vk[0]) : [];
+      if (have.length) add('replay', 'replay-camera', 'ok', 'Clean camera', `"${have[0].inputName}"`);
+      else {
+        const used = vk ? await mainCameraIds(...vk) : new Set();
+        const cams = vk && !quick ? (await listDevices(replayObs, ...vk)).map(c => (used.has(c.value) ? { ...c, label: `${c.label} (used by the main OBS)`, disabled: true } : c)) : [];
+        add('replay', 'replay-camera', 'fix', 'Clean camera', 'No video source yet', [
+          choice('cleanCamera', 'Clean feed', cams.length ? cams : [{ value: '', label: 'No video devices found' }], cams.find(c => !c.disabled)?.value),
+        ]);
+      }
+      const b = await bufferInfo(replayObs);
+      const rv = await videoOf(replayObs);
+      const wantFps = mainFps && FPS_OPTIONS.includes(mainFps) ? mainFps : rv.fps;
+      const problems = [];
+      if (!b.enabled) problems.push('Replay Buffer not turned on');
+      else if (b.seconds && b.seconds < BUFFER_SEC) problems.push(`buffer only ${b.seconds} s`);
+      if (!rv.hd || rv.fps !== wantFps) problems.push(`video ${rv.outputWidth}×${rv.outputHeight}, ${fpsText(rv.fps)} fps (main OBS: ${fpsText(wantFps)})`);
+      if (b.enabled && b.active === false) problems.push('not running');
+      const waiting = b.enabled && b.active === null && !problems.length;
+      if (waiting) add('replay', 'replay-buffer', 'blocked', `Replay Buffer: ${BUFFER_SEC} s`, 'Turned on, but OBS only starts it after a restart: close the Replay OBS and open it again.');
+      else add('replay', 'replay-buffer', problems.length ? 'fix' : 'ok', `Replay Buffer: ${BUFFER_SEC} s, same frame rate as the main OBS`,
+        problems.length ? `${problems.join(' · ')}. Will save to ${b.enabled && b.folder ? b.folder : replayFolder}.` : `Saving to ${b.folder || '?'} · running`);
+    }
+    return { items, toFix: items.filter(i => i.status === 'fix').length };
+  }
+
+  // ------------------------------------------------------------------ apply
+  /**
+   * Fix what's missing. choices: { fps, camera, sound, cleanCamera } (anything not given uses the defaults shown
+   * by inspect()). Returns one result per fix; restartReplayObs is true when the Replay OBS must be reopened.
+   */
+  async function apply(choices = {}) {
+    const replayObs = getReplayObs();
+    const report = await inspect();
+    const values = {};
+    for (const it of report.items) for (const c of it.choices) values[c.key] = choices[c.key] ?? c.value;
+    remember(values);
+    const results = [];
+    let restartReplayObs = false;
+    const step = async (id, label, fn) => {
+      try { const message = await fn(); results.push({ id, label, ok: true, message: message || 'Done' }); }
+      catch (err) { results.push({ id, label, ok: false, message: err.message }); }
+    };
+    const item = id => report.items.find(i => i.id === id);
+    const names = getNames();
+
+    // main OBS video (also when only the frame rate was changed)
+    const video = item('main-video');
+    if (video) {
+      const fps = Number(values.fps) || 25;
+      const v = await videoOf(mainObs);
+      if (video.status === 'fix' || v.fps !== fps) {
+        await step('main-video', 'Main OBS video', async () => {
+          await mainObs.call('SetVideoSettings', { baseWidth: 1920, baseHeight: 1080, outputWidth: 1920, outputHeight: 1080, fpsNumerator: fps, fpsDenominator: 1 });
+          return `1920×1080, ${fps} fps`;
+        });
+      }
+    }
+
+    let live = null;
+    if (mainObs.status.connected) live = await findLiveScene(mainObs, names.scene);
+
+    if (item('main-live')?.status === 'fix') {
+      await step('main-live', `Live scene "${live.name}"`, async () => {
+        const kinds = await kindsOf(mainObs);
+        const vk = pick(kinds, VIDEO_KINDS), ak = pick(kinds, AUDIO_KINDS);
+        await mainObs.call('CreateScene', { sceneName: live.name });
+        const made = [];
+        if (vk && values.camera) {
+          await mainObs.call('CreateInput', { sceneName: live.name, inputName: CAMERA_NAME, inputKind: vk[0], inputSettings: { [vk[1]]: values.camera } });
+          made.push(CAMERA_NAME);
+        }
+        if (ak && String(values.sound || '').startsWith('mic:')) {
+          await mainObs.call('CreateInput', { sceneName: live.name, inputName: LIVE_SOUND_NAME, inputKind: ak[0], inputSettings: { [ak[1]]: values.sound.slice(4) } });
+          made.push(LIVE_SOUND_NAME);
+        }
+        await mainObs.call('SetCurrentProgramScene', { sceneName: live.name });
+        live = { ...live, exists: true, names: [...live.names, live.name] };
+        return made.length ? `Made, with ${made.map(m => `"${m}"`).join(' and ')}` : 'Made (add your camera to it in OBS)';
+      });
+    }
+
+    if (item('main-replay')?.status === 'fix') {
+      await step('main-replay', `${names.scene} scene + ${names.player}`, async () => {
+        const { names: scenes } = await sceneNames(mainObs);
+        if (!scenes.includes(names.scene)) await mainObs.call('CreateScene', { sceneName: names.scene });
+        if (!await inputExists(mainObs, names.player)) {
+          await mainObs.call('CreateInput', {
+            sceneName: names.scene, inputName: names.player, inputKind: 'ffmpeg_source',
+            inputSettings: { is_local_file: true, local_file: '', restart_on_activate: true, close_when_inactive: true, clear_on_media_end: false },
+          });
+        }
+        // live sound keeps playing during replays: add the live scene's sound sources at the bottom of REPLAY
+        let added = 0;
+        if (live?.exists) {
+          for (const sourceName of await liveAudioMissingFromReplay(mainObs, live.name, names.scene, [names.player])) {
+            const { sceneItemId } = await mainObs.call('CreateSceneItem', { sceneName: names.scene, sourceName });
+            await mainObs.call('SetSceneItemIndex', { sceneName: names.scene, sceneItemId, sceneItemIndex: 0 });
+            added++;
+          }
+        }
+        return `Made${added ? `, with ${added} live sound source${added > 1 ? 's' : ''} underneath` : ''}`;
+      });
+    }
+
+    if (item('main-graphics')?.status === 'fix') {
+      await step('main-graphics', GRAPHICS_NAME, async () => {
+        const { names: scenes } = await sceneNames(mainObs);
+        let sources = await overlaySources(mainObs);
+        const targets = [live?.name, item('main-replay') ? names.scene : null].filter(s => s && scenes.includes(s));
+        const placed = [];
+        for (const scene of targets) {
+          const items_ = await sceneItems(mainObs, scene);
+          if (items_.some(it => sources.includes(it.sourceName))) continue;
+          let sceneItemId;
+          if (!sources.length) {
+            ({ sceneItemId } = await mainObs.call('CreateInput', {
+              sceneName: scene, inputName: GRAPHICS_NAME, inputKind: 'browser_source',
+              inputSettings: { url: overlayUrl, width: 1920, height: 1080, shutdown: false, restart_when_active: false, reroute_audio: false },
+            }));
+            sources = [GRAPHICS_NAME];
+          } else {
+            ({ sceneItemId } = await mainObs.call('CreateSceneItem', { sceneName: scene, sourceName: sources[0] }));
+          }
+          const count = (await sceneItems(mainObs, scene)).length;
+          await mainObs.call('SetSceneItemIndex', { sceneName: scene, sceneItemId, sceneItemIndex: Math.max(0, count - 1) });
+          placed.push(`"${scene}"`);
+        }
+        return placed.length ? `Added at the top of ${placed.join(' and ')}` : 'Nothing needed adding';
+      });
+    }
+
+    if (replayObs && item('replay-camera')?.status === 'fix') {
+      await step('replay-camera', 'Clean camera', async () => {
+        if (!values.cleanCamera) throw new Error('No video device chosen.');
+        const vk = pick(await kindsOf(replayObs), VIDEO_KINDS);
+        if (!vk) throw new Error('This OBS has no video capture source type.');
+        if ((await mainCameraIds(...vk)).has(values.cleanCamera)) throw new Error('That device is already used by the main OBS. A capture device can only be open in one OBS at a time: pick the clean feed.');
+        const { program } = await sceneNames(replayObs);
+        await replayObs.call('CreateInput', { sceneName: program, inputName: CLEAN_NAME, inputKind: vk[0], inputSettings: { [vk[1]]: values.cleanCamera } });
+        return `Added to "${program}"`;
+      });
+    }
+
+    if (replayObs && item('replay-buffer')?.status === 'fix') {
+      await step('replay-buffer', 'Replay Buffer', async () => {
+        const done = [];
+        const b = await bufferInfo(replayObs);
+        const rv = await videoOf(replayObs);
+        const main = mainObs.status.connected ? await videoOf(mainObs) : null;
+        const fps = main && FPS_OPTIONS.includes(main.fps) ? main.fps : (FPS_OPTIONS.includes(rv.fps) ? rv.fps : Number(values.fps) || 25);
+        if (!rv.hd || rv.fps !== fps) {
+          if (b.active) await replayObs.call('StopReplayBuffer');
+          await waitFor(async () => !(await bufferInfo(replayObs)).active, 5000);
+          await replayObs.call('SetVideoSettings', { baseWidth: 1920, baseHeight: 1080, outputWidth: 1920, outputHeight: 1080, fpsNumerator: fps, fpsDenominator: 1 });
+          done.push(`video 1920×1080, ${fps} fps`);
+        }
+        if (!b.enabled || (b.seconds && b.seconds < BUFFER_SEC)) {
+          try { fs.mkdirSync(replayFolder, { recursive: true }); } catch {}
+          await replayObs.call('SetProfileParameter', { parameterCategory: b.cat, parameterName: 'RecRB', parameterValue: 'true' });
+          await replayObs.call('SetProfileParameter', { parameterCategory: b.cat, parameterName: 'RecRBTime', parameterValue: String(BUFFER_SEC) });
+          if (!b.enabled) await replayObs.call('SetProfileParameter', { parameterCategory: b.cat, parameterName: b.mode === 'Advanced' ? 'RecFilePath' : 'FilePath', parameterValue: replayFolder });
+          // OBS only reads these when it starts, so a buffer that wasn't on needs the Replay OBS reopened.
+          if (!b.enabled) restartReplayObs = true;
+          done.push(`buffer ${BUFFER_SEC} s${b.enabled ? '' : `, saving to ${replayFolder}`}`);
+        }
+        if (!restartReplayObs) {
+          try { await replayObs.call('StartReplayBuffer'); done.push('started'); } catch (err) { if (!/active|already/i.test(err.message)) throw err; }
+        }
+        return done.join(', ') + (restartReplayObs ? '. Close and reopen the Replay OBS to finish.' : '');
+      });
+    }
+
+    return { results, restartReplayObs, fixed: results.filter(r => r.ok).length, failed: results.filter(r => !r.ok).length };
+  }
+
+  return { inspect, apply };
+}
+
+async function waitFor(fn, ms) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) { if (await fn()) return true; await new Promise(r => setTimeout(r, 150)); }
+  return false;
+}

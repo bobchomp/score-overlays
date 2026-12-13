@@ -61,6 +61,19 @@ The window now lists the addresses you'll use, such as `http://localhost:3080/ov
 
 ## Part 2: Connect OBS
 
+**The quick way: double-click `setup-obs.bat`** in the Score Overlays folder. It does Steps 5 and 6 (and Steps 13–15
+if you use replays) for you, and you can run it again any time: it checks everything and fixes only what's missing.
+- Installs OBS if it isn't installed, and makes the Replay OBS (a portable copy of OBS in your user folder, with a
+  **Replay OBS** shortcut on the Desktop).
+- Turns on both OBS's WebSocket server and puts the ports and passwords in `.env`. If OBS is open and needs a
+  change it can only make while OBS is closed, it asks you to close it.
+- Opens both OBS. It then asks for your camera / vision mixer, your live sound, the clean feed for replays and the
+  frame rate (25, 30 or 50 fps), and makes the live scene, `Match Graphics`, the REPLAY scene with its Replay Player,
+  the clean camera, and the Replay Buffer (20 s, saving to Videos\Replays).
+
+The dock can do the same from **Settings → General → Set up OBS…**, once both OBS's WebSocket is on. The steps
+below are the same thing by hand.
+
 ### Step 5: Turn on OBS's remote control
 1. In OBS: **Tools → WebSocket Server Settings**.
 2. Tick **Enable WebSocket server** (port **4455**) and **Enable Authentication**.
@@ -149,7 +162,8 @@ The basic setup is done. The rest is optional.
 ## Part 5 (optional): Instant replays
 
 Replays need a second copy of OBS that records the clean camera. The full details are in [REPLAYS.md](REPLAYS.md);
-here are the steps in order.
+here are the steps in order. **`setup-obs.bat` does Steps 13–15 for you** (see Part 2); these are the same steps by
+hand.
 
 ### Step 13: Set up the Replay OBS
 1. Make a **portable** copy of OBS in its own folder, and a shortcut that starts it with
@@ -230,12 +244,13 @@ When the PC is off, the address would show a Cloudflare error. To show *Match Co
 
 ## Moving to a new PC
 
-Already set up on another PC? Do Part 1 and Part 2 on the new PC, then on the **old** PC export everything: in the dock,
+Already set up on another PC? Do Part 1 on the new PC and double-click **`setup-obs.bat`** (it installs and sets up
+both OBS), then on the **old** PC export everything: in the dock,
 **Settings → General → Match & data → ⬇ Export settings**. Copy that file across (USB stick, email, cloud drive). On the
 **new** PC: **Settings → General → Match & data → ⬆ Import settings…**, pick the file and press **Import**. Your teams,
 badges, theme, options, replay settings, the match and remote access come across. Run **`update.bat`** once more so
-it installs Cloudflare's connector on the new PC. The PIN and OBS passwords aren't in the file, so set those again
-(steps 4, 5 and 15). Keep the file private, as it contains the remote-access key, and only run the score server on
+it installs Cloudflare's connector on the new PC. The PIN isn't in the file, so set it again (step 4); `setup-obs.bat` sets the
+OBS passwords. Keep the file private, as it contains the remote-access key, and only run the score server on
 one PC at a time.
 
 ## Every match after this

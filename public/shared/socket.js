@@ -96,11 +96,11 @@ export class MatchSocket {
     this.ws.send(JSON.stringify({ type: 'ping', t: Date.now() }));
   }
 
-  request(msg) {
+  request(msg, timeoutMs = 5000) {
     return new Promise(resolve => {
       if (this.ws?.readyState !== WebSocket.OPEN) return resolve({ ok: false, error: 'Not connected to server' });
       const id = ++this.seq;
-      const timer = setTimeout(() => { this.pending.delete(id); resolve({ ok: false, error: 'Server did not respond' }); }, 5000);
+      const timer = setTimeout(() => { this.pending.delete(id); resolve({ ok: false, error: 'Server did not respond' }); }, timeoutMs);
       this.pending.set(id, { resolve, timer });
       this.ws.send(JSON.stringify({ ...msg, id }));
     });

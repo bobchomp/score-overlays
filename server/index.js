@@ -19,6 +19,7 @@ import { score, eventMinute, timerMinute, PLAYING_PERIODS } from '../public/shar
 import { Replays, disabledReplays, moveObsSettingsToEnv } from './replays.js';
 import { computeBuild, gitCommit } from './build.js';
 import { runHealth, groupHealth, refreshOverlayInObs, addLiveAudioToReplay } from './health.js';
+import { createObsSetup } from './obs-setup.js';
 
 loadEnv();
 // One-off: OBS addresses/passwords typed into older versions of the dock move into .env.
@@ -52,6 +53,15 @@ try {
   console.error('[replays] disabled:', err);
   replays = disabledReplays(err.message);
 }
+
+// "Set up OBS" (pre-match check): adds whatever's missing in the main OBS and the Replay OBS.
+const obsSetup = createObsSetup({
+  mainObs: obs,
+  getReplayObs: () => (replays.replayObs && replays.settings?.enabled !== false ? replays.replayObs : null),
+  getNames: () => replays.settings?.names || { scene: 'REPLAY', player: 'Replay Player' },
+  port: env.port,
+  liveScene: obs.config.mainScene,
+});
 
 function connectedPages() {
   return [...wss.clients].filter(c => c.hello && c.readyState === c.OPEN)
@@ -224,6 +234,16 @@ wss.on('connection', (ws, req) => {
           } else {
             send(ws, { type: 'ack', id: msg.id, ok: true, report: await health() });
           }
+        } catch (err) {
+          send(ws, { type: 'ack', id: msg.id, ok: false, error: err.message });
+        }
+        break;
+      }
+      case 'obsSetup': {
+        if (!ws.authed) { send(ws, { type: 'ack', id: msg.id, ok: false, error: 'PIN required', auth: false }); break; }
+        try {
+          const r = msg.op === 'apply' ? await obsSetup.apply(msg.choices || {}) : await obsSetup.inspect({ quick: !!msg.quick });
+          send(ws, { type: 'ack', id: msg.id, ok: true, ...r });
         } catch (err) {
           send(ws, { type: 'ack', id: msg.id, ok: false, error: err.message });
         }

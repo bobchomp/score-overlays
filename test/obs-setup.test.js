@@ -1,0 +1,138 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createObsSetup } from '../server/obs-setup.js';
+import { fakeObs } from './helpers/fake-obs.js';
+
+const ATEM = { itemName: 'Blackmagic ATEM Mini', itemValue: 'ATEM Mini:\\\\?\\usb#vid_1edb' };
+const MS2109 = { itemName: 'USB Video', itemValue: 'USB Video:\\\\?\\usb#vid_534d' };
+const MIC = { itemName: 'Microphone (Focusrite USB)', itemValue: '{0.0.1.00000000}.{focusrite}' };
+const names = { scene: 'REPLAY', player: 'Replay Player' };
+
+function rig({ main = {}, replay = {}, replaysOn = true } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'obs-setup-'));
+  const mainObs = fakeObs({ devices: { dshow_input: [ATEM, MS2109], wasapi_input_capture: [MIC] }, ...main });
+  const replayObs = fakeObs({ devices: { dshow_input: [ATEM, MS2109] }, video: { baseWidth: 1920, baseHeight: 1080, outputWidth: 1920, outputHeight: 1080, fpsNumerator: 60, fpsDenominator: 1 }, ...replay });
+  const setup = createObsSetup({
+    mainObs, getReplayObs: () => (replaysOn ? replayObs : null), getNames: () => names, port: 3000, liveScene: 'Main',
+    file: path.join(dir, 'obs-setup.json'), replayFolder: path.join(dir, 'Replays'),
+  });
+  return { mainObs, replayObs, setup, dir };
+}
+const byId = (r, id) => r.items.find(i => i.id === id);
+
+test('a brand-new OBS pair: everything missing is offered, made, and a second run finds nothing to do', async () => {
+  const { mainObs, replayObs, setup, dir } = rig();
+  const before = await setup.inspect();
+  assert.equal(before.toFix, 6);
+  const live = byId(before, 'main-live');
+  assert.deepEqual(live.choices.map(c => c.key), ['camera', 'sound']);
+  assert.deepEqual(live.choices[0].options.map(o => o.label), ['Blackmagic ATEM Mini', 'USB Video']);
+  assert.deepEqual(live.choices[1].options.map(o => o.label), ['From the camera above', 'Microphone (Focusrite USB)', 'None (Desktop Audio only)']);
+  assert.ok(!mainObs.st.scenes.has('Score Overlays setup (temporary)'), 'the device probe cleans up after itself');
+  assert.equal(mainObs.st.inputs.size, 0);
+
+  const r = await setup.apply({ camera: ATEM.itemValue, sound: `mic:${MIC.itemValue}`, fps: '50', cleanCamera: MS2109.itemValue });
+  assert.equal(r.failed, 0, JSON.stringify(r.results));
+  // main OBS
+  assert.deepEqual(mainObs.st.video, { baseWidth: 1920, baseHeight: 1080, outputWidth: 1920, outputHeight: 1080, fpsNumerator: 50, fpsDenominator: 1 });
+  assert.equal(mainObs.st.program, 'Main');
+  assert.deepEqual(mainObs.items('Main'), ['Camera', 'Live sound', 'Match Graphics'], 'graphics on top of the live scene');
+  assert.equal(mainObs.st.inputs.get('Camera').settings.video_device_id, ATEM.itemValue);
+  assert.equal(mainObs.st.inputs.get('Live sound').settings.device_id, MIC.itemValue);
+  assert.equal(mainObs.st.inputs.get('Match Graphics').settings.url, 'http://localhost:3000/overlay');
+  const replayScene = mainObs.items('REPLAY');
+  assert.equal(replayScene.at(-1), 'Match Graphics', 'graphics on top of REPLAY (for the bug and the wipe)');
+  assert.ok(replayScene.includes('Replay Player'));
+  assert.ok(replayScene.indexOf('Live sound') < replayScene.indexOf('Replay Player'), 'live sound underneath the replay, still playing');
+  // Replay OBS
+  assert.equal(replayObs.st.inputs.get('Clean camera').settings.video_device_id, MS2109.itemValue);
+  assert.equal(replayObs.st.video.fpsNumerator, 50, 'same frame rate as the main OBS');
+  assert.equal(replayObs.st.profile['SimpleOutput.RecRB'], 'true');
+  assert.equal(replayObs.st.profile['SimpleOutput.RecRBTime'], '20');
+  assert.equal(replayObs.st.profile['SimpleOutput.FilePath'], path.join(dir, 'Replays'));
+  assert.ok(fs.existsSync(path.join(dir, 'Replays')));
+  assert.equal(r.restartReplayObs, true, 'OBS only reads the Replay Buffer setting when it starts');
+
+  // after the Replay OBS is reopened the buffer is available; run again: nothing to do, nothing changed
+  replayObs.st.bufferActive = true;
+  const again = await setup.inspect();
+  assert.equal(again.toFix, 0, JSON.stringify(again.items.filter(i => i.status !== 'ok')));
+  const created = mainObs.calls('CreateInput').length + replayObs.calls('CreateInput').length;
+  const r2 = await setup.apply({});
+  assert.equal(r2.results.length, 0);
+  assert.equal(mainObs.calls('CreateInput').length + replayObs.calls('CreateInput').length, created, 'no extra probes or sources');
+  assert.equal(byId(again, 'main-live').detail, 'Already there');
+});
+
+test("the person's own setup is left alone; only the missing bits are added", async () => {
+  const { mainObs, setup } = rig({
+    main: {
+      scenes: { 'Live Cam': ['ATEM', 'Scoreboard'], Other: [] }, program: 'Live Cam',
+      inputs: { ATEM: { kind: 'dshow_input', settings: { video_device_id: ATEM.itemValue } }, Scoreboard: { kind: 'browser_source', settings: { url: 'http://localhost:3000/overlay', width: 1920, height: 1080 } } },
+      video: { baseWidth: 1920, baseHeight: 1080, outputWidth: 1920, outputHeight: 1080, fpsNumerator: 25, fpsDenominator: 1 },
+    },
+  });
+  const rep = await setup.inspect();
+  assert.equal(byId(rep, 'main-video').status, 'ok');
+  assert.equal(byId(rep, 'main-video').choices[0].value, '25', 'shows the frame rate OBS already has');
+  assert.equal(byId(rep, 'main-live').label, 'Live scene "Live Cam"', 'their live scene is used, not a new "Main"');
+  assert.match(byId(rep, 'main-graphics').detail, /"REPLAY"/);
+  assert.doesNotMatch(byId(rep, 'main-graphics').detail, /Live Cam/);
+
+  // the clean camera list marks the ATEM as taken: one capture device can't be open in both OBS
+  const clean = byId(rep, 'replay-camera').choices[0];
+  assert.equal(clean.options.find(o => o.value === ATEM.itemValue).disabled, true);
+  assert.equal(clean.value, MS2109.itemValue);
+
+  const r = await setup.apply({});
+  assert.equal(r.failed, 0, JSON.stringify(r.results));
+  assert.ok(!mainObs.calls('SetVideoSettings').length, 'video left alone');
+  assert.ok(!mainObs.st.scenes.has('Main'));
+  assert.deepEqual(mainObs.items('Live Cam'), ['ATEM', 'Scoreboard'], 'live scene untouched');
+  assert.equal(mainObs.items('REPLAY').at(-1), 'Scoreboard', 'their existing overlay source reused in REPLAY');
+  assert.ok(!mainObs.st.inputs.has('Match Graphics'));
+  assert.equal(mainObs.items('REPLAY')[0], 'ATEM', 'ATEM sound kept playing during replays');
+
+  // changing only the frame rate changes only the frame rate
+  const r2 = await setup.apply({ fps: '50' });
+  assert.deepEqual(r2.results.map(x => x.id), ['main-video']);
+  assert.equal(mainObs.st.video.fpsNumerator, 50);
+});
+
+test('picking the main OBS camera as the clean feed is refused with the reason', async () => {
+  const { replayObs, setup } = rig({
+    main: { scenes: { Main: ['ATEM'] }, program: 'Main', inputs: { ATEM: { kind: 'dshow_input', settings: { video_device_id: ATEM.itemValue } } } },
+  });
+  const r = await setup.apply({ cleanCamera: ATEM.itemValue });
+  const cam = r.results.find(x => x.id === 'replay-camera');
+  assert.equal(cam.ok, false);
+  assert.match(cam.message, /only be open in one OBS/);
+  assert.ok(!replayObs.st.inputs.has('Clean camera'));
+});
+
+test('replays off: the Replay OBS is not touched and no REPLAY scene is made', async () => {
+  const { mainObs, setup } = rig({ replaysOn: false });
+  const rep = await setup.inspect();
+  assert.ok(byId(rep, 'replay-off'));
+  assert.ok(!byId(rep, 'main-replay'));
+  await setup.apply({ camera: ATEM.itemValue });
+  assert.ok(!mainObs.st.scenes.has('REPLAY'));
+  assert.deepEqual(mainObs.items('Main'), ['Camera', 'Match Graphics']);
+});
+
+test('a running Replay Buffer at the wrong frame rate is stopped, changed and started again', async () => {
+  const { replayObs, setup } = rig({
+    main: { scenes: { Main: [] }, program: 'Main', video: { baseWidth: 1920, baseHeight: 1080, outputWidth: 1920, outputHeight: 1080, fpsNumerator: 25, fpsDenominator: 1 } },
+    replay: { inputs: { Cam: { kind: 'dshow_input', settings: {} } }, scenes: { Scene: ['Cam'] }, bufferActive: true, profile: { 'Output.Mode': 'Simple', 'SimpleOutput.RecRB': 'true', 'SimpleOutput.RecRBTime': '20', 'SimpleOutput.FilePath': 'D:\\Clips' } },
+  });
+  const r = await setup.apply({});
+  const buf = r.results.find(x => x.id === 'replay-buffer');
+  assert.ok(buf.ok, buf.message);
+  assert.equal(replayObs.st.video.fpsNumerator, 25);
+  assert.equal(replayObs.st.bufferActive, true, 'running again');
+  assert.equal(replayObs.st.profile['SimpleOutput.FilePath'], 'D:\\Clips', 'their save folder kept');
+  assert.equal(r.restartReplayObs, false);
+});

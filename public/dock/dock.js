@@ -5,6 +5,7 @@ import {
 import { getPin, setPin, clearPin } from '/shared/pin.js';
 import { initReplays } from '/dock/replays.js';
 import { initHealth } from '/dock/health.js';
+import { initObsSetup } from '/dock/obs-setup.js';
 import { initBackup } from '/dock/backup.js';
 import { TABLE_LEAGUES, tablePages, tickedLeagues } from '/shared/tables.js';
 
@@ -82,7 +83,9 @@ if (urlTab) {
 } else {
   try { setTab(localStorage.getItem('dock-tab') || 'live'); } catch { setTab('live'); }
 }
-try { initHealth({ sock, toast, setTab }); } catch (err) { console.warn('health check failed to start:', err); }
+let obsSetup = null, healthCheck = null;
+try { obsSetup = initObsSetup({ sock, toast, openSheet, closeSheet, onDone: () => healthCheck?.run() }); } catch (err) { console.warn('OBS setup failed to start:', err); }
+try { healthCheck = initHealth({ sock, toast, setTab, afterRun: () => obsSetup?.refreshBanner() }); } catch (err) { console.warn('health check failed to start:', err); }
 try { initBackup({ toast, openSheet, closeSheet, getPin }); } catch (err) { console.warn('backup failed to start:', err); }
 $('pin-form').addEventListener('submit', e => {
   e.preventDefault();

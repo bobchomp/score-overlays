@@ -7,7 +7,7 @@ const ICON = { ok: '✓', warn: '!', bad: '✕', skip: '–' };
 const POLL_MS = 30000;
 const FIX_LABEL = { refreshOverlay: '↻ Refresh overlay in OBS', addLiveAudio: '🔊 Add live sound to REPLAY scene' };
 
-export function initHealth({ sock, toast, setTab }) {
+export function initHealth({ sock, toast, setTab, afterRun = () => {} }) {
   let running = false;
   let last = null;
 
@@ -18,7 +18,7 @@ export function initHealth({ sock, toast, setTab }) {
     $('health-run').textContent = 'Checking…';
     try {
       const r = await sock.request({ type: 'health' });
-      if (r.ok) { last = r.report; render(); }
+      if (r.ok) { last = r.report; render(); try { afterRun(); } catch {} }
       else if (manual) toast(r.error || 'Check failed', true);
     } finally {
       running = false;

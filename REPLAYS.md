@@ -24,6 +24,9 @@ the replay buttons grey out with the reason, and the scorebug, lower thirds and 
 
 ## 1. Set up the Replay OBS (second instance)
 
+**`setup-obs.bat` does sections 1–3 for you** (see [SETUP.md](SETUP.md), Part 2): the portable copy, its shortcut,
+WebSocket, Replay Buffer, the clean camera, and the REPLAY scene in the main OBS. The steps below are the same by hand.
+
 1. Make a **portable** copy of OBS in its own folder, and start it with:
    ```
    obs64.exe --portable --multi
