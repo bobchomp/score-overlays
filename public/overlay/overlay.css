@@ -349,7 +349,7 @@ body.has-full #scorebug { opacity: 0; transform: translateY(-24px); }
   font-family: var(--font-heading); opacity: 0; transform: translateY(24px); transition: opacity .45s ease, transform .55s cubic-bezier(.2,.8,.2,1); }
 .lu2.home { flex-direction: row-reverse; }   /* home: panel on the left; away: panel on the right */
 #lineup.show .lu2 { opacity: 1; transform: none; }
-.lu2-main { flex: 1; position: relative; background: rgba(8,12,20,.62); }
+.lu2-main { flex: 1; position: relative; background: rgba(8,12,20,.88); }
 .lu2-team { position: absolute; top: 34px; left: 0; right: 0; text-align: center; color: #fff; font-weight: 700; font-size: 52px;
   letter-spacing: .02em; text-transform: uppercase; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
 .lu2-pitch { position: absolute; left: 110px; right: 110px; top: 120px; bottom: 40px; }
@@ -387,7 +387,7 @@ body.has-full #scorebug { opacity: 0; transform: translateY(-24px); }
 
 /* --------- other scores (full-screen board, BBC Sport feed) --------- */
 .sc-board { width: 1600px; height: 900px; display: flex; flex-direction: column; border-radius: 42px; overflow: hidden;
-  background: rgba(8,12,20,.62); box-shadow: 0 20px 60px rgba(0,0,0,.45); font-family: var(--font-heading); color: #fff;
+  background: rgba(8,12,20,.88); box-shadow: 0 20px 60px rgba(0,0,0,.45); font-family: var(--font-heading); color: #fff;
   opacity: 0; transform: translateY(24px); transition: opacity .45s ease, transform .55s cubic-bezier(.2,.8,.2,1); }
 #scores.show .sc-board { opacity: 1; transform: none; }
 .sc-head { display: flex; align-items: center; gap: 24px; padding: 0 56px; height: 120px; flex: 0 0 120px; background: var(--c-accent); color: var(--c-accent-text); }
