@@ -66,7 +66,8 @@ test('export → import round trip: teams, badges, theme, options, replay settin
   assert.ok(themeChanged && loadTheme());
   assert.equal(store2.state.settings.stingAway, true, 'options');
   assert.equal(replays2.applied.lengthSec, 12, 'replay settings');
-  assert.equal(replays2.applied.main.password, undefined, "this device's passwords are left alone");
+  assert.equal(replays2.applied.main, undefined, "OBS addresses and passwords aren't in the file");
+  assert.equal(replays2.applied.replay, undefined);
   assert.equal(store2.state.match.competition, 'Backup Cup', 'the match came across');
   assert.equal(store2.state.events.length, 1);
   assert.equal(store2.state.teams.home.logo, '/assets/logos/zz-backup-badge-2.png');

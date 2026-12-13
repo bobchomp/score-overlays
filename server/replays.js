@@ -16,8 +16,6 @@ export const REPLAYS_FILE = path.join(DATA_DIR, 'replays.json');
 
 export const DEFAULT_SETTINGS = {
   enabled: true,         // off: no Replay OBS connection at all (no "not connected" messages), replay buttons hidden
-  main: { url: '', password: '' },                       // blank = use OBS_HOST/OBS_PORT/OBS_PASSWORD from .env
-  replay: { url: 'ws://127.0.0.1:4456', password: '' },
   names: {
     scene: 'REPLAY', player: 'Replay Player', transition: 'Replay Stinger',
     // Optional second scene + player. When both are set, "Play all" alternates between the
@@ -79,20 +77,20 @@ export class Replays extends EventEmitter {
   /**
    * @param {object} o
    * @param {ObsLink} o.mainObs   the existing main OBS connection (shared with scene switching)
-   * @param {{url: string, password?: string}} o.mainDefault  main OBS address from .env
+   * @param {{url: string, password?: string}} [o.replayAddress]  Replay OBS address from .env (REPLAY_OBS_*)
    * @param {() => string|null} o.getMinute  current match minute ("23", "45+2") or null
    * @param {string} [o.file]
    */
-  constructor({ mainObs, mainDefault, getMinute = () => null, getTimerMinute = () => null, getMatch = () => ({}), file = REPLAYS_FILE }) {
+  constructor({ mainObs, replayAddress = { url: 'ws://127.0.0.1:4456' }, getMinute = () => null, getTimerMinute = () => null, getMatch = () => ({}), file = REPLAYS_FILE }) {
     super();
     this.file = file;
     this.mainObs = mainObs;
-    this.mainDefault = mainDefault;
     this.getMinute = getMinute;
     this.getTimerMinute = getTimerMinute;
     this.getMatch = getMatch;
     const saved = readJson(file, {}) || {};
     this.settings = mergeSettings(DEFAULT_SETTINGS, saved.settings);
+    delete this.settings.main; delete this.settings.replay; // OBS addresses and passwords live in .env now
     this.queue = Array.isArray(saved.queue) ? saved.queue.filter(c => c && c.id && c.path) : [];
     this.bus = new EventEmitter(); // internal: 'saved', 'ended', 'transitionEnded', 'abort'
     this.bus.setMaxListeners(50);
@@ -101,7 +99,7 @@ export class Replays extends EventEmitter {
     this.session = null;
     this.lastSavedPath = null;
 
-    this.replayObs = new ObsLink({ url: this.settings.replay.url, password: this.settings.replay.password }, {}, 'Replay OBS');
+    this.replayObs = new ObsLink(replayAddress, {}, 'Replay OBS');
     this.replayObs.on('status', () => this.changed());
     this.replayObs.on('connected', () => this.safe(() => this.checkBuffer()));
     this.replayObs.on('disconnected', () => { this.status.bufferActive = null; this.changed(); });
@@ -131,7 +129,6 @@ export class Replays extends EventEmitter {
 
   // ------------------------------------------------------------------ plumbing
   start() {
-    this.applyMainSettings();
     if (this.settings.enabled !== false) this.replayObs.start();
   }
 
@@ -168,7 +165,7 @@ export class Replays extends EventEmitter {
 
   // ------------------------------------------------------------------ status for the dock / overlay
   saveBlockedReason() {
-    if (this.settings.enabled === false) return 'Replays are turned off (Settings → Replay settings)';
+    if (this.settings.enabled === false) return 'Replays are turned off (Settings → Replays)';
     if (!this.replayObs.status.connected) return `Replay OBS not connected (${this.replayObs.status.error || 'connecting…'})`;
     if (this.status.bufferActive === false) return 'Replay Buffer is not running on the Replay OBS';
     if (this.status.saving) return 'Saving…';
@@ -176,7 +173,7 @@ export class Replays extends EventEmitter {
   }
 
   playBlockedReason() {
-    if (this.settings.enabled === false) return 'Replays are turned off (Settings → Replay settings)';
+    if (this.settings.enabled === false) return 'Replays are turned off (Settings → Replays)';
     if (!this.mainObs.status.connected) return `Main OBS not connected (${this.mainObs.status.error || 'connecting…'})`;
     return null;
   }
@@ -184,11 +181,7 @@ export class Replays extends EventEmitter {
   publicStatus() {
     const s = this.settings;
     return {
-      settings: {
-        ...s,
-        main: { url: s.main.url, hasPassword: !!s.main.password, defaultUrl: this.mainDefault.url },
-        replay: { url: s.replay.url, hasPassword: !!s.replay.password },
-      },
+      settings: s,
       tags: TAGS,
       queue: this.queue,
       main: { connected: this.mainObs.status.connected, error: this.mainObs.status.error, url: this.mainObs.url },
@@ -463,7 +456,7 @@ export class Replays extends EventEmitter {
     ]);
     const sceneSet = new Set((scenes.scenes || []).map(s => s.sceneName));
     const transSet = new Set((transitions.transitions || []).map(t => t.transitionName));
-    const fix = 'Create it in the main OBS or change the name in the dock under Settings → Replay settings.';
+    const fix = 'Create it in the main OBS or change the name in the dock under Settings → Replays.';
     if (!sceneSet.has(n.scene)) throw new Error(`Scene "${n.scene}" not found in the main OBS. ${fix}`);
     const overlayStinger = this.settings.stinger.mode === 'overlay';
     const needTransition = overlayStinger ? this.settings.stinger.cutTransition : n.transition;
@@ -722,17 +715,6 @@ export class Replays extends EventEmitter {
   updateSettings(p = {}) {
     const s = structuredClone(this.settings);
     const str = (v, max = 200) => String(v ?? '').trim().slice(0, max);
-    if (p.main) {
-      if (p.main.url !== undefined) s.main.url = str(p.main.url);
-      if (p.main.password !== undefined) s.main.password = String(p.main.password);
-    }
-    if (p.replay) {
-      if (p.replay.url !== undefined) s.replay.url = str(p.replay.url) || DEFAULT_SETTINGS.replay.url;
-      if (p.replay.password !== undefined) s.replay.password = String(p.replay.password);
-    }
-    for (const url of [s.main.url, s.replay.url]) {
-      if (url && !/^wss?:\/\/[^\s/]+(:\d+)?\/?$/.test(url)) throw new Error(`"${url}" is not a WebSocket address like ws://127.0.0.1:4456`);
-    }
     if (p.names) for (const k of Object.keys(DEFAULT_SETTINGS.names)) if (p.names[k] !== undefined) s.names[k] = str(p.names[k], 100);
     for (const k of ['scene', 'player', 'transition']) if (!s.names[k]) s.names[k] = DEFAULT_SETTINGS.names[k];
     if (p.stinger) {
@@ -754,8 +736,6 @@ export class Replays extends EventEmitter {
     const wasOn = this.settings.enabled !== false;
     this.settings = s;
     this.persist();
-    this.applyMainSettings();
-    this.replayObs.reconfigure({ url: s.replay.url, password: s.replay.password });
     // Turning replays off disconnects from the Replay OBS and stops retrying; turning them on connects again.
     if (s.enabled === false && wasOn) {
       this.replayObs.stop();
@@ -768,11 +748,6 @@ export class Replays extends EventEmitter {
       this.replayObs.start();
     }
     this.changed();
-  }
-
-  applyMainSettings() {
-    const m = this.settings.main;
-    this.mainObs.reconfigure({ url: m.url || this.mainDefault.url, password: m.url ? m.password : (m.password || this.mainDefault.password) });
   }
 
   // ------------------------------------------------------------------ one entry point for the dock / HTTP
@@ -794,6 +769,34 @@ export class Replays extends EventEmitter {
       default: throw new Error(`Unknown replay command "${op}"`);
     }
   }
+}
+
+/**
+ * Older versions kept the OBS WebSocket addresses and passwords in data/replays.json (typed in the dock).
+ * They now live in .env only. This moves any saved there into .env once, then removes them from the file.
+ * @param {(values: Record<string,string>) => void} setEnv  writes keys into .env
+ * @returns {string[]} the .env keys that were set
+ */
+export function moveObsSettingsToEnv(setEnv, file = REPLAYS_FILE) {
+  const saved = readJson(file, null);
+  const s = saved?.settings;
+  if (!s || (!s.main && !s.replay)) return [];
+  const values = {};
+  const addr = (url, hostKey, portKey, defPort) => {
+    try {
+      const u = new URL(url);
+      values[hostKey] = u.hostname;
+      values[portKey] = u.port || String(defPort);
+    } catch {}
+  };
+  if (s.main?.url) addr(s.main.url, 'OBS_HOST', 'OBS_PORT', 4455);
+  if (s.main?.password) values.OBS_PASSWORD = s.main.password;
+  if (s.replay?.url && s.replay.url !== 'ws://127.0.0.1:4456') addr(s.replay.url, 'REPLAY_OBS_HOST', 'REPLAY_OBS_PORT', 4456);
+  if (s.replay?.password) values.REPLAY_OBS_PASSWORD = s.replay.password;
+  if (Object.keys(values).length) setEnv(values);
+  delete s.main; delete s.replay;
+  writeJsonAtomic(file, saved);
+  return Object.keys(values);
 }
 
 /** Stand-in used if the replay module fails to start: graphics carry on, replays report the problem. */

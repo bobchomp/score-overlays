@@ -43,6 +43,12 @@ export function loadEnv() {
       port: Number(process.env.OBS_PORT) || 4455,
       password: process.env.OBS_PASSWORD || undefined,
     },
+    // The portable Replay OBS (clean camera, Replay Buffer)
+    replayObs: {
+      host: process.env.REPLAY_OBS_HOST || '127.0.0.1',
+      port: Number(process.env.REPLAY_OBS_PORT) || 4456,
+      password: process.env.REPLAY_OBS_PASSWORD || undefined,
+    },
   };
 }
 

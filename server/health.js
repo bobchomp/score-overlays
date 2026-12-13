@@ -183,7 +183,7 @@ export async function runHealth({ env, obs, replays, clients, build, commit, sta
   // ---- main OBS
   if (!obs.status.connected) {
     items.push(item('main-obs', 'Main OBS connection', BAD, obs.status.error || 'Not connected',
-      'Open OBS, enable Tools → WebSocket Server Settings (port 4455), and check OBS_PASSWORD in .env (or Settings → Replay settings → Main OBS).'));
+      'Open OBS, enable Tools → WebSocket Server Settings (port 4455), and check OBS_HOST / OBS_PORT / OBS_PASSWORD in .env (then restart the app).'));
   } else {
     items.push(item('main-obs', 'Main OBS connection', OK, `Connected · live scene: ${obs.status.currentScene || '?'}`));
     let sources = [];
@@ -252,12 +252,12 @@ export async function runHealth({ env, obs, replays, clients, build, commit, sta
 
   // ---- replays
   if (replays?.settings?.enabled === false) {
-    items.push(item('replays', 'Replays', SKIP, 'Turned off (Settings → General → Replay settings)'));
+    items.push(item('replays', 'Replays', SKIP, 'Turned off (Settings → Replays)'));
   } else if (replays && !replays.publicStatus().disabled && replays.replayObs) {
     const ro = replays.replayObs;
     if (!ro.status.connected) {
       items.push(item('replay-obs', 'Replay OBS', BAD, ro.status.error || 'Not connected',
-        `Open the portable Replay OBS and enable its WebSocket on ${replays.settings.replay.url} (Settings → Replay settings).`));
+        `Open the portable Replay OBS and enable its WebSocket on ${ro.url}. Check REPLAY_OBS_PORT / REPLAY_OBS_PASSWORD in .env (then restart the app).`));
     } else {
       items.push(item('replay-obs', 'Replay OBS', OK, `Connected (${ro.url})`));
       items.push(replays.status.bufferActive

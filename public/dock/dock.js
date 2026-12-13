@@ -59,7 +59,7 @@ function showFrame(id, show) {
 function setTab(tab, sub) {
   if (!['live', 'setup', 'settings'].includes(tab)) tab = 'live';
   if (sub) subTab = sub;
-  if (!['general', 'teams', 'theme'].includes(subTab)) subTab = 'general';
+  if (!['general', 'replays', 'teams', 'theme'].includes(subTab)) subTab = 'general';
   document.querySelectorAll('[data-dock-tab]').forEach(b => b.classList.toggle('active', b.dataset.dockTab === tab));
   document.querySelectorAll('[data-sub-tab]').forEach(b => b.classList.toggle('active', b.dataset.subTab === subTab));
   const settings = tab === 'settings';
@@ -67,6 +67,7 @@ function setTab(tab, sub) {
   showFrame('setup-app', tab === 'setup');
   $('settings-tabs').hidden = !settings;
   $('settings-app').hidden = !(settings && subTab === 'general');
+  $('replays-settings-app').hidden = !(settings && subTab === 'replays');
   showFrame('teams-app', settings && subTab === 'teams');
   showFrame('theme-app', settings && subTab === 'theme');
   try { localStorage.setItem('dock-tab', tab); localStorage.setItem('dock-subtab', subTab); } catch {}
@@ -77,7 +78,7 @@ document.querySelectorAll('[data-sub-tab]').forEach(b => b.addEventListener('cli
 const urlTab = new URLSearchParams(location.search).get('tab');
 if (urlTab) {
   history.replaceState(null, '', location.pathname);
-  if (urlTab === 'teams' || urlTab === 'theme') setTab('settings', urlTab); else setTab(urlTab);
+  if (['teams', 'theme', 'replays'].includes(urlTab)) setTab('settings', urlTab); else setTab(urlTab);
 } else {
   try { setTab(localStorage.getItem('dock-tab') || 'live'); } catch { setTab('live'); }
 }

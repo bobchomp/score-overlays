@@ -237,9 +237,10 @@
   <!-- ================= MATCH SETUP TAB: the setup screen's Match page ================= -->
   <div id="setup-app" class="embed-app" hidden><iframe title="Lineups" data-src="/setup/?embed=match"></iframe></div>
 
-  <!-- ================= SETTINGS TAB: set once / rarely (General | Teams | Theme) ================= -->
+  <!-- ================= SETTINGS TAB: set once / rarely (General | Replays | Teams | Theme) ================= -->
   <nav class="sub-tabs" id="settings-tabs" role="tablist" hidden>
     <button class="sub-tab active" data-sub-tab="general" role="tab">General</button>
+    <button class="sub-tab" data-sub-tab="replays" role="tab">Replays</button>
     <button class="sub-tab" data-sub-tab="teams" role="tab">Teams</button>
     <button class="sub-tab" data-sub-tab="theme" role="tab">Theme</button>
   </nav>
@@ -252,6 +253,16 @@
         <div class="health-summary" id="health-summary">Not checked yet.</div>
         <ul class="health-list" id="health-list"></ul>
         <div class="row"><button class="btn primary grow" id="health-run">Run check now</button></div>
+      </section>
+    </div>
+    <div class="scol">
+      <section class="card options-card">
+        <h2>Options</h2>
+        <label class="check"><input type="checkbox" id="opt-show-goal"> Auto-show goal graphic</label>
+        <label class="check"><input type="checkbox" id="opt-sting"> Play big GOAL! sting for home goals</label>
+        <label class="check"><input type="checkbox" id="opt-sting-away"> Play big GOAL! sting for away goals</label>
+        <label class="check"><input type="checkbox" id="opt-show-card"> Queue card graphics (play with Show)</label>
+        <label class="check"><input type="checkbox" id="opt-show-sub"> Queue sub graphics (play with Show)</label>
       </section>
       <section class="card boards-opts-card" id="boards-opts-home">
         <div id="boards-opts">
@@ -267,40 +278,30 @@
           <p class="hint" id="sc-status"></p>
         </div>
       </section>
-      <section class="card options-card">
-        <h2>Options</h2>
-        <label class="check"><input type="checkbox" id="opt-show-goal"> Auto-show goal graphic</label>
-        <label class="check"><input type="checkbox" id="opt-sting"> Play big GOAL! sting for home goals</label>
-        <label class="check"><input type="checkbox" id="opt-sting-away"> Play big GOAL! sting for away goals</label>
-        <label class="check"><input type="checkbox" id="opt-show-card"> Queue card graphics (play with Show)</label>
-        <label class="check"><input type="checkbox" id="opt-show-sub"> Queue sub graphics (play with Show)</label>
-        <div class="row wrap">
-          <a class="btn small" id="export-json" href="#" download>Export JSON</a>
-          <a class="btn small" id="export-csv" href="#" download>Export CSV</a>
-        </div>
-        <div class="row wrap">
+      <section class="card tools-card">
+        <h2>Match &amp; data</h2>
+        <div class="row wrap tools-row">
+          <button class="btn small danger" data-act="reset-game">Reset game…</button>
           <button class="btn small" data-act="demo-start">Run demo match</button>
           <button class="btn small ghost" data-act="lock">Lock (forget PIN)</button>
         </div>
-      </section>
-      <section class="card reset-card">
-        <h2>Reset game</h2>
-        <button class="btn danger reset-btn" data-act="reset-game">Reset game…</button>
-        <p class="hint">Clears score, events &amp; clock and hides graphics. You choose whether to keep teams &amp; lineups. Undo works afterwards.</p>
-      </section>
-      <section class="card backup-card">
-        <h2>Backup &amp; move to another device</h2>
-        <div class="row wrap">
-          <a class="btn" id="backup-export" href="#" download>⬇ Export settings</a>
-          <button class="btn" id="backup-import">⬆ Import settings…</button>
+        <p class="hint">Reset game clears score, events &amp; clock and hides graphics (you choose whether to keep teams &amp; lineups);
+          Undo brings it back. The demo plays a pretend match and puts yours back after.</p>
+        <div class="sec-t">Exports &amp; backup</div>
+        <div class="row wrap tools-row">
+          <a class="btn small" id="export-json" href="#" download>Match report (JSON)</a>
+          <a class="btn small" id="export-csv" href="#" download>Match report (CSV)</a>
+          <a class="btn small" id="backup-export" href="#" download>⬇ Export settings</a>
+          <button class="btn small" id="backup-import">⬆ Import settings…</button>
           <input type="file" id="backup-file" accept=".json,application/json" hidden>
         </div>
-        <p class="hint">One file with your teams, squads, badges, theme, options, replay settings, the current match and
-          remote access (Cloudflare). It includes the remote-access key, so <b>keep the file private</b>. The PIN and OBS
-          passwords aren't included: set those once on each device.</p>
+        <p class="hint">Export settings: one file with your teams, squads, badges, theme, options, replay settings, the current
+          match and remote access (Cloudflare). It includes the remote-access key, so <b>keep the file private</b>. The PIN and
+          OBS connection settings (in <code>.env</code>) aren't included: set those once on each device.</p>
       </section>
     </div>
-    <div class="scol">
+  </main>
+  <main id="replays-settings-app" hidden>
       <section class="card r-settings-card">
         <h2>Replay settings</h2>
         <label class="check r-enable"><input type="checkbox" id="r-enabled" checked> <span><b>Use instant replays</b>
@@ -308,7 +309,6 @@
           "Replay OBS not connected" messages, and the replay buttons are hidden.</span></span></label>
         <form id="r-settings" autocomplete="off"></form>
       </section>
-    </div>
   </main>
 
   <!-- Modal sheet (pickers, confirmations) -->

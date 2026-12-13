@@ -20,8 +20,8 @@ export function exportBackup({ store, replays, commit = null, remote = null }) {
   let replaySettings = null;
   try {
     replaySettings = structuredClone(replays.settings);
-    delete replaySettings.main?.password;
-    delete replaySettings.replay?.password;
+    delete replaySettings.main;    // OBS addresses/passwords are in .env, per device
+    delete replaySettings.replay;
     delete replaySettings.shortcuts;
   } catch { replaySettings = null; }
   const state = structuredClone(store.state);
@@ -104,7 +104,7 @@ export function importBackup(b, { store, replays, onThemeChange, onRemote, teams
   }
   if (b.options) { store.dispatch('settings.set', b.options); done.push('options'); }
 
-  // Replay settings (passwords on this device are kept: they aren't in the file)
+  // Replay settings (the OBS addresses and passwords stay in this device's .env: they aren't in the file)
   if (b.replaySettings && replays?.updateSettings) {
     try { replays.updateSettings(b.replaySettings); done.push('replay settings'); } catch (err) { done.push(`replay settings skipped (${err.message})`); }
   }

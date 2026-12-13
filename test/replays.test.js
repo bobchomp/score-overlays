@@ -27,13 +27,11 @@ async function setup(mockOpts = {}) {
   mainObs = new ObsLink({ url: `ws://127.0.0.1:${MAIN_PORT}` }, { mainScene: 'Main' }, 'Main OBS');
   replays = new Replays({
     mainObs,
-    mainDefault: { url: `ws://127.0.0.1:${MAIN_PORT}` },
+    replayAddress: { url: `ws://127.0.0.1:${REPLAY_PORT}` },
     getMinute: () => '23',
     getTimerMinute: () => replays?._testTimer ?? '22',
     file: path.join(dir, 'replays.json'),
   });
-  replays.settings.replay.url = `ws://127.0.0.1:${REPLAY_PORT}`;
-  replays.replayObs.url = replays.settings.replay.url;
   replays.settings.lengthSec = 2;
   replays.settings.stinger.mode = 'obs'; // most tests use an OBS Stinger transition; the graphics wipe is tested separately
   mainObs.start();

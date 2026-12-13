@@ -158,7 +158,8 @@ here are the steps in order.
 3. **Settings → Output → Replay Buffer:** tick *Enable Replay Buffer*, *Maximum Replay Time* **20 s**.
 4. **Settings → Output → Recording:** note the *Recording Path*. Each match's clips are saved in their own folder
    there.
-5. **Tools → WebSocket Server Settings:** enable it on port **4456**, with a password.
+5. **Tools → WebSocket Server Settings:** enable it on port **4456**, with a password. Put the password in `.env`
+   as `REPLAY_OBS_PASSWORD=…` and click **Restart server**.
 6. Click **Start Replay Buffer**.
 
 ### Step 14: Prepare the main OBS
@@ -167,14 +168,14 @@ here are the steps in order.
 3. Add `Match Graphics` to the REPLAY scene too (**Paste (Reference)**, at the top), so the REPLAY bug and wipe show.
 
 ### Step 15: Connect them
-1. In the dock: **Settings → General → Replay settings**.
-2. **Main OBS:** leave the address blank (it uses `.env`).
-3. **Replay OBS:** `ws://127.0.0.1:4456` and the password from step 13.
-4. **Save settings.** On the **Live** tab, the dots at the top of *Replays* turn green: Main OBS, Replay OBS and
+1. In the dock: **Settings → Replays**. Check **Use instant replays** is ticked.
+2. Both OBS connections come from `.env` (`OBS_…` for the main OBS, `REPLAY_OBS_…` for the Replay OBS); the tab
+   shows the addresses in use.
+3. On the **Live** tab, the dots at the top of *Replays* turn green: Main OBS, Replay OBS and
    Buffer: running.
-5. Run the **pre-match check** again. It also makes sure your live sound keeps playing during replays, and offers a
+4. Run the **pre-match check** again. It also makes sure your live sound keeps playing during replays, and offers a
    button to fix it if not.
-6. Try **REPLAY 100%** and **● MARK**.
+5. Try **REPLAY 100%** and **● MARK**.
 
 ---
 
@@ -230,8 +231,8 @@ When the PC is off, the address would show a Cloudflare error. To show *Match Co
 ## Moving to a new PC
 
 Already set up on another PC? Do Part 1 and Part 2 on the new PC, then on the **old** PC export everything: in the dock,
-**Settings → General → Backup → ⬇ Export settings**. Copy that file across (USB stick, email, cloud drive). On the
-**new** PC: **Settings → General → Backup → ⬆ Import settings…**, pick the file and press **Import**. Your teams,
+**Settings → General → Match & data → ⬇ Export settings**. Copy that file across (USB stick, email, cloud drive). On the
+**new** PC: **Settings → General → Match & data → ⬆ Import settings…**, pick the file and press **Import**. Your teams,
 badges, theme, options, replay settings, the match and remote access come across. Run **`update.bat`** once more so
 it installs Cloudflare's connector on the new PC. The PIN and OBS passwords aren't in the file, so set those again
 (steps 4, 5 and 15). Keep the file private, as it contains the remote-access key, and only run the score server on

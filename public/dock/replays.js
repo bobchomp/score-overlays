@@ -104,21 +104,17 @@ export function initReplays({ sock, toast, promptSheet, openSheet, closeSheet, g
   }
 
   // ---------------------------------------------------------------- settings form
-  function settingsHtml(s) {
+  function settingsHtml(s, r) {
     const n = s.names;
     const field = (label, name, value, extra = '') => `<label class="field">${esc(label)}<input class="input" name="${name}" value="${esc(value ?? '')}" ${extra}></label>`;
-    const pw = (label, name, has) => `<label class="field">${esc(label)}<span class="r-pw"><input class="input" name="${name}" type="password" placeholder="${has ? '•••••• (saved, leave blank to keep)' : 'none'}">
-      ${has ? `<button type="button" class="btn small ghost" data-clear-pw="${name}">Clear</button>` : ''}</span></label>`;
-    return `
-      <div class="r-sec">Main OBS (the stream)</div>
-      ${field('WebSocket URL (blank = use .env)', 'main.url', s.main.url, `placeholder="${esc(s.main.defaultUrl || 'ws://127.0.0.1:4455')}"`)}
-      ${pw('Password', 'main.password', s.main.hasPassword)}
-      <div class="r-sec">Replay OBS</div>
-      ${field('WebSocket URL', 'replay.url', s.replay.url, 'placeholder="ws://127.0.0.1:4456"')}
-      ${pw('Password', 'replay.password', s.replay.hasPassword)}
+    return `<div class="r-cols"><div class="r-col">
+      <div class="r-sec">OBS connections</div>
+      <p class="r-conn-info">Main OBS: <code>${esc(r?.main?.url || '')}</code><br>Replay OBS: <code>${esc(r?.replayObs?.url || '')}</code><br>
+        Set in <code>.env</code> (<code>OBS_HOST</code>, <code>OBS_PORT</code>, <code>OBS_PASSWORD</code>, and <code>REPLAY_OBS_…</code> for the Replay OBS). Restart the app after changing them.</p>
       <div class="r-sec">Names in the main OBS</div>
       ${field('Replay scene', 'names.scene', n.scene)}
       ${field('Media source', 'names.player', n.player)}
+      </div><div class="r-col">
       <div class="r-sec">Stinger</div>
       <label class="check"><input type="radio" name="stinger.mode" value="overlay" ${s.stinger.mode !== 'obs' ? 'checked' : ''}> Graphics wipe in the home team's colours (no video needed)</label>
       <label class="check"><input type="radio" name="stinger.mode" value="obs" ${s.stinger.mode === 'obs' ? 'checked' : ''}> OBS Stinger transition (your own video)</label>
@@ -148,6 +144,7 @@ export function initReplays({ sock, toast, promptSheet, openSheet, closeSheet, g
         ${field('Replay length (seconds)', 'lengthSec', s.lengthSec, 'type="number" min="2" max="60"')}
         ${field('Slow-mo speed (%)', 'slowSpeed', s.slowSpeed, 'type="number" min="10" max="99"')}
       </div>
+      </div></div>
       <div class="row"><button class="btn primary grow" type="submit">Save settings</button><button class="btn ghost" type="button" data-r-reset>Discard</button></div>`;
   }
 
@@ -159,7 +156,7 @@ export function initReplays({ sock, toast, promptSheet, openSheet, closeSheet, g
     if (!force && (key === settingsKey || settingsDirty || form.contains(document.activeElement))) return;
     settingsKey = key;
     settingsDirty = false;
-    form.innerHTML = settingsHtml(s);
+    form.innerHTML = settingsHtml(s, snap.replay);
   }
 
   const form = $('r-settings');
@@ -174,19 +171,12 @@ export function initReplays({ sock, toast, promptSheet, openSheet, closeSheet, g
     form.querySelector('.r-mode-overlay').hidden = obs;
   });
   form.addEventListener('click', e => {
-    const clear = e.target.closest('[data-clear-pw]');
-    if (clear) {
-      const [grp] = clear.dataset.clearPw.split('.');
-      cmd('settings', { [grp]: { password: '' } }).then(r => { if (r.ok) { toast('Password cleared'); renderSettings(true); } });
-    }
     if (e.target.closest('[data-r-reset]')) renderSettings(true);
   });
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const v = name => form.elements[name]?.value ?? '';
     const payload = {
-      main: { url: v('main.url') },
-      replay: { url: v('replay.url') },
       names: {
         scene: v('names.scene'), player: v('names.player'), transition: v('names.transition'),
         sceneB: v('names.sceneB'), playerB: v('names.playerB'),
@@ -201,8 +191,6 @@ export function initReplays({ sock, toast, promptSheet, openSheet, closeSheet, g
       lengthSec: Number(v('lengthSec')),
       slowSpeed: Number(v('slowSpeed')),
     };
-    if (v('main.password')) payload.main.password = v('main.password');
-    if (v('replay.password')) payload.replay.password = v('replay.password');
     const r = await cmd('settings', payload);
     if (r.ok) { settingsDirty = false; toast('Replay settings saved'); setTimeout(() => renderSettings(true), 50); }
   });

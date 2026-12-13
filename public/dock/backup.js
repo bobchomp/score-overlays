@@ -29,7 +29,7 @@ export function initBackup({ toast, openSheet, closeSheet, getPin }) {
         <li><b>${d.teams.length}</b> team${d.teams.length === 1 ? '' : 's'}${d.teams.length ? `: ${esc(d.teams.join(', '))}` : ''}</li>
         ${d.hasTheme ? '<li>Theme (colours, fonts, labels, timings, club badge)</li>' : ''}
         ${d.hasOptions ? '<li>Options (auto-show graphics, GOAL! sting)</li>' : ''}
-        ${d.hasReplaySettings ? '<li>Replay settings (this device keeps its own OBS passwords)</li>' : ''}
+        ${d.hasReplaySettings ? '<li>Replay settings (this device keeps its own OBS connection settings in .env)</li>' : ''}
         ${d.match ? `<li>A match: <b>${esc(d.match)}</b></li>` : ''}
         ${d.remote ? `<li>Remote access: <b>${esc(d.remote)}</b></li>` : ''}
       </ul>

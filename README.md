@@ -32,6 +32,7 @@ or your phone.
    OBS_HOST=127.0.0.1
    OBS_PORT=4455
    OBS_PASSWORD=the password from OBS
+   REPLAY_OBS_PASSWORD=       # only if you use instant replays (REPLAYS.md)
    ```
    `.env` stays on your PC and is never uploaded.
 
@@ -87,7 +88,8 @@ replay buttons first.
 **Top bar:** **Preview ↗** opens the overlay preview in a new tab. `http://localhost:3000/` now opens the dock.
 
 **Settings tab:** pre-match check (OBS, replays, sound, and now lineups and kit colours), options (auto-show graphics, GOAL! sting for home/away goals),
-match setup, exports, demo, lock, **Reset game**, and replay settings.
+scores board & league table, and a **Match & data** card (Reset game, demo, lock, match reports, settings backup).
+Replay settings have their own **Replays** tab. OBS addresses and passwords are set in `.env` only.
 
 | Action | How |
 | --- | --- |
@@ -106,7 +108,7 @@ match setup, exports, demo, lock, **Reset game**, and replay settings.
 | Two-legged tie | **Lineups** → *Two-legged tie* + first-leg score: AGG tab on the scorebug, and an aggregate line on the boards. |
 | Re-show a graphic | **Show** next to any event in *Match events*. |
 | Undo | **⟲ Undo** (shows what it will undo), up to 30 steps. |
-| Reset game | **Settings → Reset game…**: score/events/clock only, or everything including teams. Undo brings it back. |
+| Reset game | **Settings → General → Match & data → Reset game…**: score/events/clock only, or everything including teams. Undo brings it back. |
 
 Lower thirds for goals, cards and subs hide after 6 seconds (set in **Settings → Theme → Timings**).
 
@@ -126,7 +128,7 @@ understands. If a page ever can't start in a browser, it says so at the bottom o
 ## 4. Teams, theme and badges
 
 The dock has three tabs: **Live**, **Lineups** (teams, starting XI, formation, competition, start a new match) and
-**Settings**, which has its own **General**, **Teams** and **Theme** tabs. (The old `/setup` address opens the dock on Lineups.)
+**Settings**, which has its own **General**, **Replays**, **Teams** and **Theme** tabs. (The old `/setup` address opens the dock on Lineups.)
 - **Lineups → Formation:** pick one (4-4-2, 4-3-3, 4-2-3-1, 3-5-2 and more) and the lineup graphic draws the XI on a
   pitch in a broadcast-style, see-through box: big numbers, first name over SURNAME, an armband next to the captain,
   and a side panel in the team's colour with the badge, manager and substitutes (on the left for the home team, on the
@@ -143,7 +145,7 @@ The dock has three tabs: **Live**, **Lineups** (teams, starting XI, formation, c
   folder and restart to add one.
 
 ### Moving to another device (backup)
-**Settings → General → Backup & move to another device.** **⬇ Export settings** downloads one file
+**Settings → General → Match & data → Exports & backup.** **⬇ Export settings** downloads one file
 (`score-overlays-settings-<date>.json`) with your teams and squads, every badge image, the theme, the options, the
 replay settings, the current match and remote access (the Cloudflare tunnel key and address). **Keep the file
 private**: the tunnel key works like a password. On the other device, **⬆ Import settings…** shows what's in the file,

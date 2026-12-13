@@ -16,10 +16,16 @@ import { Scores } from './scores.js';
 import { Tables } from './tables.js';
 import { createApi } from './api.js';
 import { score, eventMinute, timerMinute, PLAYING_PERIODS } from '../public/shared/match.js';
-import { Replays, disabledReplays } from './replays.js';
+import { Replays, disabledReplays, moveObsSettingsToEnv } from './replays.js';
 import { computeBuild, gitCommit } from './build.js';
 import { runHealth, groupHealth, refreshOverlayInObs, addLiveAudioToReplay } from './health.js';
 
+loadEnv();
+// One-off: OBS addresses/passwords typed into older versions of the dock move into .env.
+try {
+  const moved = moveObsSettingsToEnv(setEnvValues);
+  if (moved.length) console.log(`[replays] Moved the OBS connection settings into .env (${moved.join(', ')}).`);
+} catch (err) { console.warn('[replays] could not move OBS settings into .env:', err.message); }
 const env = loadEnv();
 const BUILD = computeBuild();   // fingerprint of the page files; pages reload when it changes
 const COMMIT = gitCommit();
@@ -37,7 +43,7 @@ let replays;
 try {
   replays = new Replays({
     mainObs: obs,
-    mainDefault: { url: `ws://${env.obs.host}:${env.obs.port}`, password: env.obs.password },
+    replayAddress: env.replayObs,
     getMinute: () => (PLAYING_PERIODS.includes(store.state.clock.period) ? eventMinute(store.state.clock, store.state.match, Date.now()) : null),
     getTimerMinute: () => timerMinute(store.state.clock, store.state.match, Date.now()),
     getMatch: () => ({ home: store.state.teams.home.name, away: store.state.teams.away.name }),

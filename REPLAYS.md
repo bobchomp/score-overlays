@@ -34,7 +34,8 @@ the replay buttons grey out with the reason, and the scorebug, lower thirds and 
    Note the **Recording Path** (Settings → Output → Recording). OBS saves replays there, and the server then
    moves each one into a folder for the match inside it, e.g. `2026-11-24 Ross County v Airdrie`, using the
    date and the teams set up in the dock. The main OBS plays them from there, so both must be on the same PC.
-4. **Tools → WebSocket Server Settings**: enable it, set **port 4456**, and set a password.
+4. **Tools → WebSocket Server Settings**: enable it, set **port 4456**, and set a password. Put it in `.env` as
+   `REPLAY_OBS_PASSWORD=…` (and `REPLAY_OBS_PORT` / `REPLAY_OBS_HOST` if you use another port or PC), then restart the app.
 5. Click **Start Replay Buffer**, or let the dock do it: if the buffer is stopped when the server connects, it's
    started automatically and the dock shows a warning.
 
@@ -42,7 +43,7 @@ the replay buttons grey out with the reason, and the scorebug, lower thirds and 
 
 ## 2. Set up the main OBS
 
-Create these yourself. The names can be changed in the dock under **Settings → Replay settings**; these are the defaults:
+Create these yourself. The names can be changed in the dock under **Settings → Replays**; these are the defaults:
 
 | What | Default name | Notes |
 |---|---|---|
@@ -55,26 +56,27 @@ The **REPLAY bug** is part of the graphics overlay, so make sure the overlay Bro
 ### The stinger: graphics wipe (default) or your own video
 **Graphics wipe (default, no video needed).** The graphics overlay plays a full-screen wipe in the **home
 team's colours** with their badge and "REPLAY". The server *cuts* OBS to the replay scene at the exact moment
-the wipe covers the screen, so viewers never see the cut. Set how fast it plays with the **Wipe speed** slider (0.6–3 s, default 1.3 s) under *Settings → Replay settings → Stinger*. The same happens on the way back. Between clips in **Play all** it fades through black by default
+the wipe covers the screen, so viewers never see the cut. Set how fast it plays with the **Wipe speed** slider (0.6–3 s, default 1.3 s) under *Settings → Replays → Stinger*. The same happens on the way back. Between clips in **Play all** it fades through black by default
 (*Between clips* setting: *Fade* / *Full stinger* / *Cut*). You don't need the *Replay Stinger* transition at all. It uses OBS's built-in **Cut**
-transition, and the name can be changed under *Settings → Replay settings → Stinger* if your OBS is in another language.
+transition, and the name can be changed under *Settings → Replays → Stinger* if your OBS is in another language.
 For this to work, the overlay Browser Source must be in **both** your live scene(s) and the REPLAY scene
 (*Paste (Reference)*), at the **top** of the source list in each.
 
-**OBS Stinger transition (your own video).** Choose it under *Settings → Replay settings → Stinger* and enter the transition name
+**OBS Stinger transition (your own video).** Choose it under *Settings → Replays → Stinger* and enter the transition name
 (default **Replay Stinger**). OBS can't transition a scene into itself, so to get the *full* stinger *between* queued
 clips (Between clips: *Full stinger*), also create a scene called **REPLAY 2** with a second media source **Replay Player 2** (plus the overlay),
 and enter both names under *Stinger between clips*. Without them, Play all cuts between clips.
 
 ## 3. Connect the dock
 
-Open the dock's **Settings** tab and find **Replay settings**. **Use instant replays** must be ticked (untick it on
+Open the dock's **Settings → Replays** tab. **Use instant replays** must be ticked (untick it on
 days you don't use the Replay OBS: the app then stops trying to connect to it, so there are no "Replay OBS not
 connected" messages, the replay buttons and queue are hidden, and + GOAL doesn't save a clip).
 
-- **Main OBS**: leave the URL blank to use `OBS_HOST` / `OBS_PORT` / `OBS_PASSWORD` from `.env`, or enter
-  another address and password.
-- **Replay OBS**: `ws://127.0.0.1:4456` and the password from step 1.4.
+- The connections come from `.env`: `OBS_HOST` / `OBS_PORT` / `OBS_PASSWORD` for the main OBS and
+  `REPLAY_OBS_HOST` / `REPLAY_OBS_PORT` / `REPLAY_OBS_PASSWORD` for the Replay OBS (default `ws://127.0.0.1:4456`).
+  The tab shows the addresses in use. Restart the app after changing `.env`. (Addresses and passwords typed into
+  older versions of the dock are moved into `.env` automatically.)
 - Replay length (default **8 s**), and slow-motion speed (default **50 %**).
 
 **Save settings.** The dots at the top of the Replays section (Live tab) turn green: **Main OBS**, **Replay OBS**, and **Buffer: running**.
@@ -90,12 +92,12 @@ text, so keep that folder private. It's never committed to git.
 | **REPLAY 100%** / **REPLAY 50%** | One tap: saves the buffer → wipes (or stingers) into the last N seconds with the REPLAY bug → wipes back to whatever scene was live and restores your normal transition. The clip is also added to the queue (unlabelled). |
 | **● MARK** | Saves the clip to the queue **without** changing the program. It's labelled with the time and match minute, e.g. `14:32:05 · 23'`. The **Mark as: Goal / Chance / Save / Foul / Other** buttons save the clip straight away and then ask *which team?*: the clip is named e.g. **Ross County Chance - 23 minutes** (the minutes on the clock at the moment you tapped; stoppage time shows as *45+2 minutes*). Choose *No team* (or close the popup) to keep it as *Chance - 23 minutes*. |
 | **■ ABORT / BACK TO LIVE** | Goes straight back to the previous scene through the stinger (the wipe starts the moment you press it) and stops the clip. Pressed while the wipe into a replay is still playing, it never cuts to the replay; the wipe just reveals live again. While a replay is on air it's also in a red bar at the top of the dock on **both** tabs. |
-| **+ GOAL** (match controls) | Also saves a replay **the moment you press it**, so the goal is still in the buffer. Once the goal is logged, the clip is named after the team and goal number, e.g. **Ross County 2**, and tagged *Goal*. If the goal is later taken off (**− remove**, ✕ in the events list, or Undo), the clip and its file are renamed e.g. **Ross County 2 - Disallowed**, and the next goal is numbered 2 again; undoing the removal puts the old name back. Goals from the Stream Deck (`/api/goal/home`) get a clip too. Turn it off under *Settings → Replay settings → Goals*. |
+| **+ GOAL** (match controls) | Also saves a replay **the moment you press it**, so the goal is still in the buffer. Once the goal is logged, the clip is named after the team and goal number, e.g. **Ross County 2**, and tagged *Goal*. If the goal is later taken off (**−** next to + GOAL, ✕ in the events list, or Undo), the clip and its file are renamed e.g. **Ross County 2 - Disallowed**, and the next goal is numbered 2 again; undoing the removal puts the old name back. Goals from the Stream Deck (`/api/goal/home`) get a clip too. Turn it off under *Settings → Replays → Goals*. |
 | Queue: **▶ 100 / ▶ 50** | Play one clip. |
 | **🔊 Replay sound** slider (Replays section) | Sets the replay's sound level: **50% by default**. Moving it changes the volume straight away, even mid-replay, and it's remembered. Your **live sound keeps playing** underneath: global audio devices (Settings → Audio) always do, and if your live sound comes from a source in the live scene (e.g. the ATEM's USB capture), the **pre-match check** spots it and **Add live sound to REPLAY scene** puts that source at the bottom of the REPLAY scene, hidden behind the replay with its sound still playing. |
 | File names | Named clips are also **renamed on disk** to match, e.g. `Ross County Chance - 23 minutes.mkv` in the Replay OBS recording folder (renaming with ✎ renames the file too). Characters Windows doesn't allow are replaced, a duplicate name gets ` (2)`, and unnamed REPLAY clips keep OBS's name. If a file is in use (playing in OBS) it's renamed a few seconds after it's free. |
 | Queue: **✎ ↑ ↓ ✕**, tag menu | Rename, reorder, remove from the queue (the file stays on disk), or change the tag. |
-| **▶ Play all** | Plays the whole queue in order (half-time / full-time packages), then returns to live. The stinger plays on the way in and out; **between clips it fades** (a quick dip to black, with the next clip loaded while the screen is black). Choose *Fade*, *Full stinger* or *Cut* under *Settings → Replay settings → Stinger → Between clips*. |
+| **▶ Play all** | Plays the whole queue in order (half-time / full-time packages), then returns to live. The stinger plays on the way in and out; **between clips it fades** (a quick dip to black, with the next clip loaded while the screen is black). Choose *Fade*, *Full stinger* or *Cut* under *Settings → Replays → Stinger → Between clips*. |
 
 Safety rules:
 - **There are no confirmation dialogs on live actions.**
@@ -115,11 +117,11 @@ POST with the PIN (`X-Pin` header or `?pin=`):
 
 | Message | Fix |
 |---|---|
-| *Replay OBS not connected* | Is the portable OBS running? Check the WebSocket is enabled on port 4456, and the password in Replay settings. |
+| *Replay OBS not connected* | Is the portable OBS running? Check the WebSocket is enabled on port 4456, and `REPLAY_OBS_PASSWORD` in `.env`. |
 | *Replay Buffer is not running* / *could not be started* | In the Replay OBS: Settings → Output → tick *Enable Replay Buffer*, then click *Start Replay Buffer*. |
 | *Saving the replay timed out* | The Replay OBS didn't produce a file within 5 s. Check its recording path exists and the disk isn't full. |
 | Graphics wipe plays but you can see the cut | The overlay must be on top in both scenes, and must be the *same* source (Paste (Reference)). Untick "Shutdown source when not visible" on it. |
-| *Scene "REPLAY" not found* (or source / transition) | Create it in the main OBS, or fix the name in Replay settings. Names are case-sensitive. |
+| *Scene "REPLAY" not found* (or source / transition) | Create it in the main OBS, or fix the name in Settings → Replays. Names are case-sensitive. |
 | *Replay file is missing* | The file was moved or deleted. Remove it from the queue. |
 | Replay plays but there's no REPLAY bug | Add the graphics overlay Browser Source to the REPLAY scene. |
 | Not sure what's wrong | **Settings → Pre-match check** checks the Replay OBS, Replay Buffer, scene/source names, overlay position, live sound and disk space, and says how to fix each one. |

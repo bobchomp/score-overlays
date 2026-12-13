@@ -19,9 +19,7 @@ async function rig(browserSources, { replayUp = true, sceneExtras = {}, specialI
   await main.ready; if (rep) await rep.ready;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'health-'));
   const obs = new ObsLink({ url: 'ws://127.0.0.1:48455' }, { mainScene: 'Main' }, 'Main OBS');
-  const replays = new Replays({ mainObs: obs, mainDefault: { url: 'ws://127.0.0.1:48455' }, file: path.join(dir, 'r.json') });
-  replays.settings.replay.url = 'ws://127.0.0.1:48456';
-  replays.replayObs.url = replays.settings.replay.url;
+  const replays = new Replays({ mainObs: obs, replayAddress: { url: 'ws://127.0.0.1:48456' }, file: path.join(dir, 'r.json') });
   obs.start(); replays.start();
   await until(() => obs.status.connected && (!replayUp || replays.status.bufferActive));
   const close = async () => { replays.stop(); await obs.stop(); await main.close(); await rep?.close(); };

@@ -62,7 +62,14 @@
 #r-settings .field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ui-muted); }
 .r-sec { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ui-muted); font-weight: 700; margin-top: 8px; border-top: 1px solid var(--ui-line); padding-top: 8px; }
 .r-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.r-pw { display: flex; gap: 6px; }
+.r-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.r-cols { display: flex; flex-direction: column; gap: 8px; }
+@media (min-width: 760px) {
+  .r-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; align-items: start; }
+  .r-col > .r-sec:first-child { margin-top: 0; }
+}
+.r-conn-info { font-size: 13px; color: var(--ui-muted); line-height: 1.5; }
+.r-conn-info code { color: var(--ui-text); }
 .r-key { cursor: pointer; text-align: center; font-weight: 800; caret-color: transparent; }
 .r-key:focus { outline: 2px solid #f2cc60; }
 .r-details summary { cursor: pointer; font-size: 13px; color: var(--ui-muted); font-weight: 600; }

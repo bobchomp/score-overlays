@@ -119,16 +119,19 @@ body { padding-bottom: 40px; }
    1400px+: four columns: score | graphics | cards & subs over match events | replays.
    Below 1400px cards & subs sits in the graphics column (dock.js moves it), so group c is empty.
    Replays turned off: the replays column goes and the others share the width.
-   SETTINGS tab (#settings-app): pre-match check, options, reset | replay settings. */
+   SETTINGS tab: General (#settings-app): pre-match check | options, boards, match & data.
+   Replays (#replays-settings-app): the replay settings in two columns. */
 .col { display: contents; }
 .score-card { order: 1; } .clock-card { order: 2; } .pens-card { order: 3; }
 .r-actions { order: 4; } .r-notice-card { order: 5; }
 .graphics-card { order: 6; } .cards-card { order: 7; } .text-card { order: 8; }
 .events-card { order: 9; } .r-queue-card { order: 10; }
 .replays-off .col-r { display: none !important; }
-.reset-btn { width: 100%; min-height: 48px; font-size: 17px; }
+.tools-row { gap: 6px; }
+.sec-t { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ui-muted); font-weight: 700; margin-top: 12px; border-top: 1px solid var(--ui-line); padding-top: 10px; }
 
-#settings-app { display: flex; flex-direction: column; gap: 10px; padding: 10px; max-width: 640px; margin: 0 auto; }
+#settings-app, #replays-settings-app { display: flex; flex-direction: column; gap: 10px; padding: 10px; max-width: 640px; margin: 0 auto; }
+#settings-app[hidden], #replays-settings-app[hidden] { display: none; }
 .scol { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 
 @media (min-width: 760px) {
@@ -141,6 +144,7 @@ body { padding-bottom: 40px; }
   .col > *:not(.events-card):not(.r-queue-card) { flex-shrink: 0; }
   .col-a { grid-area: a; } .col-b { grid-area: b; } .col-c { grid-area: c; } .col-r { grid-area: r; } .col-e { grid-area: e; }
   #settings-app { max-width: 1200px; display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
+  #replays-settings-app { max-width: 1200px; }
 }
 
 @media (min-width: 1000px) {
@@ -152,14 +156,10 @@ body { padding-bottom: 40px; }
   }
   .replays-off #app { grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "a b c" "a b e"; }
   .col { overflow-y: auto; overscroll-behavior: contain; }
-  #settings-app { flex: 1; min-height: 0; overflow-y: auto; width: 100%; }
+  #settings-app, #replays-settings-app { flex: 1; min-height: 0; overflow-y: auto; width: 100%; }
   /* lists take the spare height in their column and scroll inside their card */
   .events-card, .r-queue-card { flex: 1 1 auto; min-height: 160px; display: flex; flex-direction: column; }
   .events-card .events, .r-queue-card .r-queue { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-  .options-card { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; }
-  .options-card h2, .options-card .row, .options-card .hint { grid-column: 1 / -1; }
-  .options-card .check { font-size: 13.5px; padding: 4px 0; }
-  .options-card .hint { margin-top: 6px; }
   .clock { font-size: 54px; }
   .score { font-size: 54px; }
   .btn.goal { min-height: 58px; font-size: 22px; }
