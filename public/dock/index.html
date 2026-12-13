@@ -138,8 +138,8 @@
           <button class="tog" id="tog-scorebug" data-act="tog-scorebug">Scorebug</button>
           <button class="tog" id="tog-lt" data-act="tog-lt">Lower third</button>
           <button class="tog" id="tog-KO" data-act="board" data-kind="KO">Kick-off board</button>
-          <button class="tog" id="tog-HT" data-act="board" data-kind="HT">Half-time board</button>
-          <button class="tog" id="tog-FT" data-act="board" data-kind="FT">Full-time board</button>
+          <button class="tog" id="tog-HTFT" data-act="board-htft">Half-time board</button>
+          <button class="tog" id="tog-scores" data-act="scores-toggle">Scores board</button>
           <div class="tog-split" role="group" aria-label="Lineups">
             <button class="tog" id="tog-lu-home" data-act="lineup" data-side="home"><small>Lineup</small><span class="lu-name">HOME</span></button>
             <button class="tog" id="tog-lu-away" data-act="lineup" data-side="away"><small>Lineup</small><span class="lu-name">AWAY</span></button>
@@ -188,8 +188,7 @@
       <section class="card scores-card">
         <h2>Other scores <span class="muted" id="sc-info"></span></h2>
         <div class="row">
-          <button class="tog grow" id="tog-scores" data-act="scores-toggle">Scores board</button>
-          <button class="btn" data-act="scores-next" id="sc-next">Next page ▸</button>
+          <button class="btn grow" data-act="scores-next" id="sc-next">Next page ▸</button>
         </div>
         <div class="row wrap sc-opts">
           <label class="check"><input type="checkbox" id="sc-auto"> Turn pages every 10 s</label>

@@ -443,6 +443,11 @@ document.addEventListener('click', async e => {
       return toast('Nothing to show yet: log an event or use the text lower third', true);
     }
     case 'board': return act('board.show', { kind: d.kind, toggle: true });
+    case 'board-htft': {
+      const b = st.graphics.board;
+      if (b.visible && (b.kind === 'HT' || b.kind === 'FT')) return act('board.hide');
+      return act('board.show', { kind: htftKind(st) });
+    }
     case 'lineup': return act('lineup.show', { team: d.side, toggle: true });
     case 'hide-all': return act('graphics.hideAll');
     case 'scores-toggle': return act('scores.show', {});
@@ -547,6 +552,9 @@ document.addEventListener('keydown', e => {
 });
 
 // ------------------------------------------------------------------ rendering
+// The half-time/full-time button picks its board from the match period
+function htftKind(st) { return ['FT', 'PEN'].includes(st.clock.period) ? 'FT' : 'HT'; }
+
 function setOn(id, on) { $(id).classList.toggle('on', !!on); }
 
 function eventRow(ev, st) {
@@ -658,7 +666,11 @@ function render() {
   setOn('tog-scorebug', g.scorebug.visible);
   setOn('tog-clock', g.scorebug.clock !== false);
   setOn('tog-lt', g.lowerThird.visible);
-  for (const k of ['KO', 'HT', 'FT']) setOn(`tog-${k}`, g.board.visible && g.board.kind === k);
+  setOn('tog-KO', g.board.visible && g.board.kind === 'KO');
+  // One button for both: it shows the half-time board until the match is over, then the full-time board
+  const htft = g.board.visible && (g.board.kind === 'HT' || g.board.kind === 'FT') ? g.board.kind : htftKind(st);
+  setOn('tog-HTFT', g.board.visible && g.board.kind === htft);
+  $('tog-HTFT').textContent = htft === 'FT' ? 'Full-time board' : 'Half-time board';
   setOn('tog-lu-home', g.lineup.visible && g.lineup.team === 'home');
   setOn('tog-lu-away', g.lineup.visible && g.lineup.team === 'away');
 
