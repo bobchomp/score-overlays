@@ -513,6 +513,7 @@ function renderLineup() {
   const { state, theme } = snap;
   const side = state.graphics.lineup.team;
   const t = state.teams[side];
+  if (t.lineup.formation && t.lineup.slots?.some(Boolean)) return renderLineupPitch(t, side);
   const cap = t.lineup.captain;
   let i = 0;
   const cameOn = new Set(state.events.filter(e => e.type === 'sub' && e.team === side).map(e => e.onId));
@@ -523,12 +524,11 @@ function renderLineup() {
     return ps.length ? `<div class="lu-group"><h3>${esc(POSITION_NAMES[pos])}</h3>${ps.map(row).join('')}</div>` : '';
   }).join('');
   const subs = t.lineup.subs.map(id => findPlayer(t, id)).filter(Boolean);
-  const pitch = t.lineup.formation && t.lineup.slots?.some(Boolean) ? renderPitch(t, side) : '';
   return `<div class="lineup" style="${teamVars(t)}">
     <div class="lu-side">${logo(t.logo)}<div class="name">${esc(t.name)}</div><div class="label">${esc(theme.labels.startingXI)}</div>
       ${t.lineup.formation ? `<div class="lu-formation">${esc(t.lineup.formation)}</div>` : ''}
       ${state.match.competition ? `<div class="comp">${esc(state.match.competition)}</div>` : ''}</div>
-    ${pitch || `<div class="lu-xi">${groups || '<div class="lu-empty">No starting XI selected. Pick one on the Lineups tab.</div>'}</div>`}
+    <div class="lu-xi">${groups || '<div class="lu-empty">No starting XI selected. Pick one on the Lineups tab.</div>'}</div>
     <div class="lu-subs"><h3>${esc(theme.labels.substitutes)}</h3>${subs.map(row).join('') || '<div class="lu-empty">—</div>'}
       ${t.manager ? `<div class="lu-manager" style="--i:${i++}"><h3>${esc(theme.labels.manager || 'MANAGER')}</h3><div class="lu-player">${esc(t.manager)}</div></div>` : ''}</div>
   </div>`;
@@ -539,31 +539,54 @@ function lineupEventsKey(state, side) {
   return state.events.filter(e => e.team === side && (e.type === 'sub' || (e.type === 'card' && e.card === 'red'))).map(e => e.id).join(',');
 }
 
-/** The XI on a pitch (goalkeeper at the bottom). Subs take the slot of the player they replaced. */
-function renderPitch(t, side) {
-  const { state } = snap;
-  const pos = slotPositions(t.lineup.formation, { turned: side === 'away' }); // away: keeper at the top
+/** "First" / "SURNAME": the surname is the last word of the name as typed in the squad. */
+function splitName(name) {
+  const parts = String(name || '').trim().split(/\s+/);
+  return { first: parts.slice(0, -1).join(' '), last: parts[parts.length - 1] || '' };
+}
+
+/**
+ * The lineup on a pitch, broadcast style: a see-through box with the pitch in white lines (goalkeeper at the
+ * bottom for both teams), and a side panel in the team's colour with the badge, manager and substitutes, on the
+ * left for the home team and the right for the away team. Subs take the slot of the player they replaced.
+ */
+function renderLineupPitch(t, side) {
+  const { state, theme } = snap;
+  const pos = slotPositions(t.lineup.formation);
   const ls = [1, ...formationLines(t.lineup.formation)];
   const lineOf = []; ls.forEach((n, li) => { for (let k = 0; k < n; k++) lineOf.push(li); });
   const now = currentSlots(t.lineup.slots, state.events, side);
-  const marks = now.map((c, i) => {
+  const players = now.map((c, i) => {
     if (!c || !pos[i]) return '';
     const p = findPlayer(t, c.id);
     if (!p) return '';
-    return `<div class="pp ${i === 0 ? 'gk' : ''} ${c.sentOff ? 'off' : ''}" style="left:${pos[i].x}%;top:${pos[i].y}%;--i:${lineOf[i]}">
-      <div class="pp-dot"><span>${esc(p.number ?? '')}</span>
-        ${p.id === t.lineup.captain ? '<b class="pp-cap">C</b>' : ''}
-        ${c.subbedOn ? `<b class="pp-sub">${ICON_ARROW_UP}</b>` : ''}${c.sentOff ? '<b class="pp-red"></b>' : ''}</div>
-      <div class="pp-name">${esc(p.name)}</div></div>`;
+    const { first, last } = splitName(p.name);
+    return `<div class="lu2-pl ${c.sentOff ? 'off' : ''}" style="left:${pos[i].x}%;top:${pos[i].y}%;--i:${lineOf[i]}">
+      <div class="no">${esc(p.number ?? '')}</div>
+      <div class="names">${first ? `<div class="fn">${esc(first)}</div>` : ''}<div class="ln">${esc(last)}</div>
+        ${p.id === t.lineup.captain ? '<img class="cap" src="/assets/armband.png" alt="Captain">' : ''}
+        ${c.subbedOn ? `<span class="mark on">${ICON_ARROW_UP}</span>` : c.sentOff ? '<span class="mark red"></span>' : ''}</div></div>`;
   }).join('');
-  return `<div class="lu-xi lu-xi-pitch"><div class="lu-pitch ${side === 'away' ? 'turned' : ''}">
-    <svg class="lu-lines" viewBox="0 0 680 800" preserveAspectRatio="none" aria-hidden="true">
-      <rect x="6" y="6" width="668" height="788" rx="4"/>
-      <line x1="6" y1="400" x2="674" y2="400"/><circle cx="340" cy="400" r="74"/><circle cx="340" cy="400" r="4" class="dot"/>
-      <rect x="150" y="6" width="380" height="132"/><rect x="250" y="6" width="180" height="46"/>
-      <rect x="150" y="662" width="380" height="132"/><rect x="250" y="748" width="180" height="46"/>
-      <path d="M272 138 A74 74 0 0 0 408 138"/><path d="M272 662 A74 74 0 0 1 408 662"/>
-    </svg>${marks}</div></div>`;
+  const cameOn = new Set(state.events.filter(e => e.type === 'sub' && e.team === side).map(e => e.onId));
+  const subs = t.lineup.subs.map(id => findPlayer(t, id)).filter(Boolean).sort((a, b) => (a.number ?? 999) - (b.number ?? 999));
+  const mgr = splitName(t.manager);
+  return `<div class="lu2 ${side}" style="${teamVars(t)}">
+    <div class="lu2-main">
+      <div class="lu2-team">${esc(t.name)}</div>
+      <div class="lu2-pitch">
+        <svg class="lu2-lines" viewBox="0 0 1000 760" preserveAspectRatio="none" aria-hidden="true">
+          <rect x="2" y="2" width="996" height="756"/><path d="M380 2 A120 120 0 0 0 620 2"/>
+          <rect x="230" y="560" width="540" height="198"/><rect x="380" y="690" width="240" height="68"/>
+          <path d="M420 560 A110 110 0 0 1 580 560"/>
+        </svg>${players}</div>
+    </div>
+    <div class="lu2-side">
+      ${logo(t.logo) || `<div class="lu2-short">${esc(t.short)}</div>`}
+      ${t.manager ? `<div class="lbl">${esc(theme.labels.manager || 'MANAGER')}</div><div class="mgr">${esc(mgr.first)} <span>${esc(mgr.last)}</span></div>` : ''}
+      ${subs.length ? `<div class="lbl">${esc(theme.labels.substitutes)}</div>
+        <div class="lu2-subs ${subs.length > 8 ? 'dense' : ''}">${subs.map(p => `<div><b>${esc(p.number ?? '')}</b> ${esc(splitName(p.name).last)}${cameOn.has(p.id) ? `<span class="mark on">${ICON_ARROW_UP}</span>` : ''}</div>`).join('')}</div>` : ''}
+    </div>
+  </div>`;
 }
 
 // ---------------------------------------------------------------- main loop

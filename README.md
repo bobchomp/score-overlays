@@ -124,8 +124,10 @@ understands. If a page ever can't start in a browser, it says so at the bottom o
 The dock has three tabs: **Live**, **Lineups** (teams, starting XI, formation, competition, start a new match) and
 **Settings**, which has its own **General**, **Teams** and **Theme** tabs. (The old `/setup` address opens the dock on Lineups.)
 - **Lineups → Formation:** pick one (4-4-2, 4-3-3, 4-2-3-1, 3-5-2 and more) and the lineup graphic draws the XI on a
-  pitch, full names under each player. The home team plays up the screen (goalkeeper at the bottom); the away team is
-  turned round (goalkeeper at the top, their left on the viewer's right), and the small pitch on Lineups matches. The XI fills the formation from the players'
+  pitch in a broadcast-style, see-through box: big numbers, first name over SURNAME, an armband next to the captain,
+  and a side panel in the team's colour with the badge, manager and substitutes (on the left for the home team, on the
+  right for the away team). Goalkeeper at the bottom for both teams; the small pitch on Lineups matches. The armband
+  is `public/assets/armband.png` (replace that file to use another icon). The XI fills the formation from the players'
   positions (GK, DEF, MID, FWD); tap two players on the small pitch to swap them. During the match the graphic shows
   who's on now: a sub takes the place of the player they replaced (green arrow) and a sent-off player is greyed out
   with a red card. *None (list)* keeps the old list layout. Each team remembers its last formation.
