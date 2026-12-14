@@ -11,6 +11,7 @@ export function fakeObs({
   outputsActive = false,           // e.g. streaming: video settings can't change
   special = {},                    // global audio, e.g. { desktop1: 'Desktop Audio' } (also add it to inputs)
   vcamActive = false,              // the Virtual Camera running
+  vcamDevices = null,              // kind -> devices listed only while another fake's Virtual Camera runs: { kind, list, when: () => bool }
 } = {}) {
   let nextId = 1;
   const st = {
@@ -52,6 +53,7 @@ export function fakeObs({
     },
     SetSceneItemTransform: ({ sceneItemId, sceneItemTransform }) => { st.transforms[sceneItemId] = { ...sceneItemTransform }; },
     GetVirtualCamStatus: () => ({ outputActive: st.vcamActive }),
+    StopVirtualCam: () => { st.vcamActive = false; },
     StartVirtualCam: () => { if (st.vcamActive) fail('Output already active.', 500); st.vcamActive = true; },
     SetSceneItemIndex: ({ sceneName, sceneItemId, sceneItemIndex }) => {
       const list = scene(sceneName);
@@ -68,7 +70,11 @@ export function fakeObs({
       const i = st.inputs.get(inputName) || fail(`No source "${inputName}"`);
       i.settings = overlay ? { ...i.settings, ...inputSettings } : { ...inputSettings };
     },
-    GetInputPropertiesListPropertyItems: ({ inputName }) => ({ propertyItems: devices[st.inputs.get(inputName).kind] || [] }),
+    GetInputPropertiesListPropertyItems: ({ inputName }) => {
+      const kind = st.inputs.get(inputName).kind;
+      const extra = vcamDevices && vcamDevices.kind === kind && vcamDevices.when() ? vcamDevices.list : [];
+      return { propertyItems: [...(devices[kind] || []), ...extra] };
+    },
     GetSpecialInputs: () => ({ ...special }),
     GetInputVolume: ({ inputName }) => (/capture|dshow|wasapi/.test(st.inputs.get(inputName)?.kind || '') ? { inputVolumeMul: 1 } : fail('no audio', 604)),
     GetInputMute: ({ inputName }) => ({ inputMuted: st.muted.has(inputName) }),

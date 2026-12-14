@@ -276,3 +276,33 @@ test('a new laptop with one camera: the clean feed is shared from the main OBS',
   assert.deepEqual(mainObs.items('Clean feed'), ['Camera']);
   assert.equal(r.restartMainObs, false, "not checked when OBS's files can't be read");
 });
+
+test("one camera, and the Virtual Camera only listed while it's running: it's started and offered", async () => {
+  const cam = { kind: 'dshow_input', settings: { video_device_id: ATEM.itemValue } };
+  let main = null;
+  const r = rig({
+    main: { devices: { dshow_input: [ATEM] }, scenes: { Main: ['Video Capture Device'] }, inputs: { 'Video Capture Device': cam } },
+    replay: {
+      devices: { dshow_input: [ATEM] }, scenes: { Scene: ['Clean camera'] }, inputs: { 'Clean camera': structuredClone(cam) },
+      vcamDevices: { kind: 'dshow_input', list: [VCAM], when: () => main.st.vcamActive },
+    },
+  });
+  main = r.mainObs;
+  const item = byId(await r.setup.inspect(), 'replay-camera');
+  assert.equal(item.status, 'fix', item.detail);
+  assert.equal(item.choices[0].value, VCAM.itemValue);
+  assert.equal(main.st.vcamActive, true, 'left running: sharing needs it');
+  const done = await r.setup.apply({});
+  assert.equal(done.failed, 0, JSON.stringify(done.results));
+  assert.equal(r.replayObs.st.inputs.get('Clean camera').settings.video_device_id, VCAM.itemValue);
+});
+
+test('one camera and no Virtual Camera at all: still says to plug in the clean feed, and stops what it started', async () => {
+  const cam = { kind: 'dshow_input', settings: { video_device_id: ATEM.itemValue } };
+  const r = rig({
+    main: { devices: { dshow_input: [ATEM] }, scenes: { Main: ['Video Capture Device'] }, inputs: { 'Video Capture Device': cam } },
+    replay: { devices: { dshow_input: [ATEM] }, scenes: { Scene: ['Clean camera'] }, inputs: { 'Clean camera': structuredClone(cam) } },
+  });
+  assert.equal(byId(await r.setup.inspect(), 'replay-camera').status, 'blocked');
+  assert.equal(r.mainObs.st.vcamActive, false);
+});

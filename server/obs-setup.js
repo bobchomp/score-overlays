@@ -20,6 +20,7 @@ const CLEAN_NAME = 'Clean camera';
 export const SHARED_SCENE = 'Clean feed';
 const PROBE_SCENE = 'Score Overlays setup (temporary)';
 const BUFFER_SEC = 20;
+const VCAM_WAIT_MS = 1500; // for a Virtual Camera that's just started to show up as a camera
 
 // Video / audio capture kinds by platform, and the property that lists their devices.
 const VIDEO_KINDS = [['dshow_input', 'video_device_id'], ['av_capture_input_v2', 'device'], ['av_capture_input', 'device'], ['v4l2_input', 'device_id']];
@@ -194,7 +195,21 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
 
   /** The clean feed's device list: devices the main OBS uses can't be picked (unless it's the current one and no clash). */
   async function cleanOptions(obs, vk, current, used, clash = false) {
-    const list = current ? await deviceOptions(obs, vk, current) : (await listDevices(obs, ...vk)).map(sharedLabel);
+    const get = async () => (current ? deviceOptions(obs, vk, current) : (await listDevices(obs, ...vk)).map(sharedLabel));
+    let list = await get();
+    // No free device and no Virtual Camera listed: on some PCs it only shows up as a camera while it's running, so
+    // start the main OBS's and look again (left running if it appears: sharing needs it; stopped again if not).
+    if (!list.some(c => isVcam(c.value)) && !list.some(c => c.value && !used.has(c.value)) && mainObs.status.connected) {
+      let started = false;
+      try {
+        if (!(await mainObs.call('GetVirtualCamStatus')).outputActive) { await mainObs.call('StartVirtualCam'); started = true; }
+      } catch {}
+      if (started) {
+        await new Promise(r => setTimeout(r, VCAM_WAIT_MS));
+        list = await get();
+        if (!list.some(c => isVcam(c.value))) { try { await mainObs.call('StopVirtualCam'); } catch {} }
+      }
+    }
     return list.map(c => (c.value && used.has(c.value) && (clash || c.value !== current) ? { ...c, label: `${c.label} (used by the main OBS)`, disabled: true } : c));
   }
 
@@ -388,7 +403,7 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
               `${why}: ${!best || !isVcam(best.value) ? 'pick the clean feed' : 'with one camera, the main OBS can share it through its Virtual Camera'}.`,
               quick ? [] : [choice('cleanCamera', 'Clean feed', opts, best.value)]);
           } else {
-            add('replay', 'replay-camera', 'blocked', `Clean camera: "${have.name}"`, `${why}. Plug in the clean feed (a second camera or capture card), then run this again.`);
+            add('replay', 'replay-camera', 'blocked', `Clean camera: "${have.name}"`, `${why}. Plug in the clean feed (a second camera or capture card), then run this again. (With one camera, the main OBS shares it through its Virtual Camera, but OBS's Virtual Camera didn't show up as a camera on this PC.)`);
           }
         } else {
           add('replay', 'replay-camera', 'ok', `Clean camera: "${have.name}"`, 'Pick another device to change it.', quick ? [] : [{ ...choice('cleanCamera', 'Clean feed', opts), value: have.device }]);
