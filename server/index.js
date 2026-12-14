@@ -351,7 +351,7 @@ server.listen(env.port, '0.0.0.0', () => {
   console.log(line);
   console.log(' Score Overlays running');
   console.log(`  Overlay (OBS Browser Source):  http://localhost:${env.port}/overlay`);
-  console.log(`  Control dock (OBS Custom Dock): http://localhost:${env.port}/dock`);
+  console.log(`  Control dock (browser):        http://localhost:${env.port}/dock`);
   for (const ip of lan) console.log(`  From your phone:               http://${ip}:${env.port}/dock`);
   if (env.generatedPin) {
     console.log('');

@@ -135,7 +135,7 @@ $('sheet').addEventListener('click', e => {
   if (e.target === $('sheet') || e.target.closest('[data-sheet-close]')) closeSheet();
 });
 
-/** Confirmation dialog (native confirm() is unreliable inside OBS docks). */
+/** Confirmation dialog (styled to match the dock instead of the browser's confirm()). */
 function ask(message, okLabel = 'Yes', danger = false) {
   return new Promise(resolve => {
     let answered = false;
@@ -147,7 +147,7 @@ function ask(message, okLabel = 'Yes', danger = false) {
   });
 }
 
-/** Prompt for a value (native prompt() is unreliable inside OBS docks). */
+/** Prompt for a value (styled to match the dock instead of the browser's prompt()). */
 function promptSheet(title, label, value = '', placeholder = '') {
   return new Promise(resolve => {
     let answered = false;

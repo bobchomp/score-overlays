@@ -1,4 +1,4 @@
-/* Dock: designed for ~350-400px wide OBS docks and phones. */
+/* Dock: designed for phones (~350-400px) up to wide desktop windows. */
 body { padding-bottom: 40px; }
 .topbar { position: -webkit-sticky; position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: rgba(13,17,23,.96); border-bottom: 1px solid var(--ui-line); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .top-title { flex: 1; font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -114,7 +114,7 @@ body { padding-bottom: 40px; }
    LIVE tab (#app) has five column groups:
      a = score, clock, penalties     b = graphics, text lower third     c = cards & subs
      e = match events                r = replays (buttons + queue)
-   Narrow (OBS dock / phone): one column; groups are "display: contents" and "order" puts the
+   Narrow (phone): one column; groups are "display: contents" and "order" puts the
    most-used controls first. 760px+: two columns. 1000px+: three columns that fit the screen.
    1400px+: four columns: score | graphics | cards & subs over match events | replays.
    Below 1400px cards & subs sits in the graphics column (dock.js moves it), so group c is empty.

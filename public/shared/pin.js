@@ -1,4 +1,4 @@
-// The control PIN is remembered per device (OBS docks keep localStorage between sessions).
+// The control PIN is remembered per device (kept in the browser's localStorage).
 const KEY = 'control-pin';
 export function getPin() { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } }
 export function setPin(pin) { try { localStorage.setItem(KEY, pin); } catch {} }

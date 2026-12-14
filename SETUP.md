@@ -97,12 +97,12 @@ below are the same thing by hand.
    right-click in *Sources* → **Paste (Reference)**, and move it to the top. (Reference keeps every scene showing the
    same graphics.)
 
-### Step 7: Add the control dock to OBS
-1. In OBS: **Docks → Custom Browser Docks…** (on OBS 28/29: *View → Docks → Custom Browser Docks*).
-2. Name it `Match Control`, with URL `http://localhost:3080/dock`. Click *Apply*.
-3. The dock appears. Enter your PIN once; it remembers it.
+### Step 7: Open the control dock
+1. Open `http://localhost:3080/dock` in your browser (or click **Open the dock** in the Score Overlays window). A big
+   window on a second screen is the most comfortable.
+2. Enter your PIN once; that browser remembers it.
 
-You can also open `http://localhost:3080/dock` in a normal browser window, which is roomier on a second screen.
+The dock also works on a phone or tablet on the same Wi-Fi: use the "From your phone" address the server window shows.
 
 ---
 

@@ -39,7 +39,7 @@ or your phone.
 The server window lists the addresses to use:
 ```
  Overlay (OBS Browser Source):  http://localhost:3000/overlay
- Control dock (OBS Custom Dock): http://localhost:3000/dock
+ Control dock (browser):        http://localhost:3000/dock
  From your phone:               http://192.168.1.20:3000/dock
 ```
 
@@ -79,9 +79,9 @@ By hand:
    - Put it at the **top** of the source list.
    - For other scenes (including the REPLAY scene): right-click it → **Copy**, then in that scene right-click →
      **Paste (Reference)**, so every scene shares the same overlay.
-3. **Dock:** **Docks → Custom Browser Docks…** (OBS 28/29: *View → Docks*). Name `Match Control`, URL
-   `http://localhost:3000/dock`. It works narrow (one column) or wide (four columns). A big browser window on a second
-   screen is the most comfortable. Enter your PIN once; it's remembered.
+3. **Dock:** open `http://localhost:3000/dock` in your browser (or **Open the dock** in the Score Overlays window). It
+   works narrow (one column) or wide (four columns); a big window on a second screen is the most comfortable. Enter
+   your PIN once; it's remembered.
 4. **Phone (optional):** open the "From your phone" address on the same Wi-Fi. If it won't connect, allow Node.js on
    *Private networks* in Windows Firewall.
 
