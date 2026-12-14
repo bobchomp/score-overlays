@@ -13,7 +13,7 @@ import { spawn, execFileSync, spawnSync } from 'node:child_process';
 import readline from 'node:readline/promises';
 import { ROOT, DATA_DIR, loadEnv, setEnvValues, loadObsConfig, readJson } from '../server/config.js';
 import { ObsLink } from '../server/obs.js';
-import { createObsSetup, FPS_OPTIONS } from '../server/obs-setup.js';
+import { createObsSetup, FPS_OPTIONS, defaultReplayFolder } from '../server/obs-setup.js';
 import { websocketPlan, iniGet, iniSet, replayProfile } from './obs-files.js';
 
 const WIN = process.platform === 'win32';
@@ -147,12 +147,12 @@ async function stepReplayProfile(configDir, exe, folder) {
   const file = path.join(configDir, 'basic', 'profiles', profileDir, 'basic.ini');
   const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   const p = replayProfile(text, folder);
-  if (!p.changed) { ok('Replay OBS: Replay Buffer on'); return; }
+  if (!p.changed) { ok(`Replay OBS: Replay Buffer on, saving to ${folder}`); return; }
   if (!await waitClosed(exe, 'The Replay OBS')) { bad('Replay OBS: Replay Buffer not turned on (it was open)'); return; }
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.mkdirSync(folder, { recursive: true });
   fs.writeFileSync(file, p.text);
-  fixed(`Replay OBS: Replay Buffer on (20 s, saving to ${folder})`); fixes++;
+  fixed(`Replay OBS: Replay Buffer on (20 s), saving to ${folder}`); fixes++;
 }
 
 // ---------------------------------------------------------------- phase 2: scenes and sources
@@ -276,8 +276,7 @@ async function main() {
         const replayConfig = path.join(replayDir, 'config', 'obs-studio');
         await stepWebsocket({ what: 'Replay OBS', configDir: replayConfig, exe: replayExe, portKey: 'REPLAY_OBS_PORT', passwordKey: 'REPLAY_OBS_PASSWORD', defaultPort: 4456 });
         if (!isRunning(replayExe)) skipWizard(replayConfig);
-        const videos = knownFolder('MyVideos') || path.join(os.homedir(), 'Videos');
-        await stepReplayProfile(replayConfig, replayExe, path.join(videos, 'Replays'));
+        await stepReplayProfile(replayConfig, replayExe, defaultReplayFolder());
       } else say(' - Replays are turned off (Settings → Replays): skipping the Replay OBS.');
     }
 

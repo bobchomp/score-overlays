@@ -5,9 +5,8 @@
 // The camera / sound choices need answers from the person (device names differ on every laptop): inspect()
 // returns each check with any choices it needs, apply() fixes what's missing using those answers.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { DATA_DIR, readJson, writeJsonAtomic } from './config.js';
+import { ROOT, DATA_DIR, readJson, writeJsonAtomic } from './config.js';
 import { liveAudioMissingFromReplay } from './health.js';
 
 export const OBS_SETUP_FILE = path.join(DATA_DIR, 'obs-setup.json');
@@ -24,9 +23,15 @@ const BUFFER_SEC = 20;
 const VIDEO_KINDS = [['dshow_input', 'video_device_id'], ['av_capture_input_v2', 'device'], ['av_capture_input', 'device'], ['v4l2_input', 'device_id']];
 const AUDIO_KINDS = [['wasapi_input_capture', 'device_id'], ['coreaudio_input_capture', 'device_id'], ['pulse_input_capture', 'device_id']];
 
-/** Videos\Replays in the user's Videos folder (where the Replay OBS saves clips). */
+/** Where the Replay OBS saves clips: the Recordings folder in the Score Overlays folder. */
 export function defaultReplayFolder() {
-  return path.join(os.homedir(), 'Videos', 'Replays');
+  return path.join(ROOT, 'Recordings');
+}
+
+/** Same folder? (Windows paths ignore case and a trailing slash.) */
+export function sameFolder(a, b) {
+  const norm = p => path.resolve(String(p || '')).replace(/[\\/]+$/, '');
+  return process.platform === 'win32' ? norm(a).toLowerCase() === norm(b).toLowerCase() : norm(a) === norm(b);
 }
 
 const deviceLabel = item => String(item.itemName || item.itemValue || '').replace(/:\\\\\?\\.*$/, '').trim();
@@ -222,11 +227,12 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
       if (!b.enabled) problems.push('Replay Buffer not turned on');
       else if (b.seconds && b.seconds < BUFFER_SEC) problems.push(`buffer only ${b.seconds} s`);
       if (!rv.hd || rv.fps !== wantFps) problems.push(`video ${rv.outputWidth}×${rv.outputHeight}, ${fpsText(rv.fps)} fps (main OBS: ${fpsText(wantFps)})`);
+      if (b.enabled && !sameFolder(b.folder, replayFolder)) problems.push(`saving to ${b.folder || '?'}`);
       if (b.enabled && b.active === false) problems.push('not running');
       const waiting = b.enabled && b.active === null && !problems.length;
       if (waiting) add('replay', 'replay-buffer', 'blocked', `Replay Buffer: ${BUFFER_SEC} s`, 'Turned on, but OBS only starts it after a restart: close the Replay OBS and open it again.');
       else add('replay', 'replay-buffer', problems.length ? 'fix' : 'ok', `Replay Buffer: ${BUFFER_SEC} s, same frame rate as the main OBS`,
-        problems.length ? `${problems.join(' · ')}. Will save to ${b.enabled && b.folder ? b.folder : replayFolder}.` : `Saving to ${b.folder || '?'} · running`);
+        problems.length ? `${problems.join(' · ')}. Will save to ${replayFolder}.` : `Saving to ${b.folder} · running`);
     }
     return { items, toFix: items.filter(i => i.status === 'fix').length };
   }
@@ -356,20 +362,28 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
         const rv = await videoOf(replayObs);
         const main = mainObs.status.connected ? await videoOf(mainObs) : null;
         const fps = main && FPS_OPTIONS.includes(main.fps) ? main.fps : (FPS_OPTIONS.includes(rv.fps) ? rv.fps : Number(values.fps) || 25);
-        if (!rv.hd || rv.fps !== fps) {
-          if (b.active) await replayObs.call('StopReplayBuffer');
+        const videoWrong = !rv.hd || rv.fps !== fps;
+        const folderWrong = !sameFolder(b.folder, replayFolder);
+        // video settings and the save folder only change while the buffer is stopped
+        if ((videoWrong || folderWrong) && b.active) {
+          await replayObs.call('StopReplayBuffer');
           await waitFor(async () => !(await bufferInfo(replayObs)).active, 5000);
+        }
+        if (folderWrong) {
+          try { fs.mkdirSync(replayFolder, { recursive: true }); } catch {}
+          await replayObs.call('SetProfileParameter', { parameterCategory: b.cat, parameterName: b.mode === 'Advanced' ? 'RecFilePath' : 'FilePath', parameterValue: replayFolder });
+          done.push(`saving to ${replayFolder}`);
+        }
+        if (videoWrong) {
           await replayObs.call('SetVideoSettings', { baseWidth: 1920, baseHeight: 1080, outputWidth: 1920, outputHeight: 1080, fpsNumerator: fps, fpsDenominator: 1 });
           done.push(`video 1920×1080, ${fps} fps`);
         }
         if (!b.enabled || (b.seconds && b.seconds < BUFFER_SEC)) {
-          try { fs.mkdirSync(replayFolder, { recursive: true }); } catch {}
           await replayObs.call('SetProfileParameter', { parameterCategory: b.cat, parameterName: 'RecRB', parameterValue: 'true' });
           await replayObs.call('SetProfileParameter', { parameterCategory: b.cat, parameterName: 'RecRBTime', parameterValue: String(BUFFER_SEC) });
-          if (!b.enabled) await replayObs.call('SetProfileParameter', { parameterCategory: b.cat, parameterName: b.mode === 'Advanced' ? 'RecFilePath' : 'FilePath', parameterValue: replayFolder });
           // OBS only reads these when it starts, so a buffer that wasn't on needs the Replay OBS reopened.
           if (!b.enabled) restartReplayObs = true;
-          done.push(`buffer ${BUFFER_SEC} s${b.enabled ? '' : `, saving to ${replayFolder}`}`);
+          done.push(`buffer ${BUFFER_SEC} s`);
         }
         if (!restartReplayObs) {
           try { await replayObs.call('StartReplayBuffer'); done.push('started'); } catch (err) { if (!/active|already/i.test(err.message)) throw err; }

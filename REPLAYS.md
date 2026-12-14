@@ -34,7 +34,8 @@ WebSocket, Replay Buffer, the clean camera, and the REPLAY scene in the main OBS
    (Make a shortcut with those arguments. `--multi` stops OBS warning that it's already running.)
 2. Add **one source**: your clean-camera capture card (Video Capture Device).
 3. **Settings → Output → Replay Buffer**: tick *Enable Replay Buffer*, and set *Maximum Replay Time* to **20 s**.
-   Note the **Recording Path** (Settings → Output → Recording). OBS saves replays there, and the server then
+   Set the **Recording Path** (Settings → Output → Recording) to the **`Recordings`** folder inside the Score
+   Overlays folder (make it if it isn't there; `setup-obs.bat` does this for you). OBS saves replays there, and the server then
    moves each one into a folder for the match inside it, e.g. `2026-11-24 Ross County v Airdrie`, using the
    date and the teams set up in the dock. The main OBS plays them from there, so both must be on the same PC.
 4. **Tools → WebSocket Server Settings**: enable it, set **port 4456**, and set a password. Put it in `.env` as

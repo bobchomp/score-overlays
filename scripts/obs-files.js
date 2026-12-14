@@ -64,8 +64,8 @@ export function iniSet(text, section, key, value) {
 }
 
 /**
- * The Replay OBS's profile (basic.ini): Replay Buffer on, 20 s, saving to the replay folder.
- * The folder is only set when the buffer wasn't on already (an existing choice is kept).
+ * The Replay OBS's profile (basic.ini): Replay Buffer on, 20 s, saving to the replay folder
+ * (the Recordings folder in the Score Overlays folder).
  * @returns {{ text: string, changed: boolean }}
  */
 export function replayProfile(text, folder, seconds = 20) {
@@ -73,12 +73,14 @@ export function replayProfile(text, folder, seconds = 20) {
   const cat = mode === 'Advanced' ? 'AdvOut' : 'SimpleOutput';
   const on = String(iniGet(text, cat, 'RecRB')).toLowerCase() === 'true';
   const secs = Number(iniGet(text, cat, 'RecRBTime')) || 0;
-  if (on && secs >= seconds) return { text, changed: false };
+  const pathKey = mode === 'Advanced' ? 'RecFilePath' : 'FilePath';
+  const sameFolder = String(iniGet(text, cat, pathKey) || '').replace(/[\\/]+$/, '').toLowerCase() === folder.replace(/[\\/]+$/, '').toLowerCase();
+  if (on && secs >= seconds && sameFolder) return { text, changed: false };
   let out = text || '';
   if (!iniGet(out, 'General', 'Name')) out = iniSet(out, 'General', 'Name', 'Untitled');
   if (!iniGet(out, 'Output', 'Mode')) out = iniSet(out, 'Output', 'Mode', 'Simple');
   out = iniSet(out, cat, 'RecRB', 'true');
   out = iniSet(out, cat, 'RecRBTime', String(seconds));
-  if (!on) out = iniSet(out, cat, mode === 'Advanced' ? 'RecFilePath' : 'FilePath', folder);
+  if (!sameFolder) out = iniSet(out, cat, pathKey, folder);
   return { text: out, changed: true };
 }

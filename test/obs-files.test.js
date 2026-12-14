@@ -26,17 +26,17 @@ test('ini: keys are changed in place, others kept, missing sections added, Windo
   assert.equal(iniGet(out, 'General', 'RecRB'), null);
 });
 
-test('Replay OBS profile: Replay Buffer turned on with the clips folder; an existing setup is not touched', () => {
-  const fresh = replayProfile('', 'C:\\Users\\me\\Videos\\Replays');
+test('Replay OBS profile: Replay Buffer on, saving to the Recordings folder; already right means untouched', () => {
+  const fresh = replayProfile('', 'C:\\Score Overlays\\Recordings');
   assert.equal(fresh.changed, true);
   assert.equal(iniGet(fresh.text, 'Output', 'Mode'), 'Simple');
   assert.equal(iniGet(fresh.text, 'SimpleOutput', 'RecRB'), 'true');
   assert.equal(iniGet(fresh.text, 'SimpleOutput', 'RecRBTime'), '20');
-  assert.equal(iniGet(fresh.text, 'SimpleOutput', 'FilePath'), 'C:\\Users\\me\\Videos\\Replays');
+  assert.equal(iniGet(fresh.text, 'SimpleOutput', 'FilePath'), 'C:\\Score Overlays\\Recordings');
 
-  const theirs = '[Output]\nMode=Advanced\n[AdvOut]\nRecRB=true\nRecRBTime=30\nRecFilePath=E:\\Replays\n';
-  assert.deepEqual(replayProfile(theirs, 'C:\\x'), { text: theirs, changed: false });
-  const short = replayProfile('[Output]\nMode=Advanced\n[AdvOut]\nRecRB=true\nRecRBTime=10\nRecFilePath=E:\\Replays\n', 'C:\\x');
-  assert.equal(iniGet(short.text, 'AdvOut', 'RecRBTime'), '20');
-  assert.equal(iniGet(short.text, 'AdvOut', 'RecFilePath'), 'E:\\Replays', 'their folder kept');
+  const right = '[Output]\nMode=Advanced\n[AdvOut]\nRecRB=true\nRecRBTime=30\nRecFilePath=c:\\score overlays\\recordings\\\n';
+  assert.deepEqual(replayProfile(right, 'C:\\Score Overlays\\Recordings'), { text: right, changed: false }, 'case and trailing slash ignored');
+  const elsewhere = replayProfile('[Output]\nMode=Advanced\n[AdvOut]\nRecRB=true\nRecRBTime=10\nRecFilePath=E:\\Replays\n', 'C:\\Score Overlays\\Recordings');
+  assert.equal(iniGet(elsewhere.text, 'AdvOut', 'RecRBTime'), '20');
+  assert.equal(iniGet(elsewhere.text, 'AdvOut', 'RecFilePath'), 'C:\\Score Overlays\\Recordings', 'moved to the Recordings folder');
 });

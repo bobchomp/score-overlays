@@ -69,7 +69,7 @@ if you use replays) for you, and you can run it again any time: it checks everyt
   change it can only make while OBS is closed, it asks you to close it.
 - Opens both OBS. It then asks for your camera / vision mixer, your live sound, the clean feed for replays and the
   frame rate (25, 30 or 50 fps), and makes the live scene, `Match Graphics`, the REPLAY scene with its Replay Player,
-  the clean camera, and the Replay Buffer (20 s, saving to Videos\Replays).
+  the clean camera, and the Replay Buffer (20 s, saving to the `Recordings` folder in the Score Overlays folder).
 
 The dock can do the same from **Settings → General → Set up OBS…**, once both OBS's WebSocket is on. The steps
 below are the same thing by hand.
@@ -170,8 +170,8 @@ hand.
    `obs64.exe --portable --multi`.
 2. In it, add **one source**: the clean camera (Video Capture Device).
 3. **Settings → Output → Replay Buffer:** tick *Enable Replay Buffer*, *Maximum Replay Time* **20 s**.
-4. **Settings → Output → Recording:** note the *Recording Path*. Each match's clips are saved in their own folder
-   there.
+4. **Settings → Output → Recording:** set the *Recording Path* to the `Recordings` folder in the Score Overlays
+   folder. Each match's clips are saved in their own folder there.
 5. **Tools → WebSocket Server Settings:** enable it on port **4456**, with a password. Put the password in `.env`
    as `REPLAY_OBS_PASSWORD=…` and click **Restart server**.
 6. Click **Start Replay Buffer**.

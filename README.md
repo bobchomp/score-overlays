@@ -66,7 +66,7 @@ OBS Studio 28 or newer.
 Desktop shortcut), turns on both WebSocket servers with the passwords in `.env`, then asks for your camera, live
 sound, clean feed and frame rate (25/30/50 fps) and adds whatever's missing: the live scene, `Match Graphics` on top
 of the live and REPLAY scenes, the REPLAY scene with its Replay Player (and your live sound underneath), the clean
-camera and the Replay Buffer (20 s, Videos\Replays). Run it any time: it only fixes what's missing and never changes
+camera and the Replay Buffer (20 s, saving to the `Recordings` folder in the Score Overlays folder). Run it any time: it only fixes what's missing and never changes
 or removes what you've set up. The dock's **Settings → General → Set up OBS…** does the scene and source part too.
 
 By hand:

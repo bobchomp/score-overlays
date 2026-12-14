@@ -123,8 +123,8 @@ test('replays off: the Replay OBS is not touched and no REPLAY scene is made', a
   assert.deepEqual(mainObs.items('Main'), ['Camera', 'Match Graphics']);
 });
 
-test('a running Replay Buffer at the wrong frame rate is stopped, changed and started again', async () => {
-  const { replayObs, setup } = rig({
+test('a running Replay Buffer at the wrong frame rate and folder is stopped, changed and started again', async () => {
+  const { replayObs, setup, dir } = rig({
     main: { scenes: { Main: [] }, program: 'Main', video: { baseWidth: 1920, baseHeight: 1080, outputWidth: 1920, outputHeight: 1080, fpsNumerator: 25, fpsDenominator: 1 } },
     replay: { inputs: { Cam: { kind: 'dshow_input', settings: {} } }, scenes: { Scene: ['Cam'] }, bufferActive: true, profile: { 'Output.Mode': 'Simple', 'SimpleOutput.RecRB': 'true', 'SimpleOutput.RecRBTime': '20', 'SimpleOutput.FilePath': 'D:\\Clips' } },
   });
@@ -133,6 +133,8 @@ test('a running Replay Buffer at the wrong frame rate is stopped, changed and st
   assert.ok(buf.ok, buf.message);
   assert.equal(replayObs.st.video.fpsNumerator, 25);
   assert.equal(replayObs.st.bufferActive, true, 'running again');
-  assert.equal(replayObs.st.profile['SimpleOutput.FilePath'], 'D:\\Clips', 'their save folder kept');
+  assert.equal(replayObs.st.profile['SimpleOutput.FilePath'], path.join(dir, 'Replays'), 'clips go to the Recordings folder');
+  assert.ok(buf.message.includes('saving to'));
+  assert.equal((await setup.inspect()).items.find(i => i.id === 'replay-buffer').status, 'ok');
   assert.equal(r.restartReplayObs, false);
 });
