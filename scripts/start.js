@@ -7,7 +7,7 @@
 //  3. Both OBS: WebSocket server on, with the port and password in .env; no first-run wizard
 //  4. The main OBS: stream encoder and bitrate, full-match recording, sound (asks before changing)
 //  5. The Replay OBS: a portable copy of OBS in %USERPROFILE%\OBS-Replay, Replay Buffer on (20 s, saving to the
-//     Recordings folder, starting by itself), a "Replay OBS" shortcut on the Desktop
+//     Recordings folder, starting by itself), hidden in the system tray, a "Replay OBS" shortcut on the Desktop
 //  6. A "Score Overlays" shortcut on the Desktop (runs start.bat)
 //  7. Opens both OBS, then the same checks as the dock's "Set up OBS…": scenes, sources, video, cameras, sound.
 //     With one camera, the main OBS shares it with the Replay OBS through its Virtual Camera (a "Clean feed"
@@ -33,7 +33,7 @@ const WIN = process.platform === 'win32';
 const ARGS = new Set(process.argv.slice(2).map(a => a.toLowerCase()));
 const ASK_ALL = ARGS.has('setup');
 const IN_TERMINAL = ARGS.has('terminal');
-const REPLAY_ARGS = ['--portable', '--multi', '--disable-shutdown-check', '--startreplaybuffer'];
+const REPLAY_ARGS = ['--portable', '--multi', '--disable-shutdown-check', '--startreplaybuffer', '--minimize-to-tray'];
 // with one camera, the main OBS shares it with the Replay OBS through its Virtual Camera
 const sharedCamera = () => (readJson(SETUP_FILE, {}) || {}).sharedCamera === true;
 const mainArgs = () => (sharedCamera() ? ['--startvirtualcam'] : []);
@@ -87,7 +87,8 @@ async function ask(q, def = '') {
 }
 async function waitClosed(exe, what) {
   if (!isRunning(exe)) return true;
-  say(`   ${what} is open. Close it (File → Exit), then press Enter. (Type s and Enter to skip this step.)`);
+  const how = /replay/i.test(what) ? 'right-click its icon by the clock (you may need the ^ arrow) → Exit' : 'File → Exit';
+  say(`   ${what} is open. Close it (${how}), then press Enter. (Type s and Enter to skip this step.)`);
   while (isRunning(exe)) {
     const a = (await rl.question('   > ')).trim().toLowerCase();
     if (a === 's') return false;
@@ -192,15 +193,28 @@ async function stepWebsocket({ what, configDir, exe, portKey, passwordKey, defau
   if ((process.env[passwordKey] || '') !== plan.password) envChanges[passwordKey] = plan.password;
 }
 
-/** Skip OBS's first-run wizard (user.ini in OBS 31+, global.ini before). */
-function skipWizard(configDir) {
+/** Set OBS's own app settings (user.ini in OBS 31+, global.ini before; OBS must be closed). True if any changed. */
+function userIni(configDir, settings) {
+  let changed = false;
   for (const f of ['user.ini', 'global.ini']) {
     const file = path.join(configDir, f);
     const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-    if (iniGet(text, 'General', 'FirstRun') === 'true') continue;
-    if (f === 'global.ini' && fs.existsSync(path.join(configDir, 'user.ini')) && text) continue; // OBS 31+: user.ini holds it
+    if (settings.every(([sec, key, value]) => iniGet(text, sec, key) === value)) continue;
+    if (f === 'global.ini' && fs.existsSync(path.join(configDir, 'user.ini')) && text) continue; // OBS 31+: user.ini holds them
     fs.mkdirSync(configDir, { recursive: true });
-    fs.writeFileSync(file, iniSet(text, 'General', 'FirstRun', 'true'));
+    fs.writeFileSync(file, settings.reduce((t, [sec, key, value]) => iniSet(t, sec, key, value), text));
+    changed = true;
+  }
+  return changed;
+}
+
+/** Skip OBS's first-run wizard. */
+const skipWizard = configDir => userIni(configDir, [['General', 'FirstRun', 'true']]);
+
+/** The Replay OBS starts hidden in the system tray (its icon by the clock opens it), however it's opened. */
+function replayInTray(configDir) {
+  if (userIni(configDir, [['BasicWindow', 'SysTrayEnabled', 'true'], ['BasicWindow', 'SysTrayWhenStarted', 'true']])) {
+    fixed('Replay OBS: starts hidden in the system tray (its icon by the clock opens it)'); fixes++;
   }
 }
 
@@ -484,7 +498,7 @@ async function main() {
         replayExe = exeOf(replayDir);
         const replayConfig = path.join(replayDir, 'config', 'obs-studio');
         await stepWebsocket({ what: 'Replay OBS', configDir: replayConfig, exe: replayExe, portKey: 'REPLAY_OBS_PORT', passwordKey: 'REPLAY_OBS_PASSWORD', defaultPort: 4456 });
-        if (!isRunning(replayExe)) skipWizard(replayConfig);
+        if (!isRunning(replayExe)) { skipWizard(replayConfig); replayInTray(replayConfig); }
         await stepReplayProfile(replayConfig, replayExe, defaultReplayFolder(), enc.encoder);
       } else say(' - Replays are turned off (Settings → Replays): skipping the Replay OBS.');
     }

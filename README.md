@@ -88,7 +88,7 @@ The PIN and OBS passwords aren't in the file: `start.bat` sets those up on each 
 - **One camera:** the main OBS shares it with the Replay OBS through its Virtual Camera (a `Clean feed` scene), and
   opens with the Virtual Camera running.
 - **Replay OBS:** a portable copy of OBS with your clean camera and a 20-second Replay Buffer saving to `Recordings`,
-  on the graphics card, starting by itself.
+  on the graphics card, starting by itself, hidden in the system tray (its icon by the clock opens it).
 
 If OBS is set to *Advanced* output mode, its stream and recording settings are left alone.
 

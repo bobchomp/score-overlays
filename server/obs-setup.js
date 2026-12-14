@@ -501,7 +501,7 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
       if (b.enabled && !sameFolder(b.folder, replayFolder)) problems.push(`saving to ${b.folder || '?'}`);
       if (b.enabled && b.active === false) problems.push('not running');
       const waiting = b.enabled && b.active === null && !problems.length;
-      if (waiting) add('replay', 'replay-buffer', 'blocked', `Replay Buffer: ${BUFFER_SEC} s`, 'Turned on, but OBS only starts it after a restart: close the Replay OBS and open it again.');
+      if (waiting) add('replay', 'replay-buffer', 'blocked', `Replay Buffer: ${BUFFER_SEC} s`, 'Turned on, but OBS only starts it after a restart: close the Replay OBS (right-click its icon by the clock → Exit) and open it again.');
       else add('replay', 'replay-buffer', problems.length ? 'fix' : 'ok', `Replay Buffer: ${BUFFER_SEC} s, same frame rate as the main OBS`,
         problems.length ? `${problems.join(' · ')}. Will save to ${replayFolder}.` : `Saving to ${b.folder} · running`);
       const bad = await notFilling(replayObs, await replayFillTargets(replayObs));
