@@ -395,6 +395,22 @@ function onListenError(err) {
 }
 server.on('error', onListenError);
 
+/**
+ * Exit in the Score Overlays window closes both OBS. OBS stops to ask "are you sure?" when it's still streaming,
+ * recording, keeping a replay buffer or running its Virtual Camera (and the Replay OBS is hidden by the clock,
+ * so nobody would see it ask), so those are stopped first. Errors (e.g. "not running") don't matter here.
+ */
+async function stopObsOutputs() {
+  const links = [obs, replays?.replayObs].filter(l => l?.status?.connected);
+  const stops = ['StopStream', 'StopRecord', 'StopReplayBuffer', 'StopVirtualCam'];
+  await Promise.all(links.flatMap(l => stops.map(r => l.call(r).catch(() => {}))));
+  // Stopping takes a moment (a recording has to finish its file): wait until nothing is running, up to 15 s.
+  const statuses = ['GetStreamStatus', 'GetRecordStatus', 'GetReplayBufferStatus', 'GetVirtualCamStatus'];
+  const busy = async () => (await Promise.all(links.flatMap(l => statuses.map(r => l.call(r).then(x => !!x?.outputActive, () => false))))).some(Boolean);
+  for (const end = Date.now() + 15000; Date.now() < end && await busy();) await new Promise(r => setTimeout(r, 300));
+  if (links.length) console.log(`Stopped streaming, recording, the replay buffer and the Virtual Camera in ${links.map(l => l.label).join(' and ')}.`);
+}
+
 function shutdown() {
   console.log('\nSaving and shutting down…');
   store.save();
@@ -410,6 +426,9 @@ process.on('SIGTERM', shutdown);
 // Started by the Score Overlays window (scripts/launcher.js): it asks us to stop, and if the window's helper
 // goes away we stop too (as closing the old terminal window did).
 if (process.send) {
-  process.on('message', m => { if (m === 'shutdown') shutdown(); });
+  process.on('message', m => {
+    if (m === 'shutdown') shutdown();
+    else if (m === 'stop-obs-outputs') stopObsOutputs().finally(() => { try { process.send('obs-outputs-stopped'); } catch {} });
+  });
   process.on('disconnect', shutdown);
 }

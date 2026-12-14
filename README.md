@@ -90,6 +90,9 @@ The PIN and OBS passwords aren't in the file: `start.bat` sets those up on each 
 - **Replay OBS:** a portable copy of OBS with your clean camera and a 20-second Replay Buffer saving to `Recordings`,
   on the graphics card, starting by itself, hidden in the system tray (its icon by the clock opens it).
 
+After the match, **Exit** in the Score Overlays window closes both OBS (stopping any stream or recording first) and
+Score Overlays.
+
 If OBS is set to *Advanced* output mode, its stream and recording settings are left alone.
 
 ## Troubleshooting

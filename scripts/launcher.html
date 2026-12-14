@@ -45,9 +45,10 @@
     <button id="b-stop" class="danger" hidden>Stop server</button>
     <button id="b-restart" hidden>Restart server</button>
     <button id="b-dock" class="primary" hidden>Open the dock</button>
+    <button id="b-exit" class="danger" title="Close both OBS and Score Overlays">Exit</button>
   </header>
   <div id="log" aria-live="polite"></div>
-  <footer>Leave this window open during the match. Closing it stops the score graphics (it asks first).</footer>
+  <footer>Leave this window open during the match. Closing it stops the score graphics (it asks first). Exit closes both OBS too.</footer>
   <div id="gone">Score Overlays has stopped. You can close this window.</div>
 <script>
   const token = new URLSearchParams(location.search).get('t');
@@ -79,6 +80,12 @@
   $('b-start').onclick = () => post('start');
   $('b-restart').onclick = () => post('restart');
   $('b-dock').onclick = () => post('open-dock');
+  $('b-exit').onclick = () => {
+    if (confirm('Close everything?\n\nThis closes both OBS (the main one and the Replay OBS) and Score Overlays. Anything OBS is streaming or recording stops.')) {
+      $('b-exit').disabled = true;
+      post('exit');
+    }
+  };
   $('b-stop').onclick = () => {
     if (confirm('Stop the score graphics?\n\nThe overlay, dock and replays stop working until you press Start server.')) post('stop');
   };

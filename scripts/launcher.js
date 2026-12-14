@@ -143,6 +143,50 @@ async function quit() {
   setTimeout(() => process.exit(0), 300);
 }
 
+/**
+ * Exit: close both OBS and then this window. OBS is closed the polite way (as if its X was clicked), so it saves
+ * its settings and doesn't offer Safe Mode next time. The score server first stops anything OBS is streaming or
+ * recording, which would otherwise make OBS ask "are you sure?" (the Replay OBS asks where nobody can see it).
+ */
+const OBS_EXE = process.env.SCORE_LAUNCHER_OBS_EXE || 'obs64.exe';
+let exiting = false;
+async function exitAll() {
+  if (exiting || quitting) return;
+  exiting = true;
+  push('');
+  push('Closing OBS...', 'Cyan');
+  if (server?.connected) {
+    const s = server;
+    await new Promise(resolve => {
+      const timer = setTimeout(done, 20000);
+      function done() { clearTimeout(timer); s.off('message', onMsg); s.off('exit', done); resolve(); }
+      function onMsg(m) { if (m === 'obs-outputs-stopped') done(); }
+      s.on('message', onMsg);
+      s.once('exit', done);
+      try { s.send('stop-obs-outputs'); } catch { done(); }
+    });
+  }
+  if (WIN && await obsRunning()) {
+    execFile('taskkill.exe', ['/IM', OBS_EXE], { windowsHide: true }, () => {});
+    const end = Date.now() + 30000;
+    while (await obsRunning() && Date.now() < end) await new Promise(r => setTimeout(r, 500));
+    if (await obsRunning()) {
+      push('OBS is still open. If it is asking a question, answer it.', 'Yellow');
+      push('The Replay OBS is hidden by the clock: right-click its icon there and pick Exit.', 'Yellow');
+      push('Score Overlays closes once OBS has.', 'Yellow');
+      while (await obsRunning()) await new Promise(r => setTimeout(r, 1000));
+    }
+  }
+  push('OBS closed.', 'Green');
+  quit();
+}
+function obsRunning() {
+  return new Promise(resolve => {
+    execFile('tasklist.exe', ['/FI', `IMAGENAME eq ${OBS_EXE}`, '/NH', '/FO', 'CSV'], { windowsHide: true },
+      (err, out) => resolve(!err && out.toLowerCase().includes(`"${OBS_EXE.toLowerCase()}"`)));
+  });
+}
+
 // ------------------------------------------------------------------ the window
 function edgePath() {
   const candidates = [
@@ -278,7 +322,8 @@ const app = http.createServer((req, res) => {
     else if (act === 'open-dock') {
       const dock = `http://localhost:${serverPort()}/dock`;
       if (WIN) spawn('cmd.exe', ['/c', 'start', '""', dock], { windowsHide: true, detached: true, stdio: 'ignore' }).unref();
-    } else if (act === 'handover') quit(); // a newer Score Overlays window is starting
+    } else if (act === 'exit') exitAll();
+    else if (act === 'handover') quit(); // a newer Score Overlays window is starting
     return;
   }
   res.writeHead(404); res.end();

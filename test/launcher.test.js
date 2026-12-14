@@ -118,3 +118,15 @@ test('Windows: the close question is ready in advance, so it appears straight aw
   const ms = Date.now() - closedAt;
   assert.ok(ms < 3500, `answered and stopped ${ms} ms after closing`);
 });
+
+test('Exit closes OBS and then everything, without asking again', async () => {
+  const L = await launch([], { SCORE_LAUNCHER_CONFIRM: 'no' }); // "no" to the close question: Exit doesn't ask it
+  const base = new URL(L.url).origin;
+  const w = watch(L.url, L.token);
+  await until(() => w.phase === 'running');
+  assert.equal((await post(base, 'exit')).status, 403, 'no token: refused');
+  await post(base, 'exit', L.token);
+  await L.exited;
+  assert.ok(w.lines.some(l => /Closing OBS/.test(l.text)));
+  assert.equal(await serverUp(L.sport), false, 'server stopped');
+});

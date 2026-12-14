@@ -25,7 +25,8 @@ camera, the Replay Buffer, and the REPLAY scene with its **Replay Player** in th
 
 Before each match, `start.bat` opens the Replay OBS with its Replay Buffer already running (so does its Desktop
 shortcut). It starts hidden in the system tray: its OBS icon by the clock (under the ^ arrow if it isn't showing)
-opens the window, and right-clicking it gives Exit. The dots at the top of *Replays* on the Live tab turn green when everything's connected.
+opens the window, and right-clicking it gives Exit. After the match, **Exit** in the Score Overlays window closes both
+OBS and Score Overlays in one go. The dots at the top of *Replays* on the Live tab turn green when everything's connected.
 
 On days without replays, untick **Use instant replays** in **Settings → Replays**. The replay buttons are hidden and
 the app stops looking for the Replay OBS.
