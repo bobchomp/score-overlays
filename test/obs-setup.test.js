@@ -8,16 +8,18 @@ import { fakeObs } from './helpers/fake-obs.js';
 
 const ATEM = { itemName: 'Blackmagic ATEM Mini', itemValue: 'ATEM Mini:\\\\?\\usb#vid_1edb' };
 const MS2109 = { itemName: 'USB Video', itemValue: 'USB Video:\\\\?\\usb#vid_534d' };
+const VCAM = { itemName: 'OBS Virtual Camera', itemValue: 'OBS Virtual Camera:' };
 const MIC = { itemName: 'Microphone (Focusrite USB)', itemValue: '{0.0.1.00000000}.{focusrite}' };
 const names = { scene: 'REPLAY', player: 'Replay Player' };
 
-function rig({ main = {}, replay = {}, replaysOn = true } = {}) {
+function rig({ main = {}, replay = {}, replaysOn = true, vcamFile = null } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'obs-setup-'));
   const mainObs = fakeObs({ devices: { dshow_input: [ATEM, MS2109], wasapi_input_capture: [MIC] }, ...main });
   const replayObs = fakeObs({ devices: { dshow_input: [ATEM, MS2109] }, video: { baseWidth: 1920, baseHeight: 1080, outputWidth: 1920, outputHeight: 1080, fpsNumerator: 60, fpsDenominator: 1 }, ...replay });
   const setup = createObsSetup({
     mainObs, getReplayObs: () => (replaysOn ? replayObs : null), getNames: () => names, port: 3000, liveScene: 'Main',
     file: path.join(dir, 'obs-setup.json'), replayFolder: path.join(dir, 'Replays'),
+    mainVcamScene: vcamFile ? () => vcamFile.scene : null,
   });
   return { mainObs, replayObs, setup, dir };
 }
@@ -217,4 +219,59 @@ test('both OBS on the only camera there is: says so, and what to plug in', async
   const item = byId(await setup.inspect(), 'replay-camera');
   assert.equal(item.status, 'blocked');
   assert.match(item.detail, /Plug in the clean feed/);
+});
+
+test('one camera: the main OBS shares it with the Replay OBS through its Virtual Camera', async () => {
+  const cam = { kind: 'dshow_input', settings: { video_device_id: ATEM.itemValue } };
+  const vcamFile = { scene: null }; // OBS's file: the Virtual Camera still sends the programme
+  const { mainObs, replayObs, setup, dir } = rig({
+    vcamFile,
+    main: { devices: { dshow_input: [ATEM, VCAM] }, scenes: { Main: ['Video Capture Device'] }, inputs: { 'Video Capture Device': cam } },
+    replay: { devices: { dshow_input: [ATEM, VCAM] }, scenes: { Scene: ['Clean camera'] }, inputs: { 'Clean camera': structuredClone(cam) } },
+  });
+  const before = await setup.inspect();
+  assert.ok(!byId(before, 'main-camera').choices[0].options.some(o => o.value === VCAM.itemValue), "the main OBS can't use its own Virtual Camera");
+  const item = byId(before, 'replay-camera');
+  assert.equal(item.status, 'fix');
+  assert.match(item.detail, /share it through its Virtual Camera/);
+  assert.equal(item.choices[0].value, VCAM.itemValue, 'offers sharing');
+  assert.equal(item.choices[0].options.find(o => o.value === VCAM.itemValue).label, 'Share the main OBS camera (OBS Virtual Camera)');
+
+  const r = await setup.apply({});
+  assert.equal(r.failed, 0, JSON.stringify(r.results));
+  assert.deepEqual(mainObs.items('Clean feed'), ['Video Capture Device'], 'a scene with just the camera');
+  assert.equal(Object.values(mainObs.st.transforms)[0]?.boundsType, 'OBS_BOUNDS_SCALE_INNER', 'filling the picture');
+  assert.equal(mainObs.st.vcamActive, true);
+  assert.equal(mainObs.st.inputs.get('Video Capture Device').settings.video_device_id, ATEM.itemValue, 'the main OBS keeps the camera');
+  assert.equal(replayObs.st.inputs.get('Clean camera').settings.video_device_id, VCAM.itemValue);
+  assert.equal(r.restartMainObs, true, 'OBS reads what its Virtual Camera sends when it starts');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'obs-setup.json'), 'utf8')).sharedCamera, true, 'remembered for start.bat');
+
+  // still to do until OBS is reopened with its Virtual Camera sending the scene
+  assert.match(byId(await setup.inspect(), 'replay-camera').detail, /reopened once/);
+  vcamFile.scene = 'Clean feed';
+  const after = byId(await setup.inspect(), 'replay-camera');
+  assert.equal(after.status, 'ok', after.detail);
+  assert.match(after.detail, /Shared from the main OBS camera/);
+
+  // OBS opened without its Virtual Camera: started again
+  mainObs.st.vcamActive = false;
+  assert.equal(byId(await setup.inspect(), 'replay-camera').status, 'fix');
+  const again = await setup.apply({});
+  assert.equal(again.failed, 0, JSON.stringify(again.results));
+  assert.equal(mainObs.st.vcamActive, true);
+  assert.equal(again.restartMainObs, false);
+});
+
+test('a new laptop with one camera: the clean feed is shared from the main OBS', async () => {
+  const { mainObs, replayObs, setup } = rig({
+    main: { devices: { dshow_input: [ATEM, VCAM], wasapi_input_capture: [MIC] } },
+    replay: { devices: { dshow_input: [ATEM, VCAM] } },
+  });
+  const r = await setup.apply({ camera: ATEM.itemValue, sound: 'camera' });
+  assert.equal(r.failed, 0, JSON.stringify(r.results));
+  assert.equal(mainObs.st.inputs.get('Camera').settings.video_device_id, ATEM.itemValue);
+  assert.equal(replayObs.st.inputs.get('Clean camera').settings.video_device_id, VCAM.itemValue);
+  assert.deepEqual(mainObs.items('Clean feed'), ['Camera']);
+  assert.equal(r.restartMainObs, false, "not checked when OBS's files can't be read");
 });

@@ -9,7 +9,9 @@
 //  5. The Replay OBS: a portable copy of OBS in %USERPROFILE%\OBS-Replay, Replay Buffer on (20 s, saving to the
 //     Recordings folder, starting by itself), a "Replay OBS" shortcut on the Desktop
 //  6. A "Score Overlays" shortcut on the Desktop (runs start.bat)
-//  7. Opens both OBS, then the same checks as the dock's "Set up OBS…": scenes, sources, video, cameras, sound
+//  7. Opens both OBS, then the same checks as the dock's "Set up OBS…": scenes, sources, video, cameras, sound.
+//     With one camera, the main OBS shares it with the Replay OBS through its Virtual Camera (a "Clean feed"
+//     scene): OBS reads that setting when it starts, so it's written while OBS is closed.
 //  8. Opens the Score Overlays window (or, with "terminal", runs the server here)
 //
 //   node scripts/start.js [setup] [terminal] [--no-launch]
@@ -23,8 +25,8 @@ import { spawn, execFileSync, spawnSync } from 'node:child_process';
 import readline from 'node:readline/promises';
 import { ROOT, DATA_DIR, loadEnv, setEnvValues, loadObsConfig, readJson, writeJsonAtomic } from '../server/config.js';
 import { ObsLink } from '../server/obs.js';
-import { createObsSetup, FPS_OPTIONS, defaultReplayFolder } from '../server/obs-setup.js';
-import { websocketPlan, iniGet, iniSet, replayProfile, pickEncoder, mainProfilePlan, applyProfileChanges, ENCODER_NAMES } from './obs-files.js';
+import { createObsSetup, FPS_OPTIONS, defaultReplayFolder, SHARED_SCENE } from '../server/obs-setup.js';
+import { websocketPlan, iniGet, iniSet, replayProfile, pickEncoder, mainProfilePlan, applyProfileChanges, ENCODER_NAMES, readVcamScene, writeVcamScene } from './obs-files.js';
 import { keepAwake } from './keep-awake.js';
 
 const WIN = process.platform === 'win32';
@@ -32,6 +34,9 @@ const ARGS = new Set(process.argv.slice(2).map(a => a.toLowerCase()));
 const ASK_ALL = ARGS.has('setup');
 const IN_TERMINAL = ARGS.has('terminal');
 const REPLAY_ARGS = ['--portable', '--multi', '--disable-shutdown-check', '--startreplaybuffer'];
+// with one camera, the main OBS shares it with the Replay OBS through its Virtual Camera
+const sharedCamera = () => (readJson(SETUP_FILE, {}) || {}).sharedCamera === true;
+const mainArgs = () => (sharedCamera() ? ['--startvirtualcam'] : []);
 const SETUP_FILE = path.join(DATA_DIR, 'obs-setup.json');
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 const say = (s = '') => console.log(s);
@@ -350,7 +355,15 @@ function report({ added, gone }) {
   for (const o of gone) say(`   - Unplugged: ${o.label.replace(' (used by the main OBS)', '')}`);
 }
 
-async function phase2(mainExe, replayExe, replaysOn) {
+/** Make the main OBS's Virtual Camera send the shared scene (OBS must be closed). */
+function stepVcam(configDir) {
+  if (readVcamScene(configDir) === SHARED_SCENE) return true;
+  if (!writeVcamScene(configDir, SHARED_SCENE)) { bad(`Main OBS: couldn't set its Virtual Camera to send "${SHARED_SCENE}" (no scene collection yet). Run start.bat again.`); return false; }
+  fixed(`Main OBS: its Virtual Camera sends "${SHARED_SCENE}" (the camera, for the Replay OBS)`); fixes++;
+  return true;
+}
+
+async function phase2(mainExe, replayExe, replaysOn, mainConfig) {
   const env = loadEnv();
   const names = (readJson(path.join(DATA_DIR, 'replays.json'), {})?.settings?.names) || { scene: 'REPLAY', player: 'Replay Player' };
   say('');
@@ -362,6 +375,7 @@ async function phase2(mainExe, replayExe, replaysOn) {
   const setup = createObsSetup({
     mainObs: main, getReplayObs: () => replay, getNames: () => ({ scene: names.scene || 'REPLAY', player: names.player || 'Replay Player' }),
     port: env.port, liveScene: loadObsConfig().mainScene,
+    mainVcamScene: mainConfig ? () => readVcamScene(mainConfig) : null,
   });
 
   // Questions only for what's missing (or everything, with "start.bat setup"). On a normal match day nothing is
@@ -396,6 +410,18 @@ async function phase2(mainExe, replayExe, replaysOn) {
 
   if (main.status.connected || replay?.status.connected) {
     const r = await run();
+    let reopened = false;
+    if (r.restartMainObs) {
+      say('');
+      say(' OBS needs to be reopened once, so its Virtual Camera sends the camera to the Replay OBS.');
+      if (!mainExe || !mainConfig) { problems++; say(' Close OBS, then run start.bat again.'); }
+      else if (await waitClosed(mainExe, 'OBS')) {
+        stepVcam(mainConfig);
+        start(mainExe, mainArgs());
+        say(' Reopening OBS…');
+        reopened = true;
+      } else problems++;
+    }
     if (r.restartReplayObs && replay) {
       say('');
       say(' The Replay OBS needs to be reopened to start its Replay Buffer.');
@@ -403,11 +429,14 @@ async function phase2(mainExe, replayExe, replaysOn) {
       else if (await waitClosed(replayExe, 'The Replay OBS')) {
         start(replayExe, REPLAY_ARGS);
         say(' Reopening the Replay OBS…');
-        await sleep(3000);
-        const end = Date.now() + 60000;
-        while (!replay.status.connected && Date.now() < end) await sleep(500);
-        await run();
-      }
+        reopened = true;
+      } else problems++;
+    }
+    if (reopened) {
+      await sleep(3000);
+      const end = Date.now() + 60000;
+      while ((!main.status.connected || (replay && !replay.status.connected)) && Date.now() < end) await sleep(500);
+      await run();
     }
   }
   main.stop?.(); replay?.stop?.();
@@ -427,7 +456,7 @@ async function main() {
   loadEnv();
   await stepPin();
   const replaysOn = readJson(path.join(DATA_DIR, 'replays.json'), {})?.settings?.enabled !== false;
-  let mainExe = null, replayExe = null;
+  let mainExe = null, replayExe = null, mainConfig = null;
 
   if (!WIN) {
     say(' (Not Windows: skipping the install and OBS file steps; checking scenes and sources only.)');
@@ -437,10 +466,11 @@ async function main() {
       mainExe = exeOf(mainDir);
       const enc = detectEncoder();
       const appdata = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
-      const mainConfig = path.join(appdata, 'obs-studio');
+      mainConfig = path.join(appdata, 'obs-studio');
       await stepWebsocket({ what: 'Main OBS', configDir: mainConfig, exe: mainExe, portKey: 'OBS_PORT', passwordKey: 'OBS_PASSWORD', defaultPort: 4455 });
       if (!isRunning(mainExe)) skipWizard(mainConfig);
       await stepMainProfile(mainConfig, mainExe, enc);
+      if (sharedCamera() && !isRunning(mainExe)) stepVcam(mainConfig);
 
       if (replaysOn) {
         const replayDir = process.env.REPLAY_OBS_DIR || path.join(os.homedir(), 'OBS-Replay');
@@ -463,12 +493,12 @@ async function main() {
 
   if (WIN) {
     // open both OBS (the Replay OBS starts its Replay Buffer by itself)
-    if (mainExe && !isRunning(mainExe)) { say(' Opening OBS…'); start(mainExe, []); }
+    if (mainExe && !isRunning(mainExe)) { say(' Opening OBS…'); start(mainExe, mainArgs()); }
     if (replayExe && !isRunning(replayExe)) { say(' Opening the Replay OBS…'); start(replayExe, REPLAY_ARGS); }
     if (mainExe || replayExe) await sleep(4000);
   }
 
-  await phase2(mainExe, replayExe, replaysOn);
+  await phase2(mainExe, replayExe, replaysOn, mainConfig);
 
   say('');
   if (problems) {

@@ -11,6 +11,10 @@ Clean camera          ──► Replay OBS  Replay Buffer only
                               └── both controlled by the score server, which the dock talks to
 ```
 
+**With only one camera**, the main OBS shares it: a **Clean feed** scene (just the camera) goes out through OBS's
+Virtual Camera, and the Replay OBS records that. A camera can only be open in one OBS at a time, so this is how both
+get a picture. `start.bat` sets it up when it sees one camera, and opens OBS with the Virtual Camera running.
+
 Replays never affect the graphics. If the Replay OBS is closed or something goes wrong, the replay buttons grey out
 with the reason, and the scorebug and stream carry on.
 

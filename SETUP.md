@@ -28,7 +28,8 @@ Double-click **`start.bat`** in the score-overlays folder. On a new laptop it se
   for instant replays;
 - the recommended **stream and recording settings** for this laptop's graphics card (it shows them and asks first);
 - your **camera**, **live sound**, the **clean camera** for replays and the **frame rate**. Plug the cameras in first;
-  one plugged in while it's asking appears in the list.
+  one plugged in while it's asking appears in the list. With only one camera, pick **Share the main OBS camera** for
+  the clean feed (it's offered first); OBS is reopened once to finish.
 
 It then opens both OBS and the **Score Overlays** window. It also puts a **Score Overlays** icon and a **Replay OBS**
 icon on the Desktop.

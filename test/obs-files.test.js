@@ -73,3 +73,26 @@ test('Replay OBS profile: the buffer goes on the graphics card', () => {
   assert.equal(iniGet(p.text, 'SimpleOutput', 'RecQuality'), 'Stream');
   assert.equal(replayProfile(p.text, 'C:\\Score Overlays\\Recordings', 20, 'qsv').changed, false);
 });
+
+test('Virtual Camera: which scene it sends, read and written in the scene collection', async () => {
+  const { vcamScene, setVcamScene, collectionFile, readVcamScene, writeVcamScene } = await import('../scripts/obs-files.js');
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const collection = JSON.stringify({ name: 'Untitled', sources: [{ name: 'Main' }], 'virtual-camera': { type2: 3 } });
+  assert.equal(vcamScene(collection), null, 'sending the programme');
+  assert.equal(vcamScene('not json'), null);
+  const out = setVcamScene(collection, 'Clean feed');
+  assert.equal(vcamScene(out), 'Clean feed');
+  assert.deepEqual(JSON.parse(out).sources, [{ name: 'Main' }], 'the rest is kept');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vcam-'));
+  fs.writeFileSync(path.join(dir, 'user.ini'), '[Basic]\r\nSceneCollection=Match\r\nSceneCollectionFile=Match\r\n');
+  assert.equal(collectionFile(dir), path.join(dir, 'basic', 'scenes', 'Match.json'));
+  assert.equal(readVcamScene(dir), undefined, 'no file yet');
+  assert.equal(writeVcamScene(dir, 'Clean feed'), false);
+  fs.mkdirSync(path.join(dir, 'basic', 'scenes'), { recursive: true });
+  fs.writeFileSync(collectionFile(dir), collection);
+  assert.equal(writeVcamScene(dir, 'Clean feed'), true);
+  assert.equal(readVcamScene(dir), 'Clean feed');
+});

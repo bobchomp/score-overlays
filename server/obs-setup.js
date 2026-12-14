@@ -16,6 +16,8 @@ const LIVE_SCENE = 'Main';
 const CAMERA_NAME = 'Camera';
 const LIVE_SOUND_NAME = 'Live sound';
 const CLEAN_NAME = 'Clean camera';
+/** The main OBS scene its Virtual Camera sends to the Replay OBS when there's only one camera (just the camera). */
+export const SHARED_SCENE = 'Clean feed';
 const PROBE_SCENE = 'Score Overlays setup (temporary)';
 const BUFFER_SEC = 20;
 
@@ -35,6 +37,9 @@ export function sameFolder(a, b) {
 }
 
 const toDevices = items => (items || []).filter(i => i.itemValue && i.itemEnabled !== false).map(i => ({ value: String(i.itemValue), label: deviceLabel(i) }));
+/** OBS's own Virtual Camera, as a capture device (how the main OBS shares one camera with the Replay OBS). */
+const isVcam = value => /obs virtual cam/i.test(String(value || ''));
+const sharedLabel = d => (isVcam(d.value) ? { ...d, label: 'Share the main OBS camera (OBS Virtual Camera)' } : d);
 const deviceLabel = item => String(item.itemName || item.itemValue || '').replace(/:\\\\\?\\.*$/, '').trim();
 
 /**
@@ -46,8 +51,10 @@ const deviceLabel = item => String(item.itemName || item.itemValue || '').replac
  * @param {string} [o.liveScene]  preferred live scene name (config/obs.json mainScene)
  * @param {string} [o.file]  where the person's choices are remembered
  * @param {string} [o.replayFolder]
+ * @param {() => (string|null|undefined)} [o.mainVcamScene]  the scene the main OBS's Virtual Camera sends, from its
+ *   files (Windows; null: something else, undefined: no file yet). Left out, it isn't checked.
  */
-export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, port, liveScene = '', file = OBS_SETUP_FILE, replayFolder = defaultReplayFolder() }) {
+export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, port, liveScene = '', file = OBS_SETUP_FILE, replayFolder = defaultReplayFolder(), mainVcamScene = null }) {
   const saved = () => readJson(file, {}) || {};
   const remember = choices => { try { writeJsonAtomic(file, { ...saved(), ...choices }); } catch {} };
   const overlayUrl = `http://localhost:${port}/overlay`;
@@ -90,7 +97,10 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
     }
     return {
       async list() {
-        try { return toDevices((await obs.call('GetInputPropertiesListPropertyItems', { inputName: name, propertyName: vk[1] })).propertyItems); } catch { return null; }
+        try {
+          const list = toDevices((await obs.call('GetInputPropertiesListPropertyItems', { inputName: name, propertyName: vk[1] })).propertyItems);
+          return key === 'cleanCamera' ? list.map(sharedLabel) : list.filter(d => !isVcam(d.value));
+        } catch { return null; }
       },
       async close() {
         try { await obs.call('RemoveInput', { inputName: name }); } catch {}
@@ -177,9 +187,60 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
 
   /** Device list for a choice, keeping the current device even if it isn't plugged in. */
   async function deviceOptions(obs, vk, current = '') {
-    const list = await listDevices(obs, ...vk);
+    const list = (await listDevices(obs, ...vk)).filter(d => obs !== mainObs || !isVcam(d.value)).map(sharedLabel);
     if (current && !list.some(d => d.value === current)) list.unshift({ value: current, label: `${deviceLabel({ itemValue: current })} (not connected now)` });
     return list.length ? list : [{ value: '', label: 'No video devices found' }];
+  }
+
+  /** The clean feed's device list: devices the main OBS uses can't be picked (unless it's the current one and no clash). */
+  async function cleanOptions(obs, vk, current, used, clash = false) {
+    const list = current ? await deviceOptions(obs, vk, current) : (await listDevices(obs, ...vk)).map(sharedLabel);
+    return list.map(c => (c.value && used.has(c.value) && (clash || c.value !== current) ? { ...c, label: `${c.label} (used by the main OBS)`, disabled: true } : c));
+  }
+
+  /** The main OBS's camera (in the live scene), or null. */
+  async function mainCamera() {
+    if (!mainObs.status.connected) return null;
+    const vk = pick(await kindsOf(mainObs), VIDEO_KINDS);
+    const live = await findLiveScene(mainObs, getNames().scene);
+    return vk && live?.exists ? findCamera(mainObs, vk, live.name) : null;
+  }
+
+  /** What's still missing for the main OBS to share its camera with the Replay OBS (empty: all there). */
+  async function sharingMissing() {
+    if (!mainObs.status.connected) return ["the main OBS isn't connected"];
+    const cam = await mainCamera();
+    if (!cam) return ['the main OBS has no camera yet'];
+    const missing = [];
+    const inScene = (await sceneItems(mainObs, SHARED_SCENE)).map(it => it.sourceName);
+    if (inScene.length !== 1 || inScene[0] !== cam.name) missing.push(`the "${SHARED_SCENE}" scene in the main OBS`);
+    let active = false;
+    try { active = !!(await mainObs.call('GetVirtualCamStatus')).outputActive; } catch {}
+    if (!active) missing.push('its Virtual Camera running');
+    if (mainVcamScene && mainVcamScene() !== SHARED_SCENE) missing.push(`its Virtual Camera sending "${SHARED_SCENE}" (OBS has to be reopened once)`);
+    return missing;
+  }
+
+  /** Share the main OBS camera: a scene with just the camera, sent by its Virtual Camera. */
+  async function shareCamera() {
+    const cam = await mainCamera();
+    if (!cam) throw new Error('The main OBS has no camera to share yet.');
+    if (!(await sceneNames(mainObs)).names.includes(SHARED_SCENE)) await mainObs.call('CreateScene', { sceneName: SHARED_SCENE });
+    const items_ = await sceneItems(mainObs, SHARED_SCENE);
+    for (const it of items_) if (it.sourceName !== cam.name) await mainObs.call('RemoveSceneItem', { sceneName: SHARED_SCENE, sceneItemId: it.sceneItemId });
+    if (!items_.some(it => it.sourceName === cam.name)) {
+      const { sceneItemId } = await mainObs.call('CreateSceneItem', { sceneName: SHARED_SCENE, sourceName: cam.name });
+      // fill the picture whatever the camera's resolution
+      try {
+        await mainObs.call('SetSceneItemTransform', { sceneName: SHARED_SCENE, sceneItemId, sceneItemTransform: { positionX: 0, positionY: 0, alignment: 5, boundsType: 'OBS_BOUNDS_SCALE_INNER', boundsAlignment: 0, boundsWidth: 1920, boundsHeight: 1080 } });
+      } catch {}
+    }
+    try { await mainObs.call('StartVirtualCam'); } catch (err) {
+      let active = false;
+      try { active = !!(await mainObs.call('GetVirtualCamStatus')).outputActive; } catch {}
+      if (!active) throw new Error(`The main OBS couldn't start its Virtual Camera (${err.message}).`);
+    }
+    return cam.name;
   }
 
   /** The video capture device ids already used by the main OBS (one device can't be open in both). */
@@ -241,7 +302,7 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
       } else {
         const kinds = await kindsOf(mainObs);
         const vk = pick(kinds, VIDEO_KINDS), ak = pick(kinds, AUDIO_KINDS);
-        const cams = vk && !quick ? await listDevices(mainObs, ...vk) : [];
+        const cams = vk && !quick ? (await listDevices(mainObs, ...vk)).filter(d => !isVcam(d.value)) : [];
         const mics = ak && !quick ? await listDevices(mainObs, ...ak) : [];
         add('main', 'main-live', 'fix', `Live scene "${live.name}"`, 'Not found: it will be made with your camera and sound.', [
           choice('camera', 'Camera / vision mixer', cams.length ? cams : [{ value: '', label: 'No video devices found' }]),
@@ -289,19 +350,31 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
       const kinds = await kindsOf(replayObs);
       const vk = pick(kinds, VIDEO_KINDS);
       const have = vk ? await findCamera(replayObs, vk) : null;
-      if (have) {
+      if (have && isVcam(have.device)) {
+        // one camera, shared by the main OBS through its Virtual Camera
+        const opts = quick ? [] : await cleanOptions(replayObs, vk, have.device, await mainCameraIds(...vk));
+        const missing = await sharingMissing();
+        add('replay', 'replay-camera', missing.length ? 'fix' : 'ok', `Clean camera: "${have.name}"`,
+          missing.length ? `Shared from the main OBS camera. Still needs ${missing.join(' and ')}.` : `Shared from the main OBS camera ("${SHARED_SCENE}" scene, through its Virtual Camera). Pick another device to change it.`,
+          quick ? [] : [{ ...choice('cleanCamera', 'Clean feed', opts), value: have.device }]);
+        items.at(-1).source = have.name;
+      } else if (have) {
         const used = await mainCameraIds(...vk);
         const clash = !!have.device && used.has(have.device);
-        const opts = quick ? [] : (await deviceOptions(replayObs, vk, have.device)).map(c => (used.has(c.value) && (clash || c.value !== have.device) ? { ...c, label: `${c.label} (used by the main OBS)`, disabled: true } : c));
+        const opts = quick ? [] : await cleanOptions(replayObs, vk, have.device, used, clash);
         if (clash) {
-          // A capture device can only be open in one program: one of the two OBS shows black.
+          // A capture device can only be open in one program: one of the two OBS shows black. A free device is
+          // best; with only one camera, the main OBS shares it.
           const free = opts.filter(o => o.value && !o.disabled);
+          const best = free.find(o => !isVcam(o.value)) || free[0];
           const dev = deviceLabel({ itemValue: have.device });
-          if (quick || free.length) {
-            add('replay', 'replay-camera', 'fix', `Clean camera: "${have.name}"`, `Uses the same device as the main OBS (${dev}). A camera can only be open in one OBS at a time, so one of them shows black: pick the clean feed.`,
-              quick ? [] : [choice('cleanCamera', 'Clean feed', opts, free[0].value)]);
+          const why = `Uses the same device as the main OBS (${dev}). A camera can only be open in one OBS at a time, so one of them shows black`;
+          if (quick || best) {
+            add('replay', 'replay-camera', 'fix', `Clean camera: "${have.name}"`,
+              `${why}: ${!best || !isVcam(best.value) ? 'pick the clean feed' : 'with one camera, the main OBS can share it through its Virtual Camera'}.`,
+              quick ? [] : [choice('cleanCamera', 'Clean feed', opts, best.value)]);
           } else {
-            add('replay', 'replay-camera', 'blocked', `Clean camera: "${have.name}"`, `Uses the same device as the main OBS (${dev}). A camera can only be open in one OBS at a time, so one of them shows black. Plug in the clean feed (a second camera or capture card), then run this again.`);
+            add('replay', 'replay-camera', 'blocked', `Clean camera: "${have.name}"`, `${why}. Plug in the clean feed (a second camera or capture card), then run this again.`);
           }
         } else {
           add('replay', 'replay-camera', 'ok', `Clean camera: "${have.name}"`, 'Pick another device to change it.', quick ? [] : [{ ...choice('cleanCamera', 'Clean feed', opts), value: have.device }]);
@@ -309,9 +382,10 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
         items.at(-1).source = have.name;
       } else {
         const used = vk ? await mainCameraIds(...vk) : new Set();
-        const cams = vk && !quick ? (await listDevices(replayObs, ...vk)).map(c => (used.has(c.value) ? { ...c, label: `${c.label} (used by the main OBS)`, disabled: true } : c)) : [];
+        const cams = vk && !quick ? await cleanOptions(replayObs, vk, '', used) : [];
+        const usable = cams.filter(c => c.value && !c.disabled);
         add('replay', 'replay-camera', 'fix', 'Clean camera', 'No video source yet', [
-          choice('cleanCamera', 'Clean feed', cams.length ? cams : [{ value: '', label: 'No video devices found' }], cams.find(c => !c.disabled)?.value),
+          choice('cleanCamera', 'Clean feed', cams.length ? cams : [{ value: '', label: 'No video devices found' }], (usable.find(c => !isVcam(c.value)) || usable[0])?.value),
         ]);
       }
       const b = await bufferInfo(replayObs);
@@ -334,16 +408,23 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
   // ------------------------------------------------------------------ apply
   /**
    * Fix what's missing. choices: { fps, camera, sound, cleanCamera } (anything not given uses the defaults shown
-   * by inspect()). Returns one result per fix; restartReplayObs is true when the Replay OBS must be reopened.
+   * by inspect()). Returns one result per fix; restartReplayObs / restartMainObs are true when that OBS must be
+   * reopened.
    */
   async function apply(choices = {}) {
     const replayObs = getReplayObs();
     const report = await inspect();
     const values = {};
     for (const it of report.items) for (const c of it.choices) values[c.key] = choices[c.key] ?? c.value;
+    // the clean feed's default can't be the camera just picked for the main OBS: another device, or share it
+    if (!choices.cleanCamera && values.camera && values.cleanCamera === values.camera) {
+      const free = (report.items.find(i => i.id === 'replay-camera')?.choices[0]?.options || []).filter(o => o.value && !o.disabled && o.value !== values.camera);
+      values.cleanCamera = (free.find(o => !isVcam(o.value)) || free[0])?.value || values.cleanCamera;
+    }
     remember(values);
     const results = [];
     let restartReplayObs = false;
+    let restartMainObs = false;
     const step = async (id, label, fn) => {
       try { const message = await fn(); results.push({ id, label, ok: true, message: message || 'Done' }); }
       catch (err) { results.push({ id, label, ok: false, message: err.message }); }
@@ -471,14 +552,26 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
         const vk = pick(await kindsOf(replayObs), VIDEO_KINDS);
         if (!vk) throw new Error('This OBS has no video capture source type.');
         if ((await mainCameraIds(...vk)).has(values.cleanCamera)) throw new Error('That device is already used by the main OBS. A capture device can only be open in one OBS at a time: pick the clean feed.');
+        const shared = isVcam(values.cleanCamera);
+        let note = '';
+        if (shared) {
+          const cam = await shareCamera();
+          note = `, shared from the main OBS ("${cam}" in the "${SHARED_SCENE}" scene, through its Virtual Camera)`;
+          if (mainVcamScene && mainVcamScene() !== SHARED_SCENE) {
+            restartMainObs = true;
+            note += '. Close OBS and open start.bat to finish: OBS only picks up what its Virtual Camera sends when it starts';
+          }
+        }
+        remember({ sharedCamera: shared });
+        const what = shared ? 'the main OBS camera' : deviceLabel({ itemValue: values.cleanCamera });
         const cur = item('replay-camera');
         if (cur.source) {
           await replayObs.call('SetInputSettings', { inputName: cur.source, inputSettings: { [vk[1]]: values.cleanCamera }, overlay: true });
-          return `"${cur.source}" now uses ${deviceLabel({ itemValue: values.cleanCamera })}`;
+          return `"${cur.source}" now uses ${what}${note}`;
         }
         const { program } = await sceneNames(replayObs);
         await replayObs.call('CreateInput', { sceneName: program, inputName: CLEAN_NAME, inputKind: vk[0], inputSettings: { [vk[1]]: values.cleanCamera } });
-        return `Added to "${program}"`;
+        return `Added to "${program}"${shared ? '' : ` (${what})`}${note}`;
       });
     }
 
@@ -519,7 +612,7 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
       });
     }
 
-    return { results, restartReplayObs, fixed: results.filter(r => r.ok).length, failed: results.filter(r => !r.ok).length };
+    return { results, restartReplayObs, restartMainObs, fixed: results.filter(r => r.ok).length, failed: results.filter(r => !r.ok).length };
   }
 
   return { inspect, apply, deviceWatch };

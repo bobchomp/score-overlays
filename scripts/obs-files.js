@@ -2,7 +2,10 @@
 //   - obs-websocket's config.json (turn the WebSocket server on, with a password)
 //   - OBS's .ini files (skip the first-run wizard; the Replay OBS's Replay Buffer; the main OBS's stream,
 //     recording and sound settings)
+//   - the main OBS's scene collection (what its Virtual Camera sends, when it shares the camera)
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 
 export const newPassword = () => crypto.randomBytes(12).toString('base64url');
 
@@ -158,4 +161,49 @@ export function applyProfileChanges(text, changes) {
   if (!iniGet(out, 'Output', 'Mode')) out = iniSet(out, 'Output', 'Mode', 'Simple');
   for (const c of changes) for (const [sec, key, val] of c.set) out = iniSet(out, sec, key, val);
   return out;
+}
+
+// ---------- the main OBS's Virtual Camera
+// With one camera, the main OBS shares it with the Replay OBS: its Virtual Camera sends one scene (just the
+// camera, no graphics) and the Replay OBS records that. OBS keeps this in the scene collection file and only
+// reads it when it starts, so it's written while OBS is closed.
+const VCAM_SCENE_OUTPUT = 1; // OBS's VCamOutputType::SceneOutput
+
+/** The scene collection file OBS loads: basic/scenes/<SceneCollectionFile>.json (user.ini in OBS 31+, global.ini before). */
+export function collectionFile(configDir) {
+  let name = null;
+  for (const f of ['user.ini', 'global.ini']) {
+    try { name = iniGet(fs.readFileSync(path.join(configDir, f), 'utf8'), 'Basic', 'SceneCollectionFile'); } catch {}
+    if (name) break;
+  }
+  name = name || 'Untitled';
+  return path.join(configDir, 'basic', 'scenes', name.endsWith('.json') ? name : `${name}.json`);
+}
+
+/** The scene the Virtual Camera sends, from the scene collection's text (null: it sends something else). */
+export function vcamScene(collectionText) {
+  try {
+    const v = JSON.parse(String(collectionText).replace(BOM, ''))['virtual-camera'];
+    return v && Number(v.type2) === VCAM_SCENE_OUTPUT ? String(v.scene || '') : null;
+  } catch { return null; }
+}
+
+/** The scene collection's text with the Virtual Camera sending one scene. */
+export function setVcamScene(collectionText, scene) {
+  const data = JSON.parse(String(collectionText).replace(BOM, ''));
+  data['virtual-camera'] = { type2: VCAM_SCENE_OUTPUT, scene };
+  return JSON.stringify(data, null, 4);
+}
+
+/** The scene the main OBS's Virtual Camera sends (undefined if there's no scene collection file yet). */
+export function readVcamScene(configDir) {
+  try { return vcamScene(fs.readFileSync(collectionFile(configDir), 'utf8')); } catch { return undefined; }
+}
+
+/** Set it (OBS must be closed). False if there's no scene collection file yet (OBS makes one when it closes). */
+export function writeVcamScene(configDir, scene) {
+  const file = collectionFile(configDir);
+  if (!fs.existsSync(file)) return false;
+  fs.writeFileSync(file, setVcamScene(fs.readFileSync(file, 'utf8'), scene));
+  return true;
 }

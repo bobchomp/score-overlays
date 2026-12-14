@@ -79,6 +79,7 @@ export function initObsSetup({ sock, toast, openSheet, closeSheet, onDone = () =
     $('sheet-body').innerHTML = `<ul class="health-list">${r.results.map(x => `<li class="${x.ok ? 'ok' : 'bad'} os-li">
         <span class="h-icon">${x.ok ? '✓' : '✕'}</span><div class="os-main"><b>${esc(x.label)}</b><small>${esc(x.message)}</small></div></li>`).join('')
         || '<li class="ok os-li"><span class="h-icon">✓</span><div class="os-main"><b>Nothing needed doing</b></div></li>'}</ul>
+      ${r.restartMainObs ? '<p class="hint os-restart"><b>Close OBS and open start.bat</b> to finish sharing the camera with the Replay OBS (OBS only picks up what its Virtual Camera sends when it starts).</p>' : ''}
       ${r.restartReplayObs ? '<p class="hint os-restart"><b>Close the Replay OBS and open it again</b> to finish turning on the Replay Buffer, then press Check again.</p>' : ''}
       <div class="row os-actions"><button class="btn primary grow" data-os-again>Check again</button><button class="btn ghost" data-sheet-close>Close</button></div>`;
     toast(r.failed ? `${r.fixed} fixed, ${r.failed} couldn't be done` : `OBS set up (${r.fixed} fixed)`, !!r.failed);

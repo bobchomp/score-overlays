@@ -20,6 +20,7 @@ import { Replays, disabledReplays, moveObsSettingsToEnv } from './replays.js';
 import { computeBuild, gitCommit } from './build.js';
 import { runHealth, groupHealth, refreshOverlayInObs, addLiveAudioToReplay } from './health.js';
 import { createObsSetup } from './obs-setup.js';
+import { readVcamScene } from '../scripts/obs-files.js';
 
 loadEnv();
 // One-off: OBS addresses/passwords typed into older versions of the dock move into .env.
@@ -61,6 +62,8 @@ const obsSetup = createObsSetup({
   getNames: () => replays.settings?.names || { scene: 'REPLAY', player: 'Replay Player' },
   port: env.port,
   liveScene: obs.config.mainScene,
+  // what the main OBS's Virtual Camera sends (it shares the camera with the Replay OBS when there's only one)
+  mainVcamScene: process.platform === 'win32' ? () => readVcamScene(path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'obs-studio')) : null,
 });
 
 function connectedPages() {

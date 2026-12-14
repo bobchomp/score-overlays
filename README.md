@@ -85,6 +85,8 @@ The PIN and OBS passwords aren't in the file: `start.bat` sets those up on each 
   to `Recordings\Full matches` as MKV (safe if the laptop crashes), with an MP4 made when recording stops. With an
   NVIDIA card the recording is a separate, higher-quality one. It shows what it would change and asks first; a "no"
   isn't asked again.
+- **One camera:** the main OBS shares it with the Replay OBS through its Virtual Camera (a `Clean feed` scene), and
+  opens with the Virtual Camera running.
 - **Replay OBS:** a portable copy of OBS with your clean camera and a 20-second Replay Buffer saving to `Recordings`,
   on the graphics card, starting by itself.
 

@@ -10,11 +10,12 @@ export function fakeObs({
   bufferActive = null,             // null: Replay Buffer not available (turned off in the profile)
   outputsActive = false,           // e.g. streaming: video settings can't change
   special = {},                    // global audio, e.g. { desktop1: 'Desktop Audio' } (also add it to inputs)
+  vcamActive = false,              // the Virtual Camera running
 } = {}) {
   let nextId = 1;
   const st = {
     scenes: new Map(Object.entries(scenes).map(([n, list]) => [n, list.map(s => ({ sourceName: s, sceneItemId: nextId++ }))])),
-    inputs: new Map(Object.entries(inputs)), program, video: { ...video }, profile: { ...profile }, bufferActive, log: [], muted: new Set(),
+    inputs: new Map(Object.entries(inputs)), program, video: { ...video }, profile: { ...profile }, bufferActive, vcamActive, log: [], muted: new Set(), transforms: {},
   };
   const fail = (msg, code = 600) => { throw Object.assign(new Error(msg), { code }); };
   const scene = name => st.scenes.get(name) || fail(`No scene "${name}"`);
@@ -45,6 +46,13 @@ export function fakeObs({
       scene(sceneName).push(item);
       return { sceneItemId: item.sceneItemId };
     },
+    RemoveSceneItem: ({ sceneName, sceneItemId }) => {
+      const list = scene(sceneName);
+      list.splice(list.findIndex(it => it.sceneItemId === sceneItemId), 1);
+    },
+    SetSceneItemTransform: ({ sceneItemId, sceneItemTransform }) => { st.transforms[sceneItemId] = { ...sceneItemTransform }; },
+    GetVirtualCamStatus: () => ({ outputActive: st.vcamActive }),
+    StartVirtualCam: () => { if (st.vcamActive) fail('Output already active.', 500); st.vcamActive = true; },
     SetSceneItemIndex: ({ sceneName, sceneItemId, sceneItemIndex }) => {
       const list = scene(sceneName);
       const i = list.findIndex(it => it.sceneItemId === sceneItemId);
