@@ -12,6 +12,8 @@ with the default options. Restart the PC afterwards.
 Open **PowerShell** and run:
 ```
 cd $HOME\Desktop
+```
+```
 git clone https://github.com/bobchomp/score-overlays.git
 ```
 This makes a **score-overlays** folder on the Desktop. Downloading with Git (not as a ZIP) lets the app update
