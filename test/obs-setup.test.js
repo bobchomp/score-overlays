@@ -60,10 +60,11 @@ test('a brand-new OBS pair: everything missing is offered, made, and a second ru
   replayObs.st.bufferActive = true;
   const again = await setup.inspect();
   assert.equal(again.toFix, 0, JSON.stringify(again.items.filter(i => i.status !== 'ok')));
-  const created = mainObs.calls('CreateInput').length + replayObs.calls('CreateInput').length;
+  const sources = () => [...mainObs.st.inputs.keys(), ...replayObs.st.inputs.keys()].sort();
+  const before2 = sources();
   const r2 = await setup.apply({});
   assert.equal(r2.results.length, 0);
-  assert.equal(mainObs.calls('CreateInput').length + replayObs.calls('CreateInput').length, created, 'no extra probes or sources');
+  assert.deepEqual(sources(), before2, 'no extra sources (the device probes are removed)');
   assert.equal(byId(again, 'main-live').detail, 'Already there');
 });
 
@@ -137,4 +138,37 @@ test('a running Replay Buffer at the wrong frame rate and folder is stopped, cha
   assert.ok(buf.message.includes('saving to'));
   assert.equal((await setup.inspect()).items.find(i => i.id === 'replay-buffer').status, 'ok');
   assert.equal(r.restartReplayObs, false);
+});
+
+test('cameras that are already set up can still be switched to another device', async () => {
+  const { mainObs, replayObs, setup } = rig({
+    main: { scenes: { Main: ['Cam 1', 'Scoreboard'] }, program: 'Main', inputs: { 'Cam 1': { kind: 'dshow_input', settings: { video_device_id: MS2109.itemValue, res_type: 1 } }, Scoreboard: { kind: 'browser_source', settings: { url: 'http://localhost:3000/overlay' } } } },
+    replay: { scenes: { Scene: ['Clean'] }, inputs: { Clean: { kind: 'dshow_input', settings: { video_device_id: 'Old Card:\\\\?\\usb#gone' } } } },
+  });
+  const rep = await setup.inspect();
+  const cam = byId(rep, 'main-camera');
+  assert.equal(cam.status, 'ok');
+  assert.equal(cam.label, 'Camera: "Cam 1"');
+  assert.equal(cam.choices[0].value, MS2109.itemValue, 'the current device is the default');
+  const clean = byId(rep, 'replay-camera');
+  assert.equal(clean.choices[0].options[0].label, 'Old Card (not connected now)', "the current device is kept in the list even when it's unplugged");
+  assert.equal(clean.choices[0].options.find(o => o.value === MS2109.itemValue).disabled, true, 'the main camera is marked as taken');
+
+  // keeping the defaults changes nothing
+  assert.equal((await setup.apply({})).results.filter(r => /camera/i.test(r.id)).length, 0);
+
+  // switch the live camera to the ATEM and the clean feed to the USB card
+  const r = await setup.apply({ camera: ATEM.itemValue, cleanCamera: MS2109.itemValue });
+  assert.equal(r.failed, 0, JSON.stringify(r.results));
+  assert.deepEqual(mainObs.st.inputs.get('Cam 1').settings, { video_device_id: ATEM.itemValue, res_type: 1 }, 'same source, other settings kept');
+  assert.deepEqual(mainObs.items('Main'), ['Cam 1', 'Scoreboard'], 'no new source');
+  assert.equal(replayObs.st.inputs.get('Clean').settings.video_device_id, MS2109.itemValue);
+});
+
+test('a live scene with no camera in it gets one at the bottom', async () => {
+  const { mainObs, setup } = rig({ main: { scenes: { Main: ['Scoreboard'] }, program: 'Main', inputs: { Scoreboard: { kind: 'browser_source', settings: { url: 'http://localhost:3000/overlay' } } } } });
+  const rep = await setup.inspect();
+  assert.equal(byId(rep, 'main-camera').status, 'fix');
+  await setup.apply({ camera: ATEM.itemValue });
+  assert.deepEqual(mainObs.items('Main'), ['Camera', 'Scoreboard']);
 });

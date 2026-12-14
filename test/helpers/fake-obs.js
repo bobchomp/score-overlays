@@ -55,6 +55,10 @@ export function fakeObs({
       const i = st.inputs.get(inputName) || fail(`No source "${inputName}"`);
       return { inputSettings: i.settings, inputKind: i.kind };
     },
+    SetInputSettings: ({ inputName, inputSettings, overlay = true }) => {
+      const i = st.inputs.get(inputName) || fail(`No source "${inputName}"`);
+      i.settings = overlay ? { ...i.settings, ...inputSettings } : { ...inputSettings };
+    },
     GetInputPropertiesListPropertyItems: ({ inputName }) => ({ propertyItems: devices[st.inputs.get(inputName).kind] || [] }),
     GetSpecialInputs: () => ({}),
     GetInputVolume: ({ inputName }) => (/capture|dshow|wasapi/.test(st.inputs.get(inputName)?.kind || '') ? { inputVolumeMul: 1 } : fail('no audio', 604)),

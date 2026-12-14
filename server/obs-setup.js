@@ -128,6 +128,24 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
     return { mode, cat, enabled: enabled || active !== null, seconds, folder, active };
   }
 
+  /** The first video capture source (in sceneName, or anywhere) and the device it uses. */
+  async function findCamera(obs, vk, sceneName = null) {
+    const all = await inputsOfKind(obs, vk[0]);
+    const inScene = sceneName ? new Set((await sceneItems(obs, sceneName)).map(it => it.sourceName)) : null;
+    const cam = all.find(i => !inScene || inScene.has(i.inputName));
+    if (!cam) return null;
+    let device = '';
+    try { device = String((await obs.call('GetInputSettings', { inputName: cam.inputName })).inputSettings?.[vk[1]] || ''); } catch {}
+    return { name: cam.inputName, device };
+  }
+
+  /** Device list for a choice, keeping the current device even if it isn't plugged in. */
+  async function deviceOptions(obs, vk, current = '') {
+    const list = await listDevices(obs, ...vk);
+    if (current && !list.some(d => d.value === current)) list.unshift({ value: current, label: `${deviceLabel({ itemValue: current })} (not connected now)` });
+    return list.length ? list : [{ value: '', label: 'No video devices found' }];
+  }
+
   /** The video capture device ids already used by the main OBS (one device can't be open in both). */
   async function mainCameraIds(kind, prop) {
     const ids = new Set();
@@ -170,8 +188,21 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
       if (good) items.at(-1).choices[0].value = String(v.fps); // shows what OBS has; picking another changes it
 
       const live = await findLiveScene(mainObs, names.scene);
-      if (live.exists) add('main', 'main-live', 'ok', `Live scene "${live.name}"`, 'Already there');
-      else {
+      if (live.exists) {
+        add('main', 'main-live', 'ok', `Live scene "${live.name}"`, 'Already there');
+        // The camera is always offered, so a different device can be picked even when one is set up.
+        const vk = pick(await kindsOf(mainObs), VIDEO_KINDS);
+        if (vk) {
+          const cam = await findCamera(mainObs, vk, live.name);
+          const opts = quick ? [] : await deviceOptions(mainObs, vk, cam?.device);
+          if (cam) {
+            add('main', 'main-camera', 'ok', `Camera: "${cam.name}"`, `In "${live.name}". Pick another device to change it.`, quick ? [] : [{ ...choice('camera', 'Camera / vision mixer', opts), value: cam.device }]);
+            items.at(-1).source = cam.name;
+          } else {
+            add('main', 'main-camera', 'fix', 'Camera', `No camera in "${live.name}" yet: it will be added at the bottom of it.`, quick ? [] : [choice('camera', 'Camera / vision mixer', opts)]);
+          }
+        }
+      } else {
         const kinds = await kindsOf(mainObs);
         const vk = pick(kinds, VIDEO_KINDS), ak = pick(kinds, AUDIO_KINDS);
         const cams = vk && !quick ? await listDevices(mainObs, ...vk) : [];
@@ -211,9 +242,13 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
       add('replay', 'replay-connected', 'ok', 'Connected');
       const kinds = await kindsOf(replayObs);
       const vk = pick(kinds, VIDEO_KINDS);
-      const have = vk ? await inputsOfKind(replayObs, vk[0]) : [];
-      if (have.length) add('replay', 'replay-camera', 'ok', 'Clean camera', `"${have[0].inputName}"`);
-      else {
+      const have = vk ? await findCamera(replayObs, vk) : null;
+      if (have) {
+        const used = await mainCameraIds(...vk);
+        const opts = quick ? [] : (await deviceOptions(replayObs, vk, have.device)).map(c => (used.has(c.value) && c.value !== have.device ? { ...c, label: `${c.label} (used by the main OBS)`, disabled: true } : c));
+        add('replay', 'replay-camera', 'ok', `Clean camera: "${have.name}"`, 'Pick another device to change it.', quick ? [] : [{ ...choice('cleanCamera', 'Clean feed', opts), value: have.device }]);
+        items.at(-1).source = have.name;
+      } else {
         const used = vk ? await mainCameraIds(...vk) : new Set();
         const cams = vk && !quick ? (await listDevices(replayObs, ...vk)).map(c => (used.has(c.value) ? { ...c, label: `${c.label} (used by the main OBS)`, disabled: true } : c)) : [];
         add('replay', 'replay-camera', 'fix', 'Clean camera', 'No video source yet', [
@@ -255,6 +290,8 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
       catch (err) { results.push({ id, label, ok: false, message: err.message }); }
     };
     const item = id => report.items.find(i => i.id === id);
+    // an item that's fine but had a different option picked (e.g. another camera)
+    const changed = id => { const it = item(id); return !!it && it.status === 'ok' && it.choices.some(c => values[c.key] !== c.value); };
     const names = getNames();
 
     // main OBS video (also when only the frame rate was changed)
@@ -290,6 +327,21 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
         await mainObs.call('SetCurrentProgramScene', { sceneName: live.name });
         live = { ...live, exists: true, names: [...live.names, live.name] };
         return made.length ? `Made, with ${made.map(m => `"${m}"`).join(' and ')}` : 'Made (add your camera to it in OBS)';
+      });
+    }
+
+    if (item('main-camera')?.status === 'fix' || changed('main-camera')) {
+      await step('main-camera', 'Camera', async () => {
+        if (!values.camera) throw new Error('No video device chosen.');
+        const vk = pick(await kindsOf(mainObs), VIDEO_KINDS);
+        const cur = item('main-camera');
+        if (cur.status === 'ok') {
+          await mainObs.call('SetInputSettings', { inputName: cur.source, inputSettings: { [vk[1]]: values.camera }, overlay: true });
+          return `"${cur.source}" now uses ${deviceLabel({ itemValue: values.camera })}`;
+        }
+        const { sceneItemId } = await mainObs.call('CreateInput', { sceneName: live.name, inputName: CAMERA_NAME, inputKind: vk[0], inputSettings: { [vk[1]]: values.camera } });
+        await mainObs.call('SetSceneItemIndex', { sceneName: live.name, sceneItemId, sceneItemIndex: 0 });
+        return `"${CAMERA_NAME}" added to "${live.name}"`;
       });
     }
 
@@ -343,12 +395,17 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
       });
     }
 
-    if (replayObs && item('replay-camera')?.status === 'fix') {
+    if (replayObs && (item('replay-camera')?.status === 'fix' || changed('replay-camera'))) {
       await step('replay-camera', 'Clean camera', async () => {
         if (!values.cleanCamera) throw new Error('No video device chosen.');
         const vk = pick(await kindsOf(replayObs), VIDEO_KINDS);
         if (!vk) throw new Error('This OBS has no video capture source type.');
         if ((await mainCameraIds(...vk)).has(values.cleanCamera)) throw new Error('That device is already used by the main OBS. A capture device can only be open in one OBS at a time: pick the clean feed.');
+        const cur = item('replay-camera');
+        if (cur.status === 'ok') {
+          await replayObs.call('SetInputSettings', { inputName: cur.source, inputSettings: { [vk[1]]: values.cleanCamera }, overlay: true });
+          return `"${cur.source}" now uses ${deviceLabel({ itemValue: values.cleanCamera })}`;
+        }
         const { program } = await sceneNames(replayObs);
         await replayObs.call('CreateInput', { sceneName: program, inputName: CLEAN_NAME, inputKind: vk[0], inputSettings: { [vk[1]]: values.cleanCamera } });
         return `Added to "${program}"`;

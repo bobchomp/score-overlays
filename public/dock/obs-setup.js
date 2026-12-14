@@ -45,15 +45,14 @@ export function initObsSetup({ sock, toast, openSheet, closeSheet, onDone = () =
     syncApply();
   }
 
-  // The frame rate can be changed even when nothing's missing.
+  // The frame rate and cameras can be changed even when nothing's missing.
   function syncApply() {
     const btn = $('sheet-body').querySelector('[data-os-apply]');
     if (!btn || !report) return;
     const fixes = report.items.filter(i => i.status === 'fix').length;
-    const fps = report.items.find(i => i.id === 'main-video');
-    const fpsSel = $('sheet-body').querySelector('[data-choice="fps"]');
-    const fpsChanged = fps?.status === 'ok' && fpsSel && fpsSel.value !== fps.choices[0].value;
-    const n = fixes + (fpsChanged ? 1 : 0);
+    // things that are fine but had another option picked (frame rate, a different camera)
+    const changes = report.items.filter(i => i.status === 'ok' && i.choices.some(c => $('sheet-body').querySelector(`[data-choice="${c.key}"]`)?.value !== c.value)).length;
+    const n = fixes + changes;
     btn.disabled = !n;
     btn.textContent = n ? `Fix ${n} thing${n > 1 ? 's' : ''}` : 'Nothing to fix';
   }
@@ -102,12 +101,16 @@ export function initObsSetup({ sock, toast, openSheet, closeSheet, onDone = () =
     const cam = $('sheet-body').querySelector('[data-choice="camera"]')?.value;
     const clean = $('sheet-body').querySelector('[data-choice="cleanCamera"]');
     if (!clean) return;
+    // the live camera's device before any change: free again once another one is picked
+    const mainWas = report?.items.find(i => i.id === 'main-camera')?.choices[0]?.value;
     for (const o of clean.options) {
-      if (!o.dataset.label) o.dataset.label = o.textContent;
-      const taken = o.dataset.used === '1' || (cam && o.value === cam);
       if (o.dataset.used === undefined) o.dataset.used = o.disabled ? '1' : '0';
+      if (!o.dataset.label) o.dataset.label = o.textContent;
+      const freed = mainWas && cam && cam !== mainWas && o.value === mainWas;
+      const taken = (o.dataset.used === '1' && !freed) || (cam && o.value === cam);
       o.disabled = taken;
-      o.textContent = taken && o.dataset.used !== '1' ? `${o.dataset.label} (used for the live scene)` : o.dataset.label;
+      const plain = o.dataset.label.replace(' (used by the main OBS)', '');
+      o.textContent = !taken ? plain : o.dataset.used === '1' && !freed ? o.dataset.label : `${plain} (used for the live scene)`;
     }
     if (clean.selectedOptions[0]?.disabled) clean.value = [...clean.options].find(o => !o.disabled)?.value ?? '';
   }

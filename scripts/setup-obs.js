@@ -164,18 +164,20 @@ async function connect(label, opts) {
   return link;
 }
 
-async function chooseFor(it, picked = {}) {
+async function chooseFor(it, picked = {}, mainWas = '') {
   const out = {};
   for (const c0 of it.choices) {
-    // the device picked for the live scene can't also be the clean feed (one OBS per capture device)
+    // the device picked for the live scene can't also be the clean feed (one OBS per capture device);
+    // the one it used before is free again
+    const freed = o => mainWas && picked.camera && picked.camera !== mainWas && o.value === mainWas;
     const c = c0.key === 'cleanCamera' && picked.camera
-      ? { ...c0, options: c0.options.map(o => (o.value === picked.camera && !o.disabled ? { ...o, label: `${o.label} (used by the main OBS)`, disabled: true } : o)) }
+      ? { ...c0, options: c0.options.map(o => (o.value === picked.camera ? { ...o, label: o.disabled ? o.label : `${o.label} (used by the main OBS)`, disabled: true }
+        : freed(o) ? { ...o, label: o.label.replace(' (used by the main OBS)', ''), disabled: false } : o)) }
       : c0;
     const opts = c.options.filter(o => !o.disabled);
     if (!opts.length || (opts.length === 1 && !opts[0].value)) { say(`   ${c.label}: ${c.options[0]?.label || 'none found'}`); out[c.key] = opts[0]?.value ?? ''; continue; }
-    if (opts.length === 1) { say(`   ${c.label}: ${opts[0].label}`); out[c.key] = opts[0].value; continue; }
-    say(`   ${c.label}:`);
-    c.options.forEach((o, i) => say(`     ${i + 1}) ${o.label}`));
+    say(`   ${c.label}${it.status === 'ok' ? ' (Enter keeps the current one)' : ''}:`);
+    c.options.forEach((o, i) => say(`     ${i + 1}) ${o.label}${it.status === 'ok' && o.value === c.value ? '  <- now' : ''}`));
     const want = c.options.findIndex(o => o.value === c.value && !o.disabled);
     const defIdx = (want >= 0 ? want : c.options.findIndex(o => !o.disabled)) + 1;
     for (;;) {
@@ -215,7 +217,7 @@ async function phase2(mainExe, replayExe, replaysOn) {
         const cur = Math.max(0, FPS_OPTIONS.indexOf(Number(it.choices[0].value))) + 1;
         const n = Number(await ask('Pick a number', String(cur)));
         choices.fps = String(FPS_OPTIONS[n - 1] || FPS_OPTIONS[cur - 1]);
-      } else if (it.status === 'fix' && it.choices.length) Object.assign(choices, await chooseFor(it, choices));
+      } else if (it.choices.length) Object.assign(choices, await chooseFor(it, choices, rep.items.find(i => i.id === 'main-camera')?.choices[0]?.value));
     }
     const r = await setup.apply(choices);
     say('');
