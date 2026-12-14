@@ -37,9 +37,3 @@
 - The full match (if you recorded it in OBS) is in `Recordings\Full matches`, as MKV and MP4.
 - **Settings → General → Match & data** has the match report (CSV / JSON).
 - Close the Score Overlays window and answer **Yes**. Everything is saved for next time.
-
-## If something goes wrong
-
-- **Dock says DISCONNECTED:** run `start.bat` again. The match comes back as it was, clock included.
-- **Graphics missing in OBS:** run the pre-match check. **Refresh overlay in OBS** fixes an out-of-date overlay.
-- **Replay buttons greyed out:** the reason is shown above them. Everything else carries on as normal.
