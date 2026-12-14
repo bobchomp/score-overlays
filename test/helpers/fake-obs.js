@@ -9,11 +9,12 @@ export function fakeObs({
   profile = { 'Output.Mode': 'Simple' },
   bufferActive = null,             // null: Replay Buffer not available (turned off in the profile)
   outputsActive = false,           // e.g. streaming: video settings can't change
+  special = {},                    // global audio, e.g. { desktop1: 'Desktop Audio' } (also add it to inputs)
 } = {}) {
   let nextId = 1;
   const st = {
     scenes: new Map(Object.entries(scenes).map(([n, list]) => [n, list.map(s => ({ sourceName: s, sceneItemId: nextId++ }))])),
-    inputs: new Map(Object.entries(inputs)), program, video: { ...video }, profile: { ...profile }, bufferActive, log: [],
+    inputs: new Map(Object.entries(inputs)), program, video: { ...video }, profile: { ...profile }, bufferActive, log: [], muted: new Set(),
   };
   const fail = (msg, code = 600) => { throw Object.assign(new Error(msg), { code }); };
   const scene = name => st.scenes.get(name) || fail(`No scene "${name}"`);
@@ -60,9 +61,10 @@ export function fakeObs({
       i.settings = overlay ? { ...i.settings, ...inputSettings } : { ...inputSettings };
     },
     GetInputPropertiesListPropertyItems: ({ inputName }) => ({ propertyItems: devices[st.inputs.get(inputName).kind] || [] }),
-    GetSpecialInputs: () => ({}),
+    GetSpecialInputs: () => ({ ...special }),
     GetInputVolume: ({ inputName }) => (/capture|dshow|wasapi/.test(st.inputs.get(inputName)?.kind || '') ? { inputVolumeMul: 1 } : fail('no audio', 604)),
-    GetInputMute: () => ({ inputMuted: false }),
+    GetInputMute: ({ inputName }) => ({ inputMuted: st.muted.has(inputName) }),
+    SetInputMute: ({ inputName, inputMuted }) => { st.inputs.get(inputName) || fail(`No source "${inputName}"`); if (inputMuted) st.muted.add(inputName); else st.muted.delete(inputName); },
     GetVideoSettings: () => ({ ...st.video }),
     SetVideoSettings: v => { if (outputsActive || st.bufferActive) fail('Video settings cannot be changed while an output is active.', 503); Object.assign(st.video, v); },
     GetProfileParameter: ({ parameterCategory, parameterName }) => ({ parameterValue: st.profile[`${parameterCategory}.${parameterName}`] ?? null }),

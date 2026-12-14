@@ -16,11 +16,11 @@ with the reason, and the scorebug and stream carry on.
 
 ## Setting up
 
-**`setup-obs.bat` does all of it** (see [SETUP.md](SETUP.md)): the Replay OBS and its Desktop shortcut, the clean
+**`start.bat` does all of it** (see [SETUP.md](SETUP.md)): the Replay OBS and its Desktop shortcut, the clean
 camera, the Replay Buffer, and the REPLAY scene with its **Replay Player** in the main OBS.
 
-Before each match, open the **Replay OBS** from the Desktop shortcut. Its Replay Buffer starts by itself when the
-app connects. The dots at the top of *Replays* on the Live tab turn green when everything's connected.
+Before each match, `start.bat` opens the Replay OBS with its Replay Buffer already running (so does its Desktop
+shortcut). The dots at the top of *Replays* on the Live tab turn green when everything's connected.
 
 On days without replays, untick **Use instant replays** in **Settings → Replays**. The replay buttons are hidden and
 the app stops looking for the Replay OBS.
@@ -62,8 +62,8 @@ names, the graphics, live sound and disk space, and says how to fix each one. If
 
 | Message | Fix |
 |---|---|
-| *Replay OBS not connected* | Open the Replay OBS from the Desktop shortcut. If it still won't connect, run `setup-obs.bat`. |
+| *Replay OBS not connected* | Open the Replay OBS from the Desktop shortcut. If it still won't connect, run `start.bat`. |
 | *Replay Buffer is not running* | Close the Replay OBS and open it again. |
 | *Saving the replay timed out* | Check the disk isn't full. |
-| You can see the cut behind the wipe | Run `setup-obs.bat`: `Match Graphics` must be at the top of both the live and REPLAY scenes. |
+| You can see the cut behind the wipe | Run `start.bat`: `Match Graphics` must be at the top of both the live and REPLAY scenes. |
 | Stuck on the REPLAY scene | Press **ABORT / BACK TO LIVE**, or switch scenes in OBS. |

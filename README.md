@@ -15,13 +15,20 @@ No internet is needed during a match, apart from the scores board and league tab
 
 ---
 
-## Starting and updating
+## Starting
 
-Double-click **`update.bat`** before every match. It downloads any update, then starts the server in the **Score
-Overlays** window. Your teams, theme, match and replays are kept. If the update fails (e.g. no internet), click
-**Start without updating**.
+Double-click **`start.bat`** (or the **Score Overlays** icon on the Desktop) before every match. In order, it:
 
-Leave the window open during the match. Closing it stops the graphics (it asks first).
+1. downloads any update (if that fails, e.g. no internet, it offers to start the version you have);
+2. checks this PC and both OBS, and sets up anything missing (on a new laptop, that's everything);
+3. opens OBS and the Replay OBS, with the Replay Buffer running;
+4. opens the **Score Overlays** window, which runs the graphics.
+
+It only asks questions when something is missing or different, so on a normal match day it ticks through by
+itself. To go through every question again (e.g. to change camera or frame rate), run `start.bat setup`.
+
+Leave the Score Overlays window open during the match. While it's open the laptop won't sleep or dim its screen
+(closing the lid still sleeps it). Closing the window stops the graphics (it asks first).
 
 The window shows the addresses to use, for example:
 ```
@@ -54,8 +61,8 @@ changing it.
 | Setting | What it is |
 | --- | --- |
 | `PORT` | The port the server uses (e.g. 3080) |
-| `CONTROL_PIN` | The PIN for the dock |
-| `OBS_…`, `REPLAY_OBS_…` | OBS WebSocket ports and passwords (`setup-obs.bat` fills these in) |
+| `CONTROL_PIN` | The PIN for the dock (`start.bat` asks for one the first time) |
+| `OBS_…`, `REPLAY_OBS_…` | OBS WebSocket ports and passwords (`start.bat` fills these in) |
 | `CLOUDFLARE_TUNNEL_TOKEN`, `PUBLIC_URL` | Remote access ([SETUP.md](SETUP.md#remote-access-optional)) |
 
 ## Backup and moving to another PC
@@ -65,14 +72,30 @@ replay settings, the current match and the remote access key. It's locked with a
 can read it without that. **⬆ Import settings…** on the other PC asks for the password and loads it. Delete the file
 once it's imported.
 
-The PIN and OBS passwords aren't in the file: set those on each PC.
+The PIN and OBS passwords aren't in the file: `start.bat` sets those up on each PC.
+
+## OBS settings it looks after
+
+`start.bat` (and **Settings → General → Set up OBS…** in the dock, for the scenes and sources) makes sure of:
+
+- **Main OBS:** WebSocket on; 1920×1080 at 25, 30 or 50 fps; the live scene with your camera and sound; `Match
+  Graphics` on top of the live and REPLAY scenes; the REPLAY scene with its Replay Player; Desktop Audio muted, so
+  Windows sounds stay off the stream.
+- **Stream and recording:** the graphics card's encoder (NVIDIA, AMD or Intel) at 6000 kbps. The full match records
+  to `Recordings\Full matches` as MKV (safe if the laptop crashes), with an MP4 made when recording stops. With an
+  NVIDIA card the recording is a separate, higher-quality one. It shows what it would change and asks first; a "no"
+  isn't asked again.
+- **Replay OBS:** a portable copy of OBS with your clean camera and a 20-second Replay Buffer saving to `Recordings`,
+  on the graphics card, starting by itself.
+
+If OBS is set to *Advanced* output mode, its stream and recording settings are left alone.
 
 ## Troubleshooting
 
 Start with **Settings → General → Pre-match check**. It names each problem and how to fix it, and some lines have a
 button that fixes it for you.
 
-- **Dock says DISCONNECTED:** the Score Overlays window is closed. Run `update.bat`.
+- **Dock says DISCONNECTED:** the Score Overlays window is closed. Run `start.bat`.
 - **"ANOTHER PROGRAM IS USING PORT":** set another `PORT` in `.env` (e.g. 3090), restart, and change
   the port in the URL of the `Match Graphics` source in OBS.
 - **Phone can't connect:** Windows Security → Firewall → *Allow an app through firewall* → tick **Private** for
@@ -85,7 +108,7 @@ button that fixes it for you.
 server/    index.js (HTTP + WebSocket), store.js + actions.js (match state, undo), obs.js, replays.js,
            health.js (pre-match check), obs-setup.js, api.js, demo.js, build.js (older browsers)
 public/    overlay/, dock/, setup/, shared/ (used by server and pages), assets/ (fonts, logos)
-scripts/   update.ps1, launcher.js (the Score Overlays window), setup-obs.js
+scripts/   start.js (checks and sets up OBS), update.ps1, launcher.js (the Score Overlays window), keep-awake.js
 config/    default theme, example teams        data/  live state, theme, replays (not in git)
 ```
 

@@ -1,4 +1,4 @@
-# Score Overlays updater - run it with update.bat (double-click).
+# Score Overlays updater - start.bat runs it first, every time.
 # Safely pulls the latest version from GitHub:
 #   1. checks Git and Node.js are installed
 #   2. stops the running score server (and its remote-access tunnel)
@@ -39,10 +39,10 @@ Say "Folder: $root"
 
 # ---- 1. tools --------------------------------------------------------------
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-  Fail 'Git is not installed (or not on PATH). Install it from https://git-scm.com/download/win and run update.bat again.'
+  Fail 'Git is not installed (or not on PATH). Install it from https://git-scm.com/download/win and run start.bat again.'
 }
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-  Fail 'Node.js is not installed (or not on PATH). Install the LTS version from https://nodejs.org and run update.bat again.'
+  Fail 'Node.js is not installed (or not on PATH). Install the LTS version from https://nodejs.org and run start.bat again.'
 }
 if (-not (Test-Path (Join-Path $root '.git'))) {
   Fail 'This folder was not set up with git (was it downloaded as a ZIP?). Download it again with "git clone", then copy your .env and data folder across.'
@@ -121,7 +121,7 @@ Say 'Downloading the latest version...' 'Cyan'
 $pull = Run-Git @('pull', '--ff-only', 'origin', 'main')
 if ($pull.Code -ne 0) {
   if ($pull.Out -match 'untracked working tree files would be overwritten') {
-    Fail "A file you added has the same name as one in the update:`n$($pull.Out)`nRename or move that file, then run update.bat again."
+    Fail "A file you added has the same name as one in the update:`n$($pull.Out)`nRename or move that file, then run start.bat again."
   }
   Fail "git pull failed (check the internet connection):`n$($pull.Out)"
 }
@@ -144,7 +144,7 @@ if ($needInstall) {
   Say ''
   Say 'Installing updated dependencies (npm install)...' 'Cyan'
   & npm install --no-audit --no-fund
-  if ($LASTEXITCODE -ne 0) { Fail 'npm install failed. Check the internet connection and run update.bat again.' }
+  if ($LASTEXITCODE -ne 0) { Fail 'npm install failed. Check the internet connection and run start.bat again.' }
 }
 
 # ---- 6. remote access: install (or upgrade) cloudflared when a tunnel token is in .env -----

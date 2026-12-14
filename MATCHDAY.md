@@ -2,8 +2,9 @@
 
 ## Before kick-off (15 minutes before)
 
-1. **Start everything:** open OBS and the Replay OBS, then double-click **`update.bat`**. Leave the Score Overlays
-   window open all match.
+1. **Start everything:** plug in the cameras, then double-click **`start.bat`** (or the **Score Overlays** Desktop
+   icon). It updates, checks OBS, opens OBS and the Replay OBS, then opens the Score Overlays window. Leave that
+   window open all match. If it stops with a question or a ✗, sort that first.
 2. **Lineups tab:**
    - Pick home, away and the competition.
    - Change a team's kit colours if they clash.
@@ -33,11 +34,12 @@
 ## After the match
 
 - Replay clips are in `Recordings\<date> <home> v <away>` in the app folder.
+- The full match (if you recorded it in OBS) is in `Recordings\Full matches`, as MKV and MP4.
 - **Settings → General → Match & data** has the match report (CSV / JSON).
 - Close the Score Overlays window and answer **Yes**. Everything is saved for next time.
 
 ## If something goes wrong
 
-- **Dock says DISCONNECTED:** run `update.bat` again. The match comes back as it was, clock included.
+- **Dock says DISCONNECTED:** run `start.bat` again. The match comes back as it was, clock included.
 - **Graphics missing in OBS:** run the pre-match check. **Refresh overlay in OBS** fixes an out-of-date overlay.
 - **Replay buttons greyed out:** the reason is shown above them. Everything else carries on as normal.

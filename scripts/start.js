@@ -1,29 +1,46 @@
-// setup-obs.bat: gets OBS and the Replay OBS ready on this PC. Run it on a new laptop, or any time:
-// it checks everything and fixes only what's missing.
+// start.bat (after the update): checks this PC and both OBS, sets up anything missing, opens both OBS, then hands
+// over to the Score Overlays window. On a new laptop it sets everything up; on match days everything is already
+// there, so it just ticks through. It only asks questions when something is missing or different.
 //
-//  1. OBS Studio installed (installs it with winget if not)
-//  2. The Replay OBS: a portable copy of OBS in %USERPROFILE%\OBS-Replay, with a "Replay OBS" shortcut on the Desktop
-//  3. Both OBS: WebSocket server on, with the port and password in .env
-//  4. The Replay OBS: Replay Buffer on (20 s, saving to Videos\Replays); no first-run wizard
-//  5. Opens both OBS, then the same checks as the dock's "Set up OBS…": scenes, sources, video, clean camera
+//  1. A PIN for the dock (.env)
+//  2. OBS Studio installed (installs it with winget if not)
+//  3. Both OBS: WebSocket server on, with the port and password in .env; no first-run wizard
+//  4. The main OBS: stream encoder and bitrate, full-match recording, sound (asks before changing)
+//  5. The Replay OBS: a portable copy of OBS in %USERPROFILE%\OBS-Replay, Replay Buffer on (20 s, saving to the
+//     Recordings folder, starting by itself), a "Replay OBS" shortcut on the Desktop
+//  6. A "Score Overlays" shortcut on the Desktop (runs start.bat)
+//  7. Opens both OBS, then the same checks as the dock's "Set up OBS…": scenes, sources, video, cameras, sound
+//  8. Opens the Score Overlays window (or, with "terminal", runs the server here)
+//
+//   node scripts/start.js [setup] [terminal] [--no-launch]
+//     setup        ask every question again (cameras, frame rate, settings you said no to)
+//     terminal     run the server in this terminal instead of the Score Overlays window
+//     --no-launch  stop after the checks (tests)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFileSync, spawnSync } from 'node:child_process';
 import readline from 'node:readline/promises';
-import { ROOT, DATA_DIR, loadEnv, setEnvValues, loadObsConfig, readJson } from '../server/config.js';
+import { ROOT, DATA_DIR, loadEnv, setEnvValues, loadObsConfig, readJson, writeJsonAtomic } from '../server/config.js';
 import { ObsLink } from '../server/obs.js';
 import { createObsSetup, FPS_OPTIONS, defaultReplayFolder } from '../server/obs-setup.js';
-import { websocketPlan, iniGet, iniSet, replayProfile } from './obs-files.js';
+import { websocketPlan, iniGet, iniSet, replayProfile, pickEncoder, mainProfilePlan, applyProfileChanges, ENCODER_NAMES } from './obs-files.js';
+import { keepAwake } from './keep-awake.js';
 
 const WIN = process.platform === 'win32';
+const ARGS = new Set(process.argv.slice(2).map(a => a.toLowerCase()));
+const ASK_ALL = ARGS.has('setup');
+const IN_TERMINAL = ARGS.has('terminal');
+const REPLAY_ARGS = ['--portable', '--multi', '--disable-shutdown-check', '--startreplaybuffer'];
+const SETUP_FILE = path.join(DATA_DIR, 'obs-setup.json');
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 const say = (s = '') => console.log(s);
 const ok = s => say(` \u2713 ${s}`);
 const fixed = s => say(` + ${s}`);
-const bad = s => say(` \u2717 ${s}`);
+const bad = s => { problems++; say(` \u2717 ${s}`); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fixes = 0;
+let problems = 0;
 const envChanges = {};
 
 function ps(command, env = {}) {
@@ -81,7 +98,7 @@ async function stepInstall() {
   if ((await ask('Install it now with winget? (Y/n)', 'Y')).toLowerCase().startsWith('n')) { bad('OBS Studio not installed'); return null; }
   const r = spawnSync('winget', ['install', '-e', '--id', 'OBSProject.OBSStudio', '--accept-source-agreements', '--accept-package-agreements'], { stdio: 'inherit' });
   dir = findMainObs();
-  if (!dir) { bad(`Couldn't install OBS${r.error ? ` (${r.error.message})` : ''}. Install it from obsproject.com and run setup-obs.bat again.`); return null; }
+  if (!dir) { bad(`Couldn't install OBS${r.error ? ` (${r.error.message})` : ''}. Install it from obsproject.com and run start.bat again.`); return null; }
   fixed(`OBS Studio installed (${dir})`); fixes++;
   return dir;
 }
@@ -103,15 +120,51 @@ async function stepReplayCopy(mainDir, replayDir) {
   const marker = path.join(replayDir, 'portable_mode.txt');
   if (!fs.existsSync(marker)) fs.writeFileSync(marker, '');
 
+  shortcut('Replay OBS', { target: exe, args: REPLAY_ARGS.join(' '), dir: path.dirname(exe), icon: exe });
+}
+
+/** A Desktop shortcut, made or put right (e.g. older Replay OBS shortcuts without --startreplaybuffer). */
+function shortcut(name, { target, args = '', dir, icon }) {
   const desktop = knownFolder('Desktop');
-  const lnk = desktop && path.join(desktop, 'Replay OBS.lnk');
-  if (lnk && !fs.existsSync(lnk)) {
+  if (!desktop) return;
+  const lnk = path.join(desktop, `${name}.lnk`);
+  const env = { LNK: lnk, TARGET: target, ARGS: args, WD: dir, ICON: icon };
+  if (fs.existsSync(lnk)) {
     try {
-      ps('$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK); $s.TargetPath=$env:EXE; $s.Arguments=\'--portable --multi --disable-shutdown-check\'; $s.WorkingDirectory=$env:WD; $s.IconLocation=$env:EXE; $s.Save()',
-        { LNK: lnk, EXE: exe, WD: path.dirname(exe) });
-      fixed('"Replay OBS" shortcut on the Desktop'); fixes++;
-    } catch (err) { bad(`Couldn't make the Desktop shortcut (${err.message.split('\n')[0]})`); }
-  } else if (lnk) ok('"Replay OBS" shortcut on the Desktop');
+      const now = ps('$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK); "$($s.TargetPath)|$($s.Arguments)"', env);
+      if (now.toLowerCase() === `${target}|${args}`.toLowerCase()) { ok(`"${name}" shortcut on the Desktop`); return; }
+    } catch {}
+  }
+  try {
+    ps('$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK); $s.TargetPath=$env:TARGET; $s.Arguments=$env:ARGS; $s.WorkingDirectory=$env:WD; $s.IconLocation=$env:ICON; $s.Save()', env);
+    fixed(`"${name}" shortcut on the Desktop`); fixes++;
+  } catch (err) { bad(`Couldn't make the "${name}" Desktop shortcut (${err.message.split('\n')[0]})`); }
+}
+
+/** The app's icon as a .ico for the Desktop shortcut (Windows reads PNG data inside an .ico). */
+function appIcon() {
+  const png = fs.readFileSync(path.join(ROOT, 'public', 'assets', 'app-icon.png'));
+  const file = path.join(DATA_DIR, 'app-icon.ico');
+  const head = Buffer.alloc(22);
+  head.writeUInt16LE(0, 0); head.writeUInt16LE(1, 2); head.writeUInt16LE(1, 4);      // icon file, 1 image
+  head.writeUInt8(png.readUInt32BE(16) >= 256 ? 0 : png.readUInt32BE(16), 6);       // width (from the PNG header)
+  head.writeUInt8(png.readUInt32BE(20) >= 256 ? 0 : png.readUInt32BE(20), 7);       // height
+  head.writeUInt16LE(1, 10); head.writeUInt16LE(32, 12);                             // planes, bits per pixel
+  head.writeUInt32LE(png.length, 14); head.writeUInt32LE(22, 18);                    // size, offset
+  fs.writeFileSync(file, Buffer.concat([head, png]));
+  return file;
+}
+
+// ---------------------------------------------------------------- the PIN
+async function stepPin() {
+  if (String(process.env.CONTROL_PIN || '').trim()) { ok('PIN for the dock set'); return; }
+  say(' Choose a PIN for the dock (4 to 8 digits). Everyone who controls the graphics needs it.');
+  for (;;) {
+    const pin = (await rl.question('   PIN: ')).trim();
+    if (/^\d{4,8}$/.test(pin)) { envChanges.CONTROL_PIN = pin; process.env.CONTROL_PIN = pin; fixed('PIN saved in .env'); fixes++; return; }
+    if (!pin) { say('   Skipped: the app will make up a new PIN each time it starts (shown in the Score Overlays window).'); return; }
+    say('   Use 4 to 8 digits.');
+  }
 }
 
 /** WebSocket server on in one OBS; .env made to match. */
@@ -141,18 +194,57 @@ function skipWizard(configDir) {
   }
 }
 
-async function stepReplayProfile(configDir, exe, folder) {
+/** The profile settings file (basic.ini) OBS uses. */
+function profileFile(configDir) {
   const userIni = ['user.ini', 'global.ini'].map(f => path.join(configDir, f)).find(f => fs.existsSync(f));
   const profileDir = (userIni && iniGet(fs.readFileSync(userIni, 'utf8'), 'Basic', 'ProfileDir')) || 'Untitled';
-  const file = path.join(configDir, 'basic', 'profiles', profileDir, 'basic.ini');
+  return path.join(configDir, 'basic', 'profiles', profileDir, 'basic.ini');
+}
+
+async function stepReplayProfile(configDir, exe, folder, encoder) {
+  const file = profileFile(configDir);
   const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-  const p = replayProfile(text, folder);
+  const p = replayProfile(text, folder, 20, encoder);
   if (!p.changed) { ok(`Replay OBS: Replay Buffer on, saving to ${folder}`); return; }
-  if (!await waitClosed(exe, 'The Replay OBS')) { bad('Replay OBS: Replay Buffer not turned on (it was open)'); return; }
+  if (!await waitClosed(exe, 'The Replay OBS')) { bad('Replay OBS: Replay Buffer settings not saved (it was open)'); return; }
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.mkdirSync(folder, { recursive: true });
   fs.writeFileSync(file, p.text);
-  fixed(`Replay OBS: Replay Buffer on (20 s), saving to ${folder}`); fixes++;
+  fixed(`Replay OBS: Replay Buffer on (20 s, ${ENCODER_NAMES[encoder] || encoder}), saving to ${folder}`); fixes++;
+}
+
+/** Which encoder this laptop's graphics card has. */
+function detectEncoder() {
+  let names = [];
+  try { names = ps('Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name }').split(/\r?\n/).map(s => s.trim()).filter(Boolean); } catch {}
+  return pickEncoder(names);
+}
+
+/** The main OBS's stream, recording and sound settings: shows what's different and asks before changing it. */
+async function stepMainProfile(configDir, exe, enc) {
+  const file = profileFile(configDir);
+  const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  const folder = path.join(defaultReplayFolder(), 'Full matches');
+  const mem = readJson(SETUP_FILE, {}) || {};
+  const full = mainProfilePlan(text, { encoder: enc.encoder, hq: enc.hq, folder }, ASK_ALL ? {} : mem.declinedProfile || {});
+  const what = `stream ${ENCODER_NAMES[enc.encoder]}, recording ${enc.hq ? 'high quality' : 'same as stream'}`;
+  if (full.advanced) { ok('Main OBS: Advanced output mode, so its stream and recording settings are left as they are'); return; }
+  if (!full.changes.length) { ok(`Main OBS: stream and recording settings (${what})`); return; }
+  say(` Main OBS: recommended stream, recording and sound settings for this laptop${enc.gpu ? ` (${enc.gpu})` : ''}:`);
+  for (const c of full.changes) say(`     ${c.label}: ${c.from} -> ${c.to}`);
+  const yes = !(await ask('Make these changes? (Y/n)', 'Y')).toLowerCase().startsWith('n');
+  if (!yes) {
+    const declined = { ...(mem.declinedProfile || {}) };
+    for (const c of full.changes) declined[c.key] = c.value;
+    try { writeJsonAtomic(SETUP_FILE, { ...(readJson(SETUP_FILE, {}) || {}), declinedProfile: declined }); } catch {}
+    say('   Left as they are (not asked again; "start.bat setup" asks again).');
+    return;
+  }
+  if (!await waitClosed(exe, 'OBS')) { bad('Main OBS: stream and recording settings not saved (OBS was open)'); return; }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(file, applyProfileChanges(text, full.changes));
+  fixed(`Main OBS: ${full.changes.length} setting${full.changes.length > 1 ? 's' : ''} changed (${what})`); fixes++;
 }
 
 // ---------------------------------------------------------------- phase 2: scenes and sources
@@ -272,21 +364,29 @@ async function phase2(mainExe, replayExe, replaysOn) {
     port: env.port, liveScene: loadObsConfig().mainScene,
   });
 
+  // Questions only for what's missing (or everything, with "start.bat setup"). On a normal match day nothing is
+  // missing, so this is a quick look (no device probes) and no questions.
   const run = async () => {
-    const rep = await setup.inspect();
+    let rep = await setup.inspect({ quick: !ASK_ALL });
+    if (!ASK_ALL && rep.items.some(i => i.status === 'fix')) rep = await setup.inspect();
+    const asking = it => ASK_ALL || it.status === 'fix';
     const choices = {};
     let section = '';
     for (const it of rep.items) {
       if (it.obs !== section) { section = it.obs; say(''); say(` ${section === 'main' ? 'Main OBS' : 'Replay OBS'}`); }
       const mark = it.status === 'ok' ? '\u2713' : it.status === 'fix' ? '+' : it.status === 'off' ? '-' : '\u2717';
-      say(` ${mark} ${it.label}${it.detail ? `: ${it.detail}` : ''}`);
+      say(` ${mark} ${it.label}${it.detail && it.status !== 'ok' ? `: ${it.detail}` : ''}`);
+      if (it.status === 'blocked') problems++;
+      if (!asking(it) || !it.choices.length) continue;
       if (it.id === 'main-video') {
         say(`   Frame rate: ${FPS_OPTIONS.map((f, i) => `${i + 1}) ${f} fps`).join('   ')}`);
         const cur = Math.max(0, FPS_OPTIONS.indexOf(Number(it.choices[0].value))) + 1;
         const n = Number(await ask('Pick a number', String(cur)));
         choices.fps = String(FPS_OPTIONS[n - 1] || FPS_OPTIONS[cur - 1]);
-      } else if (it.choices.length) Object.assign(choices, await chooseFor(it, choices, rep.items.find(i => i.id === 'main-camera')?.choices[0]?.value, setup));
+      } else Object.assign(choices, await chooseFor(it, choices, rep.items.find(i => i.id === 'main-camera')?.choices[0]?.value, setup));
     }
+    const changedChoice = rep.items.some(it => it.status === 'ok' && it.choices.some(c => choices[c.key] !== undefined && choices[c.key] !== c.value));
+    if (!rep.items.some(i => i.status === 'fix') && !changedChoice) return { results: [], restartReplayObs: false, fixed: 0 };
     const r = await setup.apply(choices);
     say('');
     for (const x of r.results) (x.ok ? fixed : bad)(`${x.label}: ${x.message}`);
@@ -295,18 +395,18 @@ async function phase2(mainExe, replayExe, replaysOn) {
   };
 
   if (main.status.connected || replay?.status.connected) {
-    let r = await run();
+    const r = await run();
     if (r.restartReplayObs && replay) {
       say('');
       say(' The Replay OBS needs to be reopened to start its Replay Buffer.');
-      if (!replayExe) say(' Close the Replay OBS, open it again, then run setup-obs.bat again to finish.');
+      if (!replayExe) { problems++; say(' Close the Replay OBS and open it again from its Desktop shortcut.'); }
       else if (await waitClosed(replayExe, 'The Replay OBS')) {
-        start(replayExe, ['--portable', '--multi', '--disable-shutdown-check']);
+        start(replayExe, REPLAY_ARGS);
         say(' Reopening the Replay OBS…');
         await sleep(3000);
         const end = Date.now() + 60000;
         while (!replay.status.connected && Date.now() < end) await sleep(500);
-        r = await run();
+        await run();
       }
     }
   }
@@ -316,15 +416,16 @@ async function phase2(mainExe, replayExe, replaysOn) {
 // ---------------------------------------------------------------- main
 async function main() {
   say('');
-  say(' Score Overlays: OBS setup');
-  say(' Checks both OBS and fixes only what\'s missing. Safe to run any time.');
+  say(' Score Overlays: checking this PC and OBS');
   say('');
   // Quiet the OBS connection's own retry messages: this window says what's happening.
   const quiet = fn => (...a) => { if (!/^\[obs\]/.test(String(a[0]))) fn(...a); };
   console.warn = quiet(console.warn.bind(console));
-  console.log = quiet(console.log.bind(console));
+  const log = console.log.bind(console);
+  console.log = quiet(log);
 
   loadEnv();
+  await stepPin();
   const replaysOn = readJson(path.join(DATA_DIR, 'replays.json'), {})?.settings?.enabled !== false;
   let mainExe = null, replayExe = null;
 
@@ -334,10 +435,12 @@ async function main() {
     const mainDir = await stepInstall();
     if (mainDir) {
       mainExe = exeOf(mainDir);
+      const enc = detectEncoder();
       const appdata = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
       const mainConfig = path.join(appdata, 'obs-studio');
       await stepWebsocket({ what: 'Main OBS', configDir: mainConfig, exe: mainExe, portKey: 'OBS_PORT', passwordKey: 'OBS_PASSWORD', defaultPort: 4455 });
       if (!isRunning(mainExe)) skipWizard(mainConfig);
+      await stepMainProfile(mainConfig, mainExe, enc);
 
       if (replaysOn) {
         const replayDir = process.env.REPLAY_OBS_DIR || path.join(os.homedir(), 'OBS-Replay');
@@ -346,29 +449,49 @@ async function main() {
         const replayConfig = path.join(replayDir, 'config', 'obs-studio');
         await stepWebsocket({ what: 'Replay OBS', configDir: replayConfig, exe: replayExe, portKey: 'REPLAY_OBS_PORT', passwordKey: 'REPLAY_OBS_PASSWORD', defaultPort: 4456 });
         if (!isRunning(replayExe)) skipWizard(replayConfig);
-        await stepReplayProfile(replayConfig, replayExe, defaultReplayFolder());
+        await stepReplayProfile(replayConfig, replayExe, defaultReplayFolder(), enc.encoder);
       } else say(' - Replays are turned off (Settings → Replays): skipping the Replay OBS.');
     }
+    try { shortcut('Score Overlays', { target: path.join(ROOT, 'start.bat'), dir: ROOT, icon: appIcon() }); } catch {}
+  }
 
-    if (Object.keys(envChanges).length) {
-      if (!fs.existsSync(path.join(ROOT, '.env')) && fs.existsSync(path.join(ROOT, '.env.example'))) fs.copyFileSync(path.join(ROOT, '.env.example'), path.join(ROOT, '.env'));
-      setEnvValues(envChanges);
-      fixed(`.env updated (${Object.keys(envChanges).join(', ')})`);
-    }
+  if (Object.keys(envChanges).length) {
+    if (!fs.existsSync(path.join(ROOT, '.env')) && fs.existsSync(path.join(ROOT, '.env.example'))) fs.copyFileSync(path.join(ROOT, '.env.example'), path.join(ROOT, '.env'));
+    setEnvValues(envChanges);
+    fixed(`.env updated (${Object.keys(envChanges).join(', ')})`);
+  }
 
-    // open both OBS
+  if (WIN) {
+    // open both OBS (the Replay OBS starts its Replay Buffer by itself)
     if (mainExe && !isRunning(mainExe)) { say(' Opening OBS…'); start(mainExe, []); }
-    if (replayExe && !isRunning(replayExe)) { say(' Opening the Replay OBS…'); start(replayExe, ['--portable', '--multi', '--disable-shutdown-check']); }
+    if (replayExe && !isRunning(replayExe)) { say(' Opening the Replay OBS…'); start(replayExe, REPLAY_ARGS); }
     if (mainExe || replayExe) await sleep(4000);
   }
 
   await phase2(mainExe, replayExe, replaysOn);
 
   say('');
-  say(fixes ? ` All done: ${fixes} thing${fixes > 1 ? 's' : ''} fixed.` : ' All done: everything was already set up.');
-  if (Object.keys(envChanges).length) say(' If Score Overlays is open, click "Restart server" so it uses the new OBS settings.');
+  if (problems) {
+    say(` ${problems} thing${problems > 1 ? 's' : ''} still need${problems > 1 ? '' : 's'} sorting (marked \u2717 above).${fixes ? ` ${fixes} fixed.` : ''}`);
+    say(' The pre-match check in the dock shows them too. Run start.bat again once they are sorted.');
+    try { await rl.question(' Press Enter to start Score Overlays anyway.'); } catch {}
+  } else say(fixes ? ` All set: ${fixes} thing${fixes > 1 ? 's' : ''} fixed.` : ' All set.');
   rl.close();
+
+  if (ARGS.has('--no-launch')) process.exit(0);
+  console.log = log;
+  if (IN_TERMINAL) {
+    // the old way, for troubleshooting: the server runs in this window
+    keepAwake();
+    say(' Starting the score server in this window (close it to stop)...');
+    const r = spawnSync(process.execPath, [path.join(ROOT, 'server', 'index.js')], { cwd: ROOT, stdio: 'inherit' });
+    process.exit(r.status ?? 0);
+  }
+  say(' Opening the Score Overlays window...');
+  if (WIN) spawn('wscript.exe', ['//nologo', path.join(ROOT, 'scripts', 'hidden.vbs'), ROOT, 'node', 'scripts\\launcher.js'], { cwd: ROOT, detached: true, stdio: 'ignore' }).unref();
+  else spawn(process.execPath, [path.join(ROOT, 'scripts', 'launcher.js')], { cwd: ROOT, detached: true, stdio: 'ignore' }).unref();
+  await sleep(500);
   process.exit(0);
 }
 
-main().catch(err => { console.error(`\n Setup stopped: ${err.message}`); rl.close(); process.exit(1); });
+main().catch(err => { console.error(`\n Stopped: ${err.message}`); rl.close(); process.exit(1); });

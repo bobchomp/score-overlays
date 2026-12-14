@@ -1,11 +1,11 @@
-// The "Score Overlays" window: update.bat / start.bat open this instead of a black terminal.
+// The "Score Overlays" window: start.bat opens this once it has updated and checked OBS.
 //
-// A tiny local web page (only reachable from this PC) shown in a Microsoft Edge app window: it runs the updater
-// (with --update), then the score server, and shows everything they print, in colour. Closing the window asks
-// "Stop the score graphics?" first. No dependencies, so it works before "npm install".
+// A tiny local web page (only reachable from this PC) shown in a Microsoft Edge app window: it runs the score
+// server and shows everything it prints, in colour. Closing the window asks "Stop the score graphics?" first.
+// While it's open the laptop is kept awake (scripts/keep-awake.js). No dependencies, so it works before "npm install".
 //
 //   node scripts/launcher.js [--update] [--no-window]
-//     --update     run scripts/update.ps1 first (what update.bat does)
+//     --update     run scripts/update.ps1 first
 //     --no-window  don't open a window (tests; open the printed address yourself)
 import http from 'node:http';
 import fs from 'node:fs';
@@ -13,6 +13,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { keepAwake } from './keep-awake.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = new Set(process.argv.slice(2));
@@ -96,7 +97,7 @@ function startServer() {
   if (server) return;
   push('Starting the score server...', 'Cyan');
   setPhase('starting');
-  if (!fs.existsSync(path.join(ROOT, 'node_modules'))) push('First run: dependencies are missing. Use update.bat, which installs them.', 'Yellow');
+  if (!fs.existsSync(path.join(ROOT, 'node_modules'))) push('First run: dependencies are missing. Use start.bat, which installs them.', 'Yellow');
   if (!fs.existsSync(path.join(ROOT, '.env')) && fs.existsSync(path.join(ROOT, '.env.example'))) {
     fs.copyFileSync(path.join(ROOT, '.env.example'), path.join(ROOT, '.env'));
     push('Created .env - edit it to set CONTROL_PIN and your OBS password.', 'Yellow');
@@ -182,7 +183,7 @@ function confirmStop() {
   if (!server && !updater) return Promise.resolve(true); // nothing running: just close
   if (process.env.SCORE_LAUNCHER_CONFIRM) return Promise.resolve(process.env.SCORE_LAUNCHER_CONFIRM === 'yes');
   if (!WIN) return Promise.resolve(true);
-  const what = server ? 'Stop the score graphics?\n\nThe overlay, dock and replays stop working until you run update.bat again.'
+  const what = server ? 'Stop the score graphics?\n\nThe overlay, dock and replays stop working until you run start.bat again.'
     : 'Stop updating and close Score Overlays?';
   return asker.ask(what);
 }
@@ -298,6 +299,7 @@ function listen(triesLeft = 20) {
     started = true;
     openWindow();
     if (!process.env.SCORE_LAUNCHER_CONFIRM) asker.warm(); // have the close question ready before it's needed
+    if (!process.env.SCORE_LAUNCHER_CONFIRM) keepAwake(); // ends with this window (not in tests)
     if (WANT_UPDATE) runUpdate(); else startServer();
   });
 }

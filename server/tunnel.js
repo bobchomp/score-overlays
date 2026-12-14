@@ -1,6 +1,6 @@
 // Remote access through a Cloudflare Tunnel (optional).
 // If .env has CLOUDFLARE_TUNNEL_TOKEN, the server starts `cloudflared` alongside itself and stops it when it
-// stops, so start.bat and update.bat need nothing extra. The tunnel (and its public address) is set up once
+// stops, so start.bat needs nothing extra. The tunnel (and its public address) is set up once
 // in the Cloudflare dashboard; see SETUP.md "Remote access". Problems here never affect the graphics.
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -38,7 +38,7 @@ export class Tunnel extends EventEmitter {
 
   start() {
     if (!this.token) return;
-    // Which cloudflared (shown in the pre-match check, e.g. after update.bat upgrades it).
+    // Which cloudflared (shown in the pre-match check, e.g. after start.bat upgrades it).
     try {
       const out = execFileSync(this.findBinary(), [...this.argsPrefix, '--version'], { encoding: 'utf8', windowsHide: true, timeout: 10000 });
       this.status.version = (/version\s+(\S+)/i.exec(out) || [])[1] || null;
@@ -60,7 +60,7 @@ export class Tunnel extends EventEmitter {
     this.set({ state: 'starting', connections: 0 });
     child.on('error', err => {
       const missing = err.code === 'ENOENT';
-      this.set({ state: 'error', error: missing ? 'cloudflared is not installed (run update.bat, or: winget install --id Cloudflare.cloudflared)' : err.message });
+      this.set({ state: 'error', error: missing ? 'cloudflared is not installed (run start.bat, or: winget install --id Cloudflare.cloudflared)' : err.message });
       if (!missing) console.warn('[tunnel]', err.message);
     });
     if (child.pid && this.pidFile) { try { fs.writeFileSync(this.pidFile, String(child.pid)); } catch {} }
@@ -98,7 +98,7 @@ export class Tunnel extends EventEmitter {
     });
   }
 
-  /** A cloudflared left running by a server that was closed abruptly (its window shut, or update.bat). */
+  /** A cloudflared left running by a server that was closed abruptly (its window shut, or start.bat). */
   killOrphan() {
     if (!this.pidFile || !fs.existsSync(this.pidFile)) return;
     const pid = Number(fs.readFileSync(this.pidFile, 'utf8'));

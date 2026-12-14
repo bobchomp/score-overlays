@@ -1,6 +1,7 @@
-// OBS's own settings files, edited while OBS is closed (used by setup-obs.js):
+// OBS's own settings files, edited while OBS is closed (used by start.js):
 //   - obs-websocket's config.json (turn the WebSocket server on, with a password)
-//   - OBS's .ini files (skip the first-run wizard; turn the Replay Buffer on in the Replay OBS's profile)
+//   - OBS's .ini files (skip the first-run wizard; the Replay OBS's Replay Buffer; the main OBS's stream,
+//     recording and sound settings)
 import crypto from 'node:crypto';
 
 export const newPassword = () => crypto.randomBytes(12).toString('base64url');
@@ -68,19 +69,93 @@ export function iniSet(text, section, key, value) {
  * (the Recordings folder in the Score Overlays folder).
  * @returns {{ text: string, changed: boolean }}
  */
-export function replayProfile(text, folder, seconds = 20) {
+export function replayProfile(text, folder, seconds = 20, encoder = null) {
   const mode = iniGet(text, 'Output', 'Mode') || 'Simple';
   const cat = mode === 'Advanced' ? 'AdvOut' : 'SimpleOutput';
   const on = String(iniGet(text, cat, 'RecRB')).toLowerCase() === 'true';
   const secs = Number(iniGet(text, cat, 'RecRBTime')) || 0;
   const pathKey = mode === 'Advanced' ? 'RecFilePath' : 'FilePath';
   const sameFolder = String(iniGet(text, cat, pathKey) || '').replace(/[\\/]+$/, '').toLowerCase() === folder.replace(/[\\/]+$/, '').toLowerCase();
-  if (on && secs >= seconds && sameFolder) return { text, changed: false };
+  // Simple mode: the buffer uses the stream encoder, so put it on the graphics card (the main OBS is encoding too).
+  const enc = encoder && mode !== 'Advanced' ? [['StreamEncoder', encoder], ['RecEncoder', encoder], ['RecQuality', 'Stream'], ['VBitrate', String(REPLAY_BITRATE)]]
+    .filter(([k, v]) => (iniGet(text, cat, k) ?? '') !== v) : [];
+  if (on && secs >= seconds && sameFolder && !enc.length) return { text, changed: false };
   let out = text || '';
   if (!iniGet(out, 'General', 'Name')) out = iniSet(out, 'General', 'Name', 'Untitled');
   if (!iniGet(out, 'Output', 'Mode')) out = iniSet(out, 'Output', 'Mode', 'Simple');
   out = iniSet(out, cat, 'RecRB', 'true');
-  out = iniSet(out, cat, 'RecRBTime', String(seconds));
+  out = iniSet(out, cat, 'RecRBTime', String(Math.max(secs, seconds)));
   if (!sameFolder) out = iniSet(out, cat, pathKey, folder);
+  for (const [k, v] of enc) out = iniSet(out, cat, k, v);
   return { text: out, changed: true };
+}
+
+// ---------- encoders and the main OBS's profile
+
+export const STREAM_BITRATE = 6000;  // kbps, 1080p
+const REPLAY_BITRATE = 8000;
+export const ENCODER_NAMES = { x264: 'Software (x264)', nvenc: 'NVIDIA NVENC', amd: 'AMD', qsv: 'Intel Quick Sync' };
+
+/**
+ * The best OBS (Simple mode) encoder for the graphics cards Windows lists. NVIDIA's MX and older GT laptop chips have
+ * no video encoder, so they don't count. hq: worth a separate higher-quality recording (only on NVIDIA).
+ */
+export function pickEncoder(gpuNames = []) {
+  const names = gpuNames.map(String);
+  const nvidia = names.find(n => /nvidia/i.test(n) && !/\bMX\s?\d|\bGT\s?\d{3,4}\b|\bGT\s?10\d0\b/i.test(n));
+  if (nvidia) return { encoder: 'nvenc', hq: true, gpu: nvidia };
+  const amd = names.find(n => /radeon|\bamd\b/i.test(n));
+  if (amd) return { encoder: 'amd', hq: false, gpu: amd };
+  const intel = names.find(n => /intel/i.test(n) && /(uhd|iris|arc|hd graphics)/i.test(n));
+  if (intel) return { encoder: 'qsv', hq: false, gpu: intel };
+  return { encoder: 'x264', hq: false, gpu: names[0] || '' };
+}
+
+/**
+ * The main OBS's stream, recording and sound settings (Simple output mode). Returns each setting that differs
+ * from the recommended one; declined: { 'Section.Key': value } the person said no to before (not asked again).
+ * Advanced output mode is left alone: those settings were chosen by hand.
+ * @returns {{ advanced: boolean, changes: {key: string, label: string, from: string, to: string, set: [string,string,string][]}[] }}
+ */
+export function mainProfilePlan(text, { encoder, hq, folder }, declined = {}) {
+  if ((iniGet(text, 'Output', 'Mode') || 'Simple') === 'Advanced') return { advanced: true, changes: [] };
+  const get = (sec, key, def) => iniGet(text, sec, key) ?? def;
+  const changes = [];
+  const want = (key, label, from, to, set, show = v => v) => {
+    if (String(from) === String(to) || declined[key] === String(to)) return;
+    changes.push({ key, label, from: show(from), to: show(to), value: String(to), set });
+  };
+  const encName = e => ENCODER_NAMES[e] || e;
+  want('SimpleOutput.StreamEncoder', 'Stream encoder', get('SimpleOutput', 'StreamEncoder', 'x264'), encoder,
+    [['SimpleOutput', 'StreamEncoder', encoder]], encName);
+  want('SimpleOutput.VBitrate', 'Stream bitrate', get('SimpleOutput', 'VBitrate', '2500'), STREAM_BITRATE,
+    [['SimpleOutput', 'VBitrate', String(STREAM_BITRATE)]], v => `${v} kbps`);
+  const recQ = hq ? 'HQ' : 'Stream';
+  const recNames = { Stream: 'Same as stream', HQ: 'High quality', Small: 'High quality, medium file size', Lossless: 'Lossless' };
+  const recSet = [['SimpleOutput', 'RecQuality', recQ]];
+  if (hq) recSet.push(['SimpleOutput', 'RecEncoder', encoder]);
+  want('SimpleOutput.RecQuality', 'Recording quality', get('SimpleOutput', 'RecQuality', 'Stream'), recQ, recSet, v => recNames[v] || v);
+  if (hq && get('SimpleOutput', 'RecQuality', 'Stream') === 'HQ') {
+    want('SimpleOutput.RecEncoder', 'Recording encoder', get('SimpleOutput', 'RecEncoder', 'x264'), encoder, [['SimpleOutput', 'RecEncoder', encoder]], encName);
+  }
+  // Not in the file: OBS's own default, which differs between versions, so it's set either way.
+  const fmt = get('SimpleOutput', 'RecFormat2', get('SimpleOutput', 'RecFormat', ''));
+  want('SimpleOutput.RecFormat2', 'Recording format', fmt, 'mkv', [['SimpleOutput', 'RecFormat2', 'mkv'], ['SimpleOutput', 'RecFormat', 'mkv']],
+    v => (v === 'mkv' ? 'MKV (safe if the laptop crashes)' : v ? v.replace('hybrid_', 'hybrid ').toUpperCase() : "OBS's default"));
+  want('Video.AutoRemux', 'Also make an MP4 when recording stops', get('Video', 'AutoRemux', 'false'), 'true',
+    [['Video', 'AutoRemux', 'true']], v => (v === 'true' ? 'yes' : 'no'));
+  const path = get('SimpleOutput', 'FilePath', '');
+  const norm = p => String(p).replace(/[\\/]+$/, '').toLowerCase();
+  if (norm(path) !== norm(folder)) want('SimpleOutput.FilePath', 'Recording folder', path || 'Videos', folder, [['SimpleOutput', 'FilePath', folder]]);
+  want('Audio.SampleRate', 'Sound sample rate', get('Audio', 'SampleRate', '48000'), '48000', [['Audio', 'SampleRate', '48000']], v => `${Number(v) / 1000} kHz`);
+  return { advanced: false, changes };
+}
+
+/** Apply the chosen changes from mainProfilePlan to the profile text. */
+export function applyProfileChanges(text, changes) {
+  let out = text || '';
+  if (!iniGet(out, 'General', 'Name')) out = iniSet(out, 'General', 'Name', 'Untitled');
+  if (!iniGet(out, 'Output', 'Mode')) out = iniSet(out, 'Output', 'Mode', 'Simple');
+  for (const c of changes) for (const [sec, key, val] of c.set) out = iniSet(out, sec, key, val);
+  return out;
 }

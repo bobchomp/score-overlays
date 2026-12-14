@@ -1,5 +1,5 @@
 // "Set up OBS…" (Settings → General → pre-match check): checks both OBS for what the app needs and adds only
-// what's missing. The work happens on the server (server/obs-setup.js); setup-obs.bat runs the same checks.
+// what's missing. The work happens on the server (server/obs-setup.js); start.bat runs the same checks.
 import { esc } from '/shared/socket.js';
 
 const $ = id => document.getElementById(id);

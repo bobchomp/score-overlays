@@ -1,6 +1,6 @@
 // "Set up OBS": checks the main OBS and the Replay OBS for everything the app needs, and adds only what's
 // missing. Nothing that's already there is changed or removed, so it's safe to run any time.
-// Used by the dock (Settings → General → pre-match check → Set up OBS…) and by setup-obs.bat.
+// Used by the dock (Settings → General → pre-match check → Set up OBS…) and by start.bat.
 //
 // The camera / sound choices need answers from the person (device names differ on every laptop): inspect()
 // returns each check with any choices it needs, apply() fixes what's missing using those answers.
@@ -155,6 +155,15 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
     return { mode, cat, enabled: enabled || active !== null, seconds, folder, active };
   }
 
+  /** OBS's own Desktop Audio (Settings → Audio), if it's turned on there. */
+  async function desktopAudio(obs) {
+    try {
+      const name = (await obs.call('GetSpecialInputs')).desktop1;
+      if (!name) return null;
+      return { name, muted: !!(await obs.call('GetInputMute', { inputName: name })).inputMuted };
+    } catch { return null; }
+  }
+
   /** The first video capture source (in sceneName, or anywhere) and the device it uses. */
   async function findCamera(obs, vk, sceneName = null) {
     const all = await inputsOfKind(obs, vk[0]);
@@ -203,7 +212,7 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
 
     // ---- main OBS
     if (!mainObs.status.connected) {
-      add('main', 'main-connected', 'blocked', 'Main OBS not connected', mainObs.status.error || 'Is OBS open with its WebSocket server on? setup-obs.bat turns it on.');
+      add('main', 'main-connected', 'blocked', 'Main OBS not connected', mainObs.status.error || 'Is OBS open with its WebSocket server on? start.bat opens it and turns that on.');
     } else {
       add('main', 'main-connected', 'ok', 'Connected');
       const v = await videoOf(mainObs);
@@ -252,6 +261,16 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
         scenesNeeding.length ? `Browser Source (${overlayUrl}, 1920×1080) at the top of ${scenesNeeding.map(s => `"${s}"`).join(' and ')}`
           : `"${sources[0]}" in ${[live.name, replayOn ? names.scene : null].filter(Boolean).map(s => `"${s}"`).join(' and ')}`);
 
+      // Desktop Audio is whatever the laptop plays (Windows sounds, notifications): muted, so none of it goes out.
+      const desktop = await desktopAudio(mainObs);
+      if (desktop) {
+        const opts = [{ value: 'mute', label: 'Mute it (no Windows sounds on the stream)' }, { value: 'keep', label: 'Leave it on' }];
+        const c = choice('desktopAudio', 'Desktop Audio', opts, 'mute');
+        if (desktop.muted) add('main', 'main-desktop-audio', 'ok', 'Desktop Audio muted', 'Windows sounds stay off the stream.', [{ ...c, value: 'mute' }]);
+        else if (mem.desktopAudio === 'keep') add('main', 'main-desktop-audio', 'ok', 'Desktop Audio on', 'Left on, as you chose.', [{ ...c, value: 'keep' }]);
+        else add('main', 'main-desktop-audio', 'fix', 'Desktop Audio', "It's on, so Windows sounds (e.g. notifications) would go out on the stream.", [c]);
+      }
+
       if (replayOn) {
         const hasScene = live.names.includes(names.scene);
         const hasPlayer = await inputExists(mainObs, names.player);
@@ -264,7 +283,7 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
     if (!replayObs) {
       add('replay', 'replay-off', 'off', 'Replays turned off', 'Turn them on in Settings → Replays to set up the Replay OBS.');
     } else if (!replayObs.status.connected) {
-      add('replay', 'replay-connected', 'blocked', 'Replay OBS not connected', replayObs.status.error || 'Is the Replay OBS open? setup-obs.bat makes it and turns its WebSocket on.');
+      add('replay', 'replay-connected', 'blocked', 'Replay OBS not connected', replayObs.status.error || 'Is the Replay OBS open? start.bat makes it, opens it and turns its WebSocket on.');
     } else {
       add('replay', 'replay-connected', 'ok', 'Connected');
       const kinds = await kindsOf(replayObs);
@@ -419,6 +438,17 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
           placed.push(`"${scene}"`);
         }
         return placed.length ? `Added at the top of ${placed.join(' and ')}` : 'Nothing needed adding';
+      });
+    }
+
+    const da = item('main-desktop-audio');
+    if (da && (da.status === 'fix' || changed('main-desktop-audio'))) {
+      await step('main-desktop-audio', 'Desktop Audio', async () => {
+        const d = await desktopAudio(mainObs);
+        if (!d) return 'Turned off in OBS already';
+        const mute = values.desktopAudio !== 'keep';
+        await mainObs.call('SetInputMute', { inputName: d.name, inputMuted: mute });
+        return mute ? 'Muted' : 'Left on';
       });
     }
 

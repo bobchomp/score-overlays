@@ -1,4 +1,4 @@
-' Runs a command with no window at all (used by update.bat and start.bat to open the Score Overlays window
+' Runs a command with no window at all (used by start.bat to open the Score Overlays window
 ' without leaving a black terminal behind). Arguments: <folder> <command> [args...]
 Set sh = CreateObject("WScript.Shell")
 sh.CurrentDirectory = WScript.Arguments(0)

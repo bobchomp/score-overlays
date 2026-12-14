@@ -1,6 +1,6 @@
 # Setting up a new PC
 
-About 20 minutes on a Windows 10 or 11 PC with internet. After that, [MATCHDAY.md](MATCHDAY.md) is all you need.
+About 15 minutes on a Windows 10 or 11 PC with internet. After that, [MATCHDAY.md](MATCHDAY.md) is all you need.
 
 ## 1. Install Node.js and Git
 
@@ -17,37 +17,29 @@ git clone https://github.com/bobchomp/score-overlays.git
 This makes a **score-overlays** folder on the Desktop. Downloading with Git (not as a ZIP) lets the app update
 itself.
 
-## 3. Start it and choose a PIN
+## 3. Double-click `start.bat`
 
-1. Double-click **`update.bat`** in the folder. The first run installs what the app needs and makes a settings file
-   called `.env`. Wait until the Score Overlays window says **Running**.
-2. Open `.env` in Notepad and set:
-   ```ini
-   PORT=3080
-   CONTROL_PIN=choose-a-pin
-   ```
-   Some programs already use 3000, the default port, so 3080 is safer. The PIN is 4 to 8 digits; without one, the
-   app makes up a new PIN every time it starts.
-3. Save, then click **Restart server** in the Score Overlays window.
+Double-click **`start.bat`** in the score-overlays folder. On a new laptop it sets everything up, asking as it goes:
 
-## 4. Set up OBS
+- a **PIN** for the dock (4 to 8 digits; everyone who controls the graphics needs it);
+- it installs **OBS** if it isn't there (click *Yes* if Windows asks), and makes the **Replay OBS**, a second copy
+  for instant replays;
+- the recommended **stream and recording settings** for this laptop's graphics card (it shows them and asks first);
+- your **camera**, **live sound**, the **clean camera** for replays and the **frame rate**. Plug the cameras in first;
+  one plugged in while it's asking appears in the list.
 
-Double-click **`setup-obs.bat`** and answer its questions. It:
-- installs OBS if it isn't there, and makes the **Replay OBS** (a second copy for instant replays, with a Desktop
-  shortcut);
-- turns on OBS's remote control and saves the passwords in `.env`;
-- asks for your camera, live sound, the clean camera for replays and the frame rate;
-- adds the graphics, the REPLAY scene and the Replay Buffer.
+It then opens both OBS and the **Score Overlays** window. It also puts a **Score Overlays** icon and a **Replay OBS**
+icon on the Desktop.
 
-Run it again any time: it only fixes what's missing. The dock can do the scene part too, from **Settings → General
-→ Set up OBS…**.
+From now on, use `start.bat` (or the Desktop icon) every time. It updates the app, checks everything is still set up,
+and only asks when something's missing.
 
-## 5. Open the dock
+## 4. Open the dock
 
 Click **Open the dock** in the Score Overlays window (or go to `http://localhost:3080/dock`) and enter your PIN.
 A big browser window on a second screen works best.
 
-## 6. Add your look and teams
+## 5. Add your look and teams
 
 - **Settings → Theme:** your club badge, colours, and any on-screen words you want to change.
 - **Settings → Teams → + New team:** name, short name (e.g. ROS), badge, manager, colours and squad. The quickest
@@ -55,7 +47,7 @@ A big browser window on a second screen works best.
 
 Teams are kept, so you only do this once per club.
 
-## 7. Check it works
+## 6. Check it works
 
 1. **Settings → General → Pre-match check → Run check now.** Fix anything amber or red until it says **All good:
    ready for kick-off**.
@@ -67,9 +59,9 @@ That's it. Before each match, follow [MATCHDAY.md](MATCHDAY.md).
 
 ## Moving from another PC
 
-Do steps 1 to 4 on the new PC. Then, in the dock on the **old** PC, use **Settings → General → Match & data → ⬇
+Do steps 1 to 3 on the new PC. Then, in the dock on the **old** PC, use **Settings → General → Match & data → ⬇
 Export settings…** and choose a password. Copy the file across, and on the new PC use **⬆ Import settings…** with
-that password. Your teams, badges, theme, options, match and remote access come across. Run `update.bat` once more if you use remote access.
+that password. Your teams, badges, theme, options, match and remote access come across. Run `start.bat` once more if you use remote access.
 
 Only run the server on one PC at a time if you use remote access.
 
@@ -88,7 +80,7 @@ domain on a free Cloudflare account. Nothing is opened on your router.
    `--token`.
 2. **Add an address.** In the tunnel, add a **public hostname**: a subdomain like `score` (one level only), your
    domain, service **HTTP**, URL **`127.0.0.1:3080`**.
-3. **Connect the PC.** Add to `.env`, then run `update.bat`:
+3. **Connect the PC.** Add to `.env`, then run `start.bat`:
    ```ini
    CLOUDFLARE_TUNNEL_TOKEN=the token
    PUBLIC_URL=https://score.yourdomain.co.uk

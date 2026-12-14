@@ -172,3 +172,21 @@ test('a live scene with no camera in it gets one at the bottom', async () => {
   await setup.apply({ camera: ATEM.itemValue });
   assert.deepEqual(mainObs.items('Main'), ['Camera', 'Scoreboard']);
 });
+
+test('Desktop Audio: offered muted; a "leave it on" answer is remembered', async () => {
+  const desktop = { special: { desktop1: 'Desktop Audio' }, inputs: { 'Desktop Audio': { kind: 'wasapi_output_capture', settings: {} } } };
+  const { mainObs, setup } = rig({ main: { scenes: { Main: ['Camera'] }, ...desktop, inputs: { ...desktop.inputs, Camera: { kind: 'dshow_input', settings: { video_device_id: ATEM.itemValue } } } } });
+  const item = byId(await setup.inspect(), 'main-desktop-audio');
+  assert.equal(item.status, 'fix');
+  assert.equal(item.choices[0].value, 'mute');
+  await setup.apply({});
+  assert.ok(mainObs.st.muted.has('Desktop Audio'), 'muted');
+  assert.equal(byId(await setup.inspect(), 'main-desktop-audio').status, 'ok');
+
+  mainObs.st.muted.clear();
+  await setup.apply({ desktopAudio: 'keep' });
+  assert.ok(!mainObs.st.muted.has('Desktop Audio'), 'left on when asked');
+  const kept = byId(await setup.inspect(), 'main-desktop-audio');
+  assert.equal(kept.status, 'ok', 'not offered again');
+  assert.match(kept.label, /on/);
+});

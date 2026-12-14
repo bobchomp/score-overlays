@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { websocketPlan, iniGet, iniSet, replayProfile } from '../scripts/obs-files.js';
+import { websocketPlan, iniGet, iniSet, replayProfile, pickEncoder, mainProfilePlan, applyProfileChanges } from '../scripts/obs-files.js';
 
 test('WebSocket: an OBS that already has it on is left alone, and .env follows OBS', () => {
   const p = websocketPlan({ server_enabled: true, server_port: 4460, auth_required: true, server_password: 'fromObs' }, { port: 4455, password: 'old' });
@@ -39,4 +39,37 @@ test('Replay OBS profile: Replay Buffer on, saving to the Recordings folder; alr
   const elsewhere = replayProfile('[Output]\nMode=Advanced\n[AdvOut]\nRecRB=true\nRecRBTime=10\nRecFilePath=E:\\Replays\n', 'C:\\Score Overlays\\Recordings');
   assert.equal(iniGet(elsewhere.text, 'AdvOut', 'RecRBTime'), '20');
   assert.equal(iniGet(elsewhere.text, 'AdvOut', 'RecFilePath'), 'C:\\Score Overlays\\Recordings', 'moved to the Recordings folder');
+});
+
+test('encoder: the graphics card decides, and laptop chips without a video encoder are skipped', () => {
+  assert.deepEqual(pickEncoder(['Intel(R) UHD Graphics', 'NVIDIA GeForce RTX 4060 Laptop GPU']).encoder, 'nvenc');
+  assert.equal(pickEncoder(['NVIDIA GeForce RTX 4060 Laptop GPU']).hq, true, 'NVIDIA: a separate high-quality recording');
+  assert.equal(pickEncoder(['NVIDIA GeForce MX450', 'Intel(R) Iris(R) Xe Graphics']).encoder, 'qsv', 'MX chips have no NVENC');
+  assert.equal(pickEncoder(['NVIDIA GeForce GT 1030']).encoder, 'x264');
+  assert.deepEqual(pickEncoder(['AMD Radeon(TM) Graphics']), { encoder: 'amd', hq: false, gpu: 'AMD Radeon(TM) Graphics' });
+  assert.equal(pickEncoder([]).encoder, 'x264');
+});
+
+test('main OBS profile: lists what differs, applies it, then has nothing left to change', () => {
+  const folder = 'C:\\Score Overlays\\Recordings\\Full matches';
+  const fresh = mainProfilePlan('', { encoder: 'nvenc', hq: true, folder });
+  assert.deepEqual(fresh.changes.map(c => c.key), ['SimpleOutput.StreamEncoder', 'SimpleOutput.VBitrate', 'SimpleOutput.RecQuality',
+    'SimpleOutput.RecFormat2', 'Video.AutoRemux', 'SimpleOutput.FilePath']);
+  const text = applyProfileChanges('', fresh.changes);
+  assert.equal(iniGet(text, 'SimpleOutput', 'RecEncoder'), 'nvenc', 'the high-quality recording uses the graphics card too');
+  assert.equal(iniGet(text, 'SimpleOutput', 'RecFormat'), 'mkv');
+  assert.deepEqual(mainProfilePlan(text, { encoder: 'nvenc', hq: true, folder }).changes, []);
+
+  // a "no" is remembered for that exact setting, so it isn't asked again
+  const declined = { 'SimpleOutput.VBitrate': '6000' };
+  assert.ok(!mainProfilePlan('', { encoder: 'x264', hq: false, folder }, declined).changes.some(c => c.key === 'SimpleOutput.VBitrate'));
+  // Advanced output mode was set up by hand: left alone
+  assert.deepEqual(mainProfilePlan('[Output]\nMode=Advanced\n', { encoder: 'nvenc', hq: true, folder }), { advanced: true, changes: [] });
+});
+
+test('Replay OBS profile: the buffer goes on the graphics card', () => {
+  const p = replayProfile('', 'C:\\Score Overlays\\Recordings', 20, 'qsv');
+  assert.equal(iniGet(p.text, 'SimpleOutput', 'StreamEncoder'), 'qsv');
+  assert.equal(iniGet(p.text, 'SimpleOutput', 'RecQuality'), 'Stream');
+  assert.equal(replayProfile(p.text, 'C:\\Score Overlays\\Recordings', 20, 'qsv').changed, false);
 });
