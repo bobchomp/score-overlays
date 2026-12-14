@@ -3,7 +3,7 @@
 // When the streaming PC or the score server is off, the tunnel has nothing to connect to and Cloudflare shows
 // its own "Error 1033" page. This Worker sits in front of the address: everything is passed straight through
 // as normal, but when the tunnel is down it shows our own page instead, which checks every 10 seconds and opens
-// the dock again as soon as the server is back. Set-up steps: README, "Remote access", "Offline page".
+// the dock again as soon as the server is back. Set-up steps: SETUP.md, "Remote access".
 //
 // Paste this whole file into the Worker in the Cloudflare dashboard. It needs no settings.
 

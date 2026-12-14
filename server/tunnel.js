@@ -1,7 +1,7 @@
 // Remote access through a Cloudflare Tunnel (optional).
 // If .env has CLOUDFLARE_TUNNEL_TOKEN, the server starts `cloudflared` alongside itself and stops it when it
 // stops, so start.bat and update.bat need nothing extra. The tunnel (and its public address) is set up once
-// in the Cloudflare dashboard; see README "Remote access". Problems here never affect the graphics.
+// in the Cloudflare dashboard; see SETUP.md "Remote access". Problems here never affect the graphics.
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
