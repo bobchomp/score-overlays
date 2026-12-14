@@ -499,6 +499,9 @@ export const actions = {
       const show = p.visible !== undefined ? !!p.visible : !tb.visible;
       tb.visible = show;
       if (!show) return;
+      // the dock's pop-up sends the leagues and page turning it was shown with (remembered for next time)
+      if ('leagues' in p) tb.leagues = TABLE_LEAGUES.map(l => l.id).filter(id => (p.leagues || []).includes(id));
+      if ('auto' in p) tb.auto = !!p.auto;
       tb.page = 0;
       tb.pageSetAt = ctx.now;
       state.graphics.scores.visible = false;

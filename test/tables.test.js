@@ -73,3 +73,15 @@ test('a league that fails keeps its last table; the board shows and hides like t
   store.dispatch('graphics.hideAll');
   assert.ok(!store.state.graphics.table.visible);
 });
+
+test('the league table shown with the leagues picked in the pop-up (remembered for next time)', () => {
+  const store = new Store({ persist: false, getTheme: () => ({}) });
+  store.dispatch('table.show', { visible: true, leagues: ['scottish-league-two', 'premier-league', 'nonsense'], auto: false });
+  const tb = store.state.graphics.table;
+  assert.ok(tb.visible);
+  assert.deepEqual(tb.leagues, ['premier-league', 'scottish-league-two'], 'known leagues, in the usual order');
+  assert.equal(tb.auto, false);
+  store.dispatch('table.show', { visible: false });
+  assert.ok(!store.state.graphics.table.visible);
+  assert.deepEqual(store.state.graphics.table.leagues, ['premier-league', 'scottish-league-two'], 'ticked again next time');
+});

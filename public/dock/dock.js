@@ -459,7 +459,7 @@ document.addEventListener('click', async e => {
     case 'hide-all': return act('graphics.hideAll');
     case 'scores-toggle': return act('scores.show', {});
     case 'scores-next': return act('scores.next');
-    case 'table-toggle': return act('table.show', {});
+    case 'table-toggle': return st.graphics.table?.visible ? act('table.show', { visible: false }) : pickTableLeagues();
     case 'table-next': return act('table.next');
     case 'pg-next': return act(st.graphics.table?.visible ? 'table.next' : 'scores.next');
     case 'pg-options': return openBoardsOptions();
@@ -520,11 +520,37 @@ addedInput.addEventListener('focus', () => addedInput.select());
 // other scores options
 $('sc-auto').addEventListener('change', e => act('scores.set', { auto: e.target.checked }));
 $('sc-short').addEventListener('change', e => act('scores.set', { shortNames: e.target.checked }));
-$('tb-auto').addEventListener('change', e => act('table.set', { auto: e.target.checked }));
-$('tb-leagues').innerHTML = TABLE_LEAGUES.map(l => `<label class="check"><input type="checkbox" value="${l.id}"> ${esc(l.name.replace(/^Scottish /, ''))}</label>`).join('');
-$('tb-leagues').addEventListener('change', () => {
-  act('table.set', { leagues: [...$('tb-leagues').querySelectorAll('input:checked')].map(i => i.value) });
-});
+
+// League table: pressing the button asks which leagues (last time's are ticked), then shows them.
+function tableStatus() {
+  const tbs = snap?.tables || {};
+  const when = tbs.updatedAt ? new Date(tbs.updatedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : null;
+  if (tbs.error && !when) return { err: true, text: `Couldn't get the tables: ${tbs.error}.` };
+  if (!when) return { err: false, text: 'Getting the tables…' };
+  return { err: !!tbs.error, text: `From BBC Sport, updated ${when}.${tbs.error ? ` Some didn't update: ${tbs.error}.` : ''}` };
+}
+function pickTableLeagues() {
+  const st = snap.state, tb = st.graphics.table || {};
+  const ticked = tickedLeagues(tb, st.match.competition);
+  const status = tableStatus();
+  openSheet('League table', `
+    <p class="hint">More than one ticked: they take turns.</p>
+    <div class="tb-leagues" id="tb-pick">${TABLE_LEAGUES.map(l => `<label class="check"><input type="checkbox" value="${l.id}"${ticked.includes(l.id) ? ' checked' : ''}> ${esc(l.name.replace(/^Scottish /, ''))}</label>`).join('')}</div>
+    <label class="check"><input type="checkbox" id="tb-pick-auto"${tb.auto !== false ? ' checked' : ''}> Turn pages every 10 s</label>
+    <p class="hint ${status.err ? 'sc-err' : ''}">${esc(status.text)}</p>
+    <div class="row"><button class="btn grow" data-sheet-close>Cancel</button><button class="btn grow primary" id="tb-pick-show">Show</button></div>`);
+  const boxes = () => [...$('tb-pick').querySelectorAll('input:checked')].map(i => i.value);
+  const sync = () => { $('tb-pick-show').disabled = !boxes().length; };
+  $('tb-pick').addEventListener('change', sync);
+  sync();
+  $('tb-pick-show').onclick = () => {
+    const leagues = boxes();
+    const auto = $('tb-pick-auto').checked; // read before closeSheet() empties the pop-up
+    if (!leagues.length) return;
+    closeSheet();
+    act('table.show', { visible: true, leagues, auto });
+  };
+}
 
 // settings checkboxes
 for (const [id, key] of [['opt-show-goal', 'goal'], ['opt-show-card', 'card'], ['opt-show-sub', 'sub']]) {
@@ -630,14 +656,15 @@ function updatePageBar() {
   const n = table ? tablePages(snap.tables?.leagues, tickedLeagues(g.table, st.match.competition)).length : (snap.scores?.pages || []).length;
   const err = table ? (!snap.tables?.updatedAt && snap.tables?.error) : (!snap.scores?.pages?.length && snap.scores?.error);
   const name = table ? 'League table' : 'Scores board';
-  $('pg-text').innerHTML = `<b>${name}</b>${err ? ` · <span class="sc-err">no data: ${esc(err)}</span>` : n > 1 ? ` · page ${pageIndex(which, n, sock.now()) + 1} of ${n}` : n ? '' : table ? ' · no league ticked' : ' · no games today'}`;
+  $('pg-text').innerHTML = `<b>${name}</b>${err ? ` · <span class="sc-err">no data: ${esc(err)}</span>` : n > 1 ? ` · page ${pageIndex(which, n, sock.now()) + 1} of ${n}` : n ? '' : table ? ' · no league picked' : ' · no games today'}`;
   $('pg-next').disabled = n < 2;
+  $('pg-options').hidden = table; // the league table's options are in its own pop-up
 }
 setInterval(updatePageBar, 1000);
 
 /** The options card lives in Settings; the ⚙ on the page bar borrows it into a pop-up. */
 function openBoardsOptions() {
-  openSheet('Scores board & league table', '');
+  openSheet('Scores board', '');
   const card = $('boards-opts');
   card.dataset.sheetHome = 'boards-opts-home';
   $('sheet-body').append(card);
@@ -728,20 +755,8 @@ function render() {
   setOn('tog-lu-home', g.lineup.visible && g.lineup.team === 'home');
   setOn('tog-lu-away', g.lineup.visible && g.lineup.team === 'away');
 
-  // league table board
-  const tb = g.table || {};
-  const tbs = snap.tables || {};
-  const ticked = tickedLeagues(tb, st.match.competition);
-  setOn('tog-table', tb.visible);
-  if (document.activeElement !== $('tb-auto')) $('tb-auto').checked = tb.auto !== false;
-  for (const box of $('tb-leagues').querySelectorAll('input')) if (document.activeElement !== box) box.checked = ticked.includes(box.value);
-  const tPages = tablePages(tbs.leagues, ticked).length;
-  const tWhen = tbs.updatedAt ? new Date(tbs.updatedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : null;
-  $('tb-status').className = `hint ${tbs.error ? 'sc-err' : ''}`;
-  $('tb-status').textContent = !ticked.length ? 'Tick the leagues to show. More than one: they take turns.'
-    : tbs.error && !tWhen ? `Couldn't get the tables: ${tbs.error}.`
-      : tWhen ? `From BBC Sport, updated ${tWhen}${tb.visible ? ' (every minute while on screen)' : ''}.${tbs.error ? ` Some didn't update: ${tbs.error}.` : ''}`
-        : 'Getting the tables…';
+  // league table board (its leagues are picked in a pop-up when it's shown)
+  setOn('tog-table', !!g.table?.visible);
 
   // other scores board
   const sc = g.scores || {};

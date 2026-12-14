@@ -684,7 +684,7 @@ function updateTable() {
     board.classList.toggle('tb-dense', (page?.shown || 0) > 10);
     list.style.transition = 'none';
     list.innerHTML = page ? page.rows.map(r => tableRow(r, state)).join('')
-      : `<div class="tb-empty">${!ticked.length ? 'Tick a league under League table in the dock.' : snap.tables?.updatedAt ? 'No table for this league right now.' : 'Getting the table…'}</div>`;
+      : `<div class="tb-empty">${!ticked.length ? 'No league picked.' : snap.tables?.updatedAt ? 'No table for this league right now.' : 'Getting the table…'}</div>`;
     scrollTo(page?.start || 0);
   };
   if (!before || !board.dataset.filled) { fill(); board.dataset.filled = '1'; return; }

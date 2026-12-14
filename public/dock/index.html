@@ -155,7 +155,7 @@
         <div class="pg-bar" id="pg-bar" hidden>
           <span id="pg-text"></span>
           <button class="btn" id="pg-next" data-act="pg-next">Next page ▸</button>
-          <button class="btn" data-act="pg-options" title="Scores board &amp; league table options" aria-label="Options">⚙</button>
+          <button class="btn" id="pg-options" data-act="pg-options" title="Scores board options" aria-label="Options">⚙</button>
         </div>
       </section>
       <section class="card text-card">
@@ -269,15 +269,11 @@
       </section>
       <section class="card boards-opts-card" id="boards-opts-home">
         <div id="boards-opts">
-          <h2>Scores board &amp; league table</h2>
-          <p class="hint">League table: the leagues to show. With more than one ticked they take turns.</p>
-          <div class="tb-leagues" id="tb-leagues"></div>
+          <h2>Scores board</h2>
           <div class="sc-opts">
-            <label class="check"><input type="checkbox" id="tb-auto"> League table: turn pages every 10 s</label>
-            <label class="check"><input type="checkbox" id="sc-auto"> Scores board: turn pages every 10 s</label>
-            <label class="check"><input type="checkbox" id="sc-short"> Scores board: short team names</label>
+            <label class="check"><input type="checkbox" id="sc-auto"> Turn pages every 10 s</label>
+            <label class="check"><input type="checkbox" id="sc-short"> Short team names</label>
           </div>
-          <p class="hint" id="tb-status"></p>
           <p class="hint" id="sc-status"></p>
         </div>
       </section>
