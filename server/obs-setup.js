@@ -291,8 +291,21 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
       const have = vk ? await findCamera(replayObs, vk) : null;
       if (have) {
         const used = await mainCameraIds(...vk);
-        const opts = quick ? [] : (await deviceOptions(replayObs, vk, have.device)).map(c => (used.has(c.value) && c.value !== have.device ? { ...c, label: `${c.label} (used by the main OBS)`, disabled: true } : c));
-        add('replay', 'replay-camera', 'ok', `Clean camera: "${have.name}"`, 'Pick another device to change it.', quick ? [] : [{ ...choice('cleanCamera', 'Clean feed', opts), value: have.device }]);
+        const clash = !!have.device && used.has(have.device);
+        const opts = quick ? [] : (await deviceOptions(replayObs, vk, have.device)).map(c => (used.has(c.value) && (clash || c.value !== have.device) ? { ...c, label: `${c.label} (used by the main OBS)`, disabled: true } : c));
+        if (clash) {
+          // A capture device can only be open in one program: one of the two OBS shows black.
+          const free = opts.filter(o => o.value && !o.disabled);
+          const dev = deviceLabel({ itemValue: have.device });
+          if (quick || free.length) {
+            add('replay', 'replay-camera', 'fix', `Clean camera: "${have.name}"`, `Uses the same device as the main OBS (${dev}). A camera can only be open in one OBS at a time, so one of them shows black: pick the clean feed.`,
+              quick ? [] : [choice('cleanCamera', 'Clean feed', opts, free[0].value)]);
+          } else {
+            add('replay', 'replay-camera', 'blocked', `Clean camera: "${have.name}"`, `Uses the same device as the main OBS (${dev}). A camera can only be open in one OBS at a time, so one of them shows black. Plug in the clean feed (a second camera or capture card), then run this again.`);
+          }
+        } else {
+          add('replay', 'replay-camera', 'ok', `Clean camera: "${have.name}"`, 'Pick another device to change it.', quick ? [] : [{ ...choice('cleanCamera', 'Clean feed', opts), value: have.device }]);
+        }
         items.at(-1).source = have.name;
       } else {
         const used = vk ? await mainCameraIds(...vk) : new Set();
@@ -459,7 +472,7 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
         if (!vk) throw new Error('This OBS has no video capture source type.');
         if ((await mainCameraIds(...vk)).has(values.cleanCamera)) throw new Error('That device is already used by the main OBS. A capture device can only be open in one OBS at a time: pick the clean feed.');
         const cur = item('replay-camera');
-        if (cur.status === 'ok') {
+        if (cur.source) {
           await replayObs.call('SetInputSettings', { inputName: cur.source, inputSettings: { [vk[1]]: values.cleanCamera }, overlay: true });
           return `"${cur.source}" now uses ${deviceLabel({ itemValue: values.cleanCamera })}`;
         }

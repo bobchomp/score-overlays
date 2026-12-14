@@ -190,3 +190,31 @@ test('Desktop Audio: offered muted; a "leave it on" answer is remembered', async
   assert.equal(kept.status, 'ok', 'not offered again');
   assert.match(kept.label, /on/);
 });
+
+test('both OBS on the same camera: flagged, and the clean feed is moved to a free device', async () => {
+  const cam = { kind: 'dshow_input', settings: { video_device_id: ATEM.itemValue } };
+  const { replayObs, setup } = rig({
+    main: { scenes: { Main: ['Video Capture Device'] }, inputs: { 'Video Capture Device': cam } },
+    replay: { scenes: { Scene: ['Clean camera'] }, inputs: { 'Clean camera': structuredClone(cam) } },
+  });
+  const item = byId(await setup.inspect(), 'replay-camera');
+  assert.equal(item.status, 'fix');
+  assert.match(item.detail, /same device as the main OBS/);
+  assert.equal(item.choices[0].value, MS2109.itemValue, 'offers the free device');
+  assert.ok(item.choices[0].options.find(o => o.value === ATEM.itemValue).disabled);
+  const r = await setup.apply({});
+  assert.equal(r.failed, 0, JSON.stringify(r.results));
+  assert.equal(replayObs.st.inputs.get('Clean camera').settings.video_device_id, MS2109.itemValue, 'same source, other device');
+  assert.equal(byId(await setup.inspect(), 'replay-camera').status, 'ok');
+});
+
+test('both OBS on the only camera there is: says so, and what to plug in', async () => {
+  const cam = { kind: 'dshow_input', settings: { video_device_id: ATEM.itemValue } };
+  const { setup } = rig({
+    main: { devices: { dshow_input: [ATEM] }, scenes: { Main: ['Video Capture Device'] }, inputs: { 'Video Capture Device': cam } },
+    replay: { devices: { dshow_input: [ATEM] }, scenes: { Scene: ['Clean camera'] }, inputs: { 'Clean camera': structuredClone(cam) } },
+  });
+  const item = byId(await setup.inspect(), 'replay-camera');
+  assert.equal(item.status, 'blocked');
+  assert.match(item.detail, /Plug in the clean feed/);
+});
