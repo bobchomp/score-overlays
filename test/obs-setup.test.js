@@ -248,8 +248,12 @@ test('one camera: the main OBS shares it with the Replay OBS through its Virtual
   assert.equal(r.restartMainObs, true, 'OBS reads what its Virtual Camera sends when it starts');
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'obs-setup.json'), 'utf8')).sharedCamera, true, 'remembered for start.bat');
 
-  // still to do until OBS is reopened with its Virtual Camera sending the scene
-  assert.match(byId(await setup.inspect(), 'replay-camera').detail, /reopened once/);
+  // until OBS is reopened with its Virtual Camera sending the scene: nothing to fix here, so no fix button that
+  // comes straight back, just what to do (start.bat does it)
+  const waiting = byId(await setup.inspect(), 'replay-camera');
+  assert.equal(waiting.status, 'blocked');
+  assert.equal(waiting.restartMainObs, true);
+  assert.match(waiting.detail, /close OBS .*start\.bat/);
   vcamFile.scene = 'Clean feed';
   const after = byId(await setup.inspect(), 'replay-camera');
   assert.equal(after.status, 'ok', after.detail);
@@ -305,4 +309,31 @@ test('one camera and no Virtual Camera at all: still says to plug in the clean f
   });
   assert.equal(byId(await r.setup.inspect(), 'replay-camera').status, 'blocked');
   assert.equal(r.mainObs.st.vcamActive, false);
+});
+
+test('sizes: anything not filling the picture is flagged on either OBS and sized to fit', async () => {
+  const cam = { kind: 'dshow_input', settings: { video_device_id: ATEM.itemValue }, size: [1280, 720] };
+  const clean = { kind: 'dshow_input', settings: { video_device_id: MS2109.itemValue }, size: [1920, 1080] };
+  const { mainObs, replayObs, setup } = rig({
+    main: { scenes: { Main: ['Camera'] }, inputs: { Camera: cam } },
+    replay: { scenes: { Scene: ['Clean camera'] }, inputs: { 'Clean camera': clean } },
+  });
+  // the clean camera was sized for a smaller device: twice too big now
+  replayObs.st.transforms[replayObs.st.scenes.get('Scene')[0].sceneItemId] = { scaleX: 2, scaleY: 2 };
+  const before = await setup.inspect();
+  assert.equal(byId(before, 'main-scaling').status, 'fix', 'a 1280×720 camera at its own size only fills part of it');
+  assert.match(byId(before, 'main-scaling').detail, /"Camera" in "Main"/);
+  assert.equal(byId(before, 'replay-scaling').status, 'fix');
+  const r = await setup.apply({});
+  assert.equal(r.failed, 0, JSON.stringify(r.results));
+  const after = await setup.inspect();
+  assert.equal(byId(after, 'main-scaling').status, 'ok');
+  assert.equal(byId(after, 'replay-scaling').status, 'ok');
+  const t = Object.values(mainObs.st.transforms).find(x => x.boundsType);
+  assert.deepEqual([t.boundsWidth, t.boundsHeight, t.positionX, t.positionY], [1920, 1080, 0, 0]);
+});
+
+test("sizes: a camera that isn't open yet (no size) isn't flagged", async () => {
+  const { setup } = rig({ main: { scenes: { Main: ['Camera'] }, inputs: { Camera: { kind: 'dshow_input', settings: { video_device_id: ATEM.itemValue } } } } });
+  assert.equal(byId(await setup.inspect(), 'main-scaling').status, 'ok');
 });

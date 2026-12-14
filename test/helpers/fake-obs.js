@@ -51,7 +51,14 @@ export function fakeObs({
       const list = scene(sceneName);
       list.splice(list.findIndex(it => it.sceneItemId === sceneItemId), 1);
     },
-    SetSceneItemTransform: ({ sceneItemId, sceneItemTransform }) => { st.transforms[sceneItemId] = { ...sceneItemTransform }; },
+    SetSceneItemTransform: ({ sceneItemId, sceneItemTransform }) => { st.transforms[sceneItemId] = { ...(st.transforms[sceneItemId] || {}), ...sceneItemTransform }; },
+    // an input's size comes from its `size: [w, h]` (none: not known, e.g. a camera that isn't open)
+    GetSceneItemTransform: ({ sceneName, sceneItemId }) => {
+      const it = scene(sceneName).find(i => i.sceneItemId === sceneItemId) || fail('No scene item');
+      const [sw, sh] = st.inputs.get(it.sourceName)?.size || [0, 0];
+      const t = { positionX: 0, positionY: 0, alignment: 5, rotation: 0, scaleX: 1, scaleY: 1, boundsType: 'OBS_BOUNDS_NONE', boundsWidth: 0, boundsHeight: 0, ...(st.transforms[sceneItemId] || {}) };
+      return { sceneItemTransform: { ...t, sourceWidth: sw, sourceHeight: sh, width: sw * t.scaleX, height: sh * t.scaleY } };
+    },
     GetVirtualCamStatus: () => ({ outputActive: st.vcamActive }),
     StopVirtualCam: () => { st.vcamActive = false; },
     StartVirtualCam: () => { if (st.vcamActive) fail('Output already active.', 500); st.vcamActive = true; },

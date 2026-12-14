@@ -396,7 +396,7 @@ async function phase2(mainExe, replayExe, replaysOn, mainConfig) {
       if (it.obs !== section) { section = it.obs; say(''); say(` ${section === 'main' ? 'Main OBS' : 'Replay OBS'}`); }
       const mark = it.status === 'ok' ? '\u2713' : it.status === 'fix' ? '+' : it.status === 'off' ? '-' : '\u2717';
       say(` ${mark} ${it.label}${it.detail && it.status !== 'ok' ? `: ${it.detail}` : ''}`);
-      if (it.status === 'blocked') problems++;
+      if (it.status === 'blocked' && !(it.restartMainObs && mainExe && mainConfig)) problems++; // a restart is done below
       if (!asking(it) || !it.choices.length) continue;
       if (it.id === 'main-video') {
         say(`   Frame rate: ${FPS_OPTIONS.map((f, i) => `${i + 1}) ${f} fps`).join('   ')}`);
@@ -406,7 +406,7 @@ async function phase2(mainExe, replayExe, replaysOn, mainConfig) {
       } else Object.assign(choices, await chooseFor(it, choices, rep.items.find(i => i.id === 'main-camera')?.choices[0]?.value, setup));
     }
     const changedChoice = rep.items.some(it => it.status === 'ok' && it.choices.some(c => choices[c.key] !== undefined && choices[c.key] !== c.value));
-    if (!rep.items.some(i => i.status === 'fix') && !changedChoice) return { results: [], restartReplayObs: false, fixed: 0 };
+    if (!rep.items.some(i => i.status === 'fix') && !changedChoice) return { results: [], restartReplayObs: false, restartMainObs: rep.items.some(i => i.restartMainObs), fixed: 0 };
     const r = await setup.apply(choices);
     say('');
     for (const x of r.results) (x.ok ? fixed : bad)(`${x.label}: ${x.message}`);

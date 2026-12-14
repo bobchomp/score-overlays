@@ -20,6 +20,7 @@ const CLEAN_NAME = 'Clean camera';
 export const SHARED_SCENE = 'Clean feed';
 const PROBE_SCENE = 'Score Overlays setup (temporary)';
 const BUFFER_SEC = 20;
+const SIZE_WAIT_MS = 1000; // for a camera that's just been switched to report its size
 const VCAM_WAIT_MS = 1500; // for a Virtual Camera that's just started to show up as a camera
 
 // Video / audio capture kinds by platform, and the property that lists their devices.
@@ -213,6 +214,70 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
     return list.map(c => (c.value && used.has(c.value) && (clash || c.value !== current) ? { ...c, label: `${c.label} (used by the main OBS)`, disabled: true } : c));
   }
 
+  /** Where a scene item sits: true if it fills the canvas, false if not, null if its size isn't known yet. */
+  function fillsCanvas(t, cw, ch) {
+    const bounded = t.boundsType && t.boundsType !== 'OBS_BOUNDS_NONE';
+    const w = bounded ? t.boundsWidth : t.width, h = bounded ? t.boundsHeight : t.height;
+    if (!w || !h) return null; // e.g. a camera that isn't open, or a player with nothing loaded
+    if (t.rotation) return false;
+    const a = Number(t.alignment) || 0; // OBS: left 1, right 2, top 4, bottom 8 (none: centre)
+    const left = t.positionX - (a & 1 ? 0 : a & 2 ? w : w / 2);
+    const top = t.positionY - (a & 4 ? 0 : a & 8 ? h : h / 2);
+    const near = (x, y) => Math.abs(x - y) <= 2;
+    return near(left, 0) && near(top, 0) && near(w, cw) && near(h, ch);
+  }
+
+  /**
+   * Scene items that should fill the picture but don't. targets: [{ scene, sources: [names] }].
+   * Returns [{ scene, source, sceneItemId }].
+   */
+  async function notFilling(obs, targets) {
+    const out = [];
+    let cw = 1920, ch = 1080;
+    try { const v = await videoOf(obs); cw = v.baseWidth; ch = v.baseHeight; } catch {}
+    for (const { scene, sources } of targets) {
+      for (const it of await sceneItems(obs, scene)) {
+        if (!sources.includes(it.sourceName)) continue;
+        let t = null;
+        try { t = (await obs.call('GetSceneItemTransform', { sceneName: scene, sceneItemId: it.sceneItemId })).sceneItemTransform; } catch {}
+        if (t && fillsCanvas(t, cw, ch) === false) out.push({ scene, source: it.sourceName, sceneItemId: it.sceneItemId });
+      }
+    }
+    return out;
+  }
+
+  /** Make scene items fill the picture (keeping their shape: bars if it isn't 16:9). */
+  async function fill(obs, list) {
+    let cw = 1920, ch = 1080;
+    try { const v = await videoOf(obs); cw = v.baseWidth; ch = v.baseHeight; } catch {}
+    for (const { scene, sceneItemId } of list) {
+      await obs.call('SetSceneItemTransform', { sceneName: scene, sceneItemId, sceneItemTransform: { positionX: 0, positionY: 0, alignment: 5, rotation: 0, boundsType: 'OBS_BOUNDS_SCALE_INNER', boundsAlignment: 0, boundsWidth: cw, boundsHeight: ch } });
+    }
+  }
+
+  /** What should fill the picture in the main OBS: its camera, the graphics, the Replay Player. */
+  async function mainFillTargets() {
+    const names = getNames();
+    const live = await findLiveScene(mainObs, names.scene);
+    if (!live?.exists) return [];
+    const cam = await mainCamera();
+    const graphics = await overlaySources(mainObs);
+    const t = [{ scene: live.name, sources: [...graphics, ...(cam ? [cam.name] : [])] }];
+    if (live.names.includes(names.scene)) t.push({ scene: names.scene, sources: [...graphics, names.player] });
+    if (live.names.includes(SHARED_SCENE) && cam) t.push({ scene: SHARED_SCENE, sources: [cam.name] });
+    return t;
+  }
+
+  /** What should fill the picture in the Replay OBS: the clean camera, in whichever scenes it's in. */
+  async function replayFillTargets(replayObs) {
+    const vk = pick(await kindsOf(replayObs), VIDEO_KINDS);
+    const cam = vk ? await findCamera(replayObs, vk) : null;
+    if (!cam) return [];
+    return (await sceneNames(replayObs)).names.map(scene => ({ scene, sources: [cam.name] }));
+  }
+
+  const fillText = list => list.map(x => `"${x.source}" in "${x.scene}"`).join(', ');
+
   /** The main OBS's camera (in the live scene), or null. */
   async function mainCamera() {
     if (!mainObs.status.connected) return null;
@@ -221,19 +286,21 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
     return vk && live?.exists ? findCamera(mainObs, vk, live.name) : null;
   }
 
-  /** What's still missing for the main OBS to share its camera with the Replay OBS (empty: all there). */
+  /**
+   * What's still missing for the main OBS to share its camera with the Replay OBS: missing (fixable here) and
+   * restart (OBS must be reopened, which only start.bat can do).
+   */
   async function sharingMissing() {
-    if (!mainObs.status.connected) return ["the main OBS isn't connected"];
+    if (!mainObs.status.connected) return { missing: ["the main OBS isn't connected"], restart: false };
     const cam = await mainCamera();
-    if (!cam) return ['the main OBS has no camera yet'];
+    if (!cam) return { missing: ['the main OBS has no camera yet'], restart: false };
     const missing = [];
     const inScene = (await sceneItems(mainObs, SHARED_SCENE)).map(it => it.sourceName);
     if (inScene.length !== 1 || inScene[0] !== cam.name) missing.push(`the "${SHARED_SCENE}" scene in the main OBS`);
     let active = false;
     try { active = !!(await mainObs.call('GetVirtualCamStatus')).outputActive; } catch {}
     if (!active) missing.push('its Virtual Camera running');
-    if (mainVcamScene && mainVcamScene() !== SHARED_SCENE) missing.push(`its Virtual Camera sending "${SHARED_SCENE}" (OBS has to be reopened once)`);
-    return missing;
+    return { missing, restart: !!mainVcamScene && mainVcamScene() !== SHARED_SCENE };
   }
 
   /** Share the main OBS camera: a scene with just the camera, sent by its Virtual Camera. */
@@ -245,10 +312,7 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
     for (const it of items_) if (it.sourceName !== cam.name) await mainObs.call('RemoveSceneItem', { sceneName: SHARED_SCENE, sceneItemId: it.sceneItemId });
     if (!items_.some(it => it.sourceName === cam.name)) {
       const { sceneItemId } = await mainObs.call('CreateSceneItem', { sceneName: SHARED_SCENE, sourceName: cam.name });
-      // fill the picture whatever the camera's resolution
-      try {
-        await mainObs.call('SetSceneItemTransform', { sceneName: SHARED_SCENE, sceneItemId, sceneItemTransform: { positionX: 0, positionY: 0, alignment: 5, boundsType: 'OBS_BOUNDS_SCALE_INNER', boundsAlignment: 0, boundsWidth: 1920, boundsHeight: 1080 } });
-      } catch {}
+      try { await fill(mainObs, [{ scene: SHARED_SCENE, sceneItemId }]); } catch {} // whatever the camera's resolution
     }
     try { await mainObs.call('StartVirtualCam'); } catch (err) {
       let active = false;
@@ -369,6 +433,12 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
       }
     }
 
+    if (mainObs.status.connected) {
+      const bad = await notFilling(mainObs, await mainFillTargets());
+      add('main', 'main-scaling', bad.length ? 'fix' : 'ok', 'Everything fills the picture',
+        bad.length ? `Not filling the picture: ${fillText(bad)}. Will be sized to fit.` : 'Camera, graphics and Replay Player');
+    }
+
     // ---- Replay OBS
     if (!replayObs) {
       add('replay', 'replay-off', 'off', 'Replays turned off', 'Turn them on in Settings → Replays to set up the Replay OBS.');
@@ -382,10 +452,14 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
       if (have && isVcam(have.device)) {
         // one camera, shared by the main OBS through its Virtual Camera
         const opts = quick ? [] : await cleanOptions(replayObs, vk, have.device, await mainCameraIds(...vk));
-        const missing = await sharingMissing();
-        add('replay', 'replay-camera', missing.length ? 'fix' : 'ok', `Clean camera: "${have.name}"`,
-          missing.length ? `Shared from the main OBS camera. Still needs ${missing.join(' and ')}.` : `Shared from the main OBS camera ("${SHARED_SCENE}" scene, through its Virtual Camera). Pick another device to change it.`,
-          quick ? [] : [{ ...choice('cleanCamera', 'Clean feed', opts), value: have.device }]);
+        const { missing, restart } = await sharingMissing();
+        const c = quick ? [] : [{ ...choice('cleanCamera', 'Clean feed', opts), value: have.device }];
+        if (missing.length) add('replay', 'replay-camera', 'fix', `Clean camera: "${have.name}"`, `Shared from the main OBS camera. Still needs ${missing.join(' and ')}.`, c);
+        else if (restart) {
+          // nothing to fix from here: OBS reads what its Virtual Camera sends when it starts
+          add('replay', 'replay-camera', 'blocked', `Clean camera: "${have.name}"`, `Shared from the main OBS camera. To finish, close OBS (File → Exit) and open start.bat: OBS only picks up what its Virtual Camera sends ("${SHARED_SCENE}", the camera without graphics) when it starts.`, c);
+          items.at(-1).restartMainObs = true;
+        } else add('replay', 'replay-camera', 'ok', `Clean camera: "${have.name}"`, `Shared from the main OBS camera ("${SHARED_SCENE}" scene, through its Virtual Camera). Pick another device to change it.`, c);
         items.at(-1).source = have.name;
       } else if (have) {
         const used = await mainCameraIds(...vk);
@@ -430,6 +504,9 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
       if (waiting) add('replay', 'replay-buffer', 'blocked', `Replay Buffer: ${BUFFER_SEC} s`, 'Turned on, but OBS only starts it after a restart: close the Replay OBS and open it again.');
       else add('replay', 'replay-buffer', problems.length ? 'fix' : 'ok', `Replay Buffer: ${BUFFER_SEC} s, same frame rate as the main OBS`,
         problems.length ? `${problems.join(' · ')}. Will save to ${replayFolder}.` : `Saving to ${b.folder} · running`);
+      const bad = await notFilling(replayObs, await replayFillTargets(replayObs));
+      add('replay', 'replay-scaling', bad.length ? 'fix' : 'ok', 'Clean camera fills the picture',
+        bad.length ? `Not filling the picture: ${fillText(bad)}. Will be sized to fit.` : 'Sized to fit');
     }
     return { items, toFix: items.filter(i => i.status === 'fix').length };
   }
@@ -453,14 +530,14 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
     remember(values);
     const results = [];
     let restartReplayObs = false;
-    let restartMainObs = false;
+    let restartMainObs = report.items.some(i => i.restartMainObs);
     const step = async (id, label, fn) => {
       try { const message = await fn(); results.push({ id, label, ok: true, message: message || 'Done' }); }
       catch (err) { results.push({ id, label, ok: false, message: err.message }); }
     };
     const item = id => report.items.find(i => i.id === id);
     // an item that's fine but had a different option picked (e.g. another camera)
-    const changed = id => { const it = item(id); return !!it && it.status === 'ok' && it.choices.some(c => values[c.key] !== c.value); };
+    const changed = id => { const it = item(id); return !!it && (it.status === 'ok' || it.restartMainObs) && it.choices.some(c => values[c.key] !== c.value); };
     const names = getNames();
 
     // main OBS video (also when only the frame rate was changed)
@@ -594,15 +671,19 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
         remember({ sharedCamera: shared });
         const what = shared ? 'the main OBS camera' : deviceLabel({ itemValue: values.cleanCamera });
         const cur = item('replay-camera');
+        const fitClean = async () => { try { await fill(replayObs, await notFilling(replayObs, await replayFillTargets(replayObs))); } catch {} };
         if (cur.source) {
           let old = '';
           try { old = String((await replayObs.call('GetInputSettings', { inputName: cur.source })).inputSettings?.[vk[1]] || ''); } catch {}
           await replayObs.call('SetInputSettings', { inputName: cur.source, inputSettings: { [vk[1]]: values.cleanCamera }, overlay: true });
           if (old && old !== values.cleanCamera) await reopenMainCamera(old, vk);
+          await new Promise(r => setTimeout(r, SIZE_WAIT_MS)); // the new device's size is known once it's open
+          await fitClean();
           return `"${cur.source}" now uses ${what}${note}`;
         }
         const { program } = await sceneNames(replayObs);
-        await replayObs.call('CreateInput', { sceneName: program, inputName: CLEAN_NAME, inputKind: vk[0], inputSettings: { [vk[1]]: values.cleanCamera } });
+        const { sceneItemId } = await replayObs.call('CreateInput', { sceneName: program, inputName: CLEAN_NAME, inputKind: vk[0], inputSettings: { [vk[1]]: values.cleanCamera } });
+        try { await fill(replayObs, [{ scene: program, sceneItemId }]); } catch {}
         return `Added to "${program}"${shared ? '' : ` (${what})`}${note}`;
       });
     }
@@ -641,6 +722,21 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
           try { await replayObs.call('StartReplayBuffer'); done.push('started'); } catch (err) { if (!/active|already/i.test(err.message)) throw err; }
         }
         return done.join(', ') + (restartReplayObs ? '. Close and reopen the Replay OBS to finish.' : '');
+      });
+    }
+
+    if (mainObs.status.connected && item('main-scaling')?.status === 'fix') {
+      await step('main-scaling', 'Fills the picture', async () => {
+        const bad = await notFilling(mainObs, await mainFillTargets());
+        await fill(mainObs, bad);
+        return bad.length ? `Sized to fit: ${fillText(bad)}` : 'Already fine';
+      });
+    }
+    if (replayObs?.status.connected && item('replay-scaling')?.status === 'fix') {
+      await step('replay-scaling', 'Clean camera fills the picture', async () => {
+        const bad = await notFilling(replayObs, await replayFillTargets(replayObs));
+        await fill(replayObs, bad);
+        return bad.length ? `Sized to fit: ${fillText(bad)}` : 'Already fine';
       });
     }
 
