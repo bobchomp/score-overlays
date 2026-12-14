@@ -6,6 +6,7 @@ the graphics, and you control everything from the dock in a browser, on a tablet
 - **New PC?** Follow [SETUP.md](SETUP.md).
 - **Match day?** Use [MATCHDAY.md](MATCHDAY.md).
 - **Instant replays:** [REPLAYS.md](REPLAYS.md).
+- **Privacy:** [PRIVACY.md](PRIVACY.md).
 
 **Graphics:** scorebug (clock, added time, red cards, aggregate), GOAL! sting, scorers, cards, subs, kick-off /
 half-time / full-time boards, lineups on a pitch, text lower thirds, penalty shootout, other scores and league tables.

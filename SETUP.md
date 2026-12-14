@@ -69,8 +69,7 @@ That's it. Before each match, follow [MATCHDAY.md](MATCHDAY.md).
 
 Do steps 1 to 4 on the new PC. Then, in the dock on the **old** PC, use **Settings → General → Match & data → ⬇
 Export settings…** and choose a password. Copy the file across, and on the new PC use **⬆ Import settings…** with
-that password. Your teams, badges, theme,
-options, match and remote access come across. Run `update.bat` once more if you use remote access.
+that password. Your teams, badges, theme, options, match and remote access come across. Run `update.bat` once more if you use remote access.
 
 Only run the server on one PC at a time if you use remote access.
 
