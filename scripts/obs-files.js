@@ -67,6 +67,12 @@ export function iniSet(text, section, key, value) {
   return bom + lines.join(nl) + nl;
 }
 
+/** Same folder? OBS may save a path with doubled backslashes (C:\\\\Users\\\\…), so any run of slashes counts as one. */
+export function samePath(a, b) {
+  const norm = p => String(p || '').replace(/[\\/]+/g, '\\').replace(/\\$/, '').toLowerCase();
+  return norm(a) === norm(b);
+}
+
 /**
  * The Replay OBS's profile (basic.ini): Replay Buffer on, 20 s, saving to the replay folder
  * (the Recordings folder in the Score Overlays folder).
@@ -78,7 +84,7 @@ export function replayProfile(text, folder, seconds = 20, encoder = null) {
   const on = String(iniGet(text, cat, 'RecRB')).toLowerCase() === 'true';
   const secs = Number(iniGet(text, cat, 'RecRBTime')) || 0;
   const pathKey = mode === 'Advanced' ? 'RecFilePath' : 'FilePath';
-  const sameFolder = String(iniGet(text, cat, pathKey) || '').replace(/[\\/]+$/, '').toLowerCase() === folder.replace(/[\\/]+$/, '').toLowerCase();
+  const sameFolder = samePath(iniGet(text, cat, pathKey), folder);
   // Simple mode: the buffer uses the stream encoder, so put it on the graphics card (the main OBS is encoding too).
   const enc = encoder && mode !== 'Advanced' ? [['StreamEncoder', encoder], ['RecEncoder', encoder], ['RecQuality', 'Stream'], ['VBitrate', String(REPLAY_BITRATE)]]
     .filter(([k, v]) => (iniGet(text, cat, k) ?? '') !== v) : [];
@@ -148,8 +154,7 @@ export function mainProfilePlan(text, { encoder, hq, folder }, declined = {}) {
   want('Video.AutoRemux', 'Also make an MP4 when recording stops', get('Video', 'AutoRemux', 'false'), 'true',
     [['Video', 'AutoRemux', 'true']], v => (v === 'true' ? 'yes' : 'no'));
   const path = get('SimpleOutput', 'FilePath', '');
-  const norm = p => String(p).replace(/[\\/]+$/, '').toLowerCase();
-  if (norm(path) !== norm(folder)) want('SimpleOutput.FilePath', 'Recording folder', path || 'Videos', folder, [['SimpleOutput', 'FilePath', folder]]);
+  if (!samePath(path, folder)) want('SimpleOutput.FilePath', 'Recording folder', path || 'Videos', folder, [['SimpleOutput', 'FilePath', folder]]);
   want('Audio.SampleRate', 'Sound sample rate', get('Audio', 'SampleRate', '48000'), '48000', [['Audio', 'SampleRate', '48000']], v => `${Number(v) / 1000} kHz`);
   return { advanced: false, changes };
 }

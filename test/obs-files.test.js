@@ -96,3 +96,12 @@ test('Virtual Camera: which scene it sends, read and written in the scene collec
   assert.equal(writeVcamScene(dir, 'Clean feed'), true);
   assert.equal(readVcamScene(dir), 'Clean feed');
 });
+
+test('a folder OBS saved with doubled backslashes counts as the same folder (not asked again)', () => {
+  const folder = 'C:\\Users\\me\\Desktop\\score-overlays\\Recordings\\Full matches';
+  const text = `[SimpleOutput]\r\nFilePath=${folder.replaceAll('\\', '\\\\')}\r\n`;
+  const plan = mainProfilePlan(text, { encoder: 'qsv', hq: false, folder });
+  assert.ok(!plan.changes.some(c => c.key === 'SimpleOutput.FilePath'), JSON.stringify(plan.changes));
+  const replay = `[SimpleOutput]\r\nRecRB=true\r\nRecRBTime=20\r\nFilePath=C:\\\\Score\\\\Recordings\\\\\r\n`;
+  assert.equal(replayProfile(replay, 'C:\\Score\\Recordings').changed, false);
+});
