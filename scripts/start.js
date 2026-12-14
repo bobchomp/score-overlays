@@ -39,7 +39,11 @@ const sharedCamera = () => (readJson(SETUP_FILE, {}) || {}).sharedCamera === tru
 const mainArgs = () => (sharedCamera() ? ['--startvirtualcam'] : []);
 const SETUP_FILE = path.join(DATA_DIR, 'obs-setup.json');
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-const say = (s = '') => console.log(s);
+// Everything shown here is also saved to data/start-log.txt (the last run only), to look back at afterwards.
+const LOG_FILE = path.join(DATA_DIR, 'start-log.txt');
+try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(LOG_FILE, `start.bat ${new Date().toLocaleString()}\n`); } catch {}
+const logLine = s => { try { fs.appendFileSync(LOG_FILE, `${s}\n`); } catch {} };
+const say = (s = '') => { console.log(s); logLine(s); };
 const ok = s => say(` \u2713 ${s}`);
 const fixed = s => say(` + ${s}`);
 const bad = s => { problems++; say(` \u2717 ${s}`); };
@@ -78,6 +82,7 @@ const isRunning = exe => runningObs().includes(exe.toLowerCase());
 
 async function ask(q, def = '') {
   const a = (await rl.question(`   ${q}${def ? ` [${def}]` : ''}: `)).trim();
+  logLine(`   ${q}: ${a || `(Enter) ${def}`}`);
   return a || def;
 }
 async function waitClosed(exe, what) {
@@ -285,6 +290,7 @@ async function askWatching(q, def, check) {
     }, WATCH_MS);
     try {
       const a = (await rl.question(`   ${q}${def ? ` [${def}]` : ''}: `, { signal: ac.signal })).trim();
+      logLine(`   ${q}: ${a || `(Enter) ${def}`}`);
       return { answer: a || def };
     } catch (err) {
       if (!changed) throw err;
@@ -524,4 +530,4 @@ async function main() {
   process.exit(0);
 }
 
-main().catch(err => { console.error(`\n Stopped: ${err.message}`); rl.close(); process.exit(1); });
+main().catch(err => { console.error(`\n Stopped: ${err.message}`); logLine(`Stopped: ${err.stack || err.message}`); rl.close(); process.exit(1); });
