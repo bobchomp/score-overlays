@@ -38,11 +38,24 @@ export function createAuth(pin) {
  */
 export function clientIp(req) {
   const remote = req.socket?.remoteAddress || '';
-  const local = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
   const cf = req.headers?.['cf-connecting-ip'];
-  return local && cf ? `cf:${String(cf).trim()}` : remote || 'unknown';
+  return isLocal(remote) && cf ? `cf:${String(cf).trim()}` : remote || 'unknown';
 }
 
+/**
+ * Did this request come in through the Cloudflare tunnel (from the internet)? Those visitors need the PIN even
+ * to read the match, so squads and events aren't open to anyone who finds the address. OBS and devices on the
+ * Wi-Fi don't.
+ */
+export function viaTunnel(req) {
+  return isLocal(req.socket?.remoteAddress || '') && !!req.headers?.['cf-connecting-ip'];
+}
+
+function isLocal(ip) {
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+}
+
+/** The PIN comes in a header, never in the address (addresses end up in logs). */
 export function pinFromRequest(req) {
-  return req.get('x-pin') || req.query.pin || req.body?.pin || '';
+  return req.get('x-pin') || req.body?.pin || '';
 }

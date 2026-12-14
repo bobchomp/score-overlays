@@ -791,10 +791,6 @@ function render() {
     $('ev-count').textContent = evs.length ? `(${evs.length})` : '';
   }
 
-  // exports carry the PIN as a query param because downloads can't send headers
-  const pin = encodeURIComponent(getPin());
-  $('export-json').href = `/api/export.json?pin=${pin}`;
-  $('export-csv').href = `/api/export.csv?pin=${pin}`;
 }
 
 function updateClock() {

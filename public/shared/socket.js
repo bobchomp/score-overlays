@@ -2,8 +2,11 @@
 // Also estimates the offset between this device's clock and the server's, so the
 // match clock is identical on every screen even if a phone's clock is wrong.
 
+import { getPin } from '/shared/pin.js';
+
 export class MatchSocket {
-  constructor({ role = 'overlay', page = 'page', pin = '', onState, onStatus, onAuth } = {}) {
+  // The PIN this device remembers: the dock needs it, and through remote access every page does.
+  constructor({ role = 'overlay', page = 'page', pin = getPin(), onState, onStatus, onAuth } = {}) {
     this.role = role;
     this.page = page;     // 'overlay', 'overlay-preview', 'dock', 'setup' (shown in the health check)
     this.build = null;    // version of the page files this page was loaded with

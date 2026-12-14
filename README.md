@@ -54,39 +54,18 @@ changing it.
 | Setting | What it is |
 | --- | --- |
 | `PORT` | The port the server uses (e.g. 3080) |
-| `CONTROL_PIN` | The PIN for the dock and Stream Deck |
+| `CONTROL_PIN` | The PIN for the dock |
 | `OBS_…`, `REPLAY_OBS_…` | OBS WebSocket ports and passwords (`setup-obs.bat` fills these in) |
-| `STREAM_DECK_API` | `on` to allow Stream Deck / Companion |
 | `CLOUDFLARE_TUNNEL_TOKEN`, `PUBLIC_URL` | Remote access ([SETUP.md](SETUP.md#remote-access-optional)) |
 
 ## Backup and moving to another PC
 
-**Settings → General → Match & data → ⬇ Export settings** saves one file with your teams, badges, theme, options,
-replay settings, the current match and the remote access key. **⬆ Import settings…** on the other PC loads it.
+**Settings → General → Match & data → ⬇ Export settings…** saves one file with your teams, badges, theme, options,
+replay settings, the current match and the remote access key. It's locked with a password you choose, so nobody
+can read it without that. **⬆ Import settings…** on the other PC asks for the password and loads it. Delete the file
+once it's imported.
 
-The PIN and OBS passwords aren't in the file. Keep the file private anyway: the remote access key works like a
-password.
-
-## Stream Deck / Bitfocus Companion
-
-Add `STREAM_DECK_API=on` to `.env` and restart. Then send **POST** requests with the PIN (`X-Pin` header or `?pin=…`),
-e.g. `http://192.168.1.20:3080/api/goal/home?pin=1234`.
-
-| Endpoint | Does |
-| --- | --- |
-| `/api/goal/home` · `/api/goal/away` · `/api/goal/home/remove` | Goal / remove last goal |
-| `/api/clock/toggle` · `/start` · `/pause` · `/reset` | Clock |
-| `/api/period/2H` | Period (`PRE 1H HT 2H FT ET1 ET2 PEN`) |
-| `/api/added-time/3` · `/api/added-time/show` · `/hide` | Added time |
-| `/api/queue/show` · `/api/queue/clear` | Play / clear the cards & subs waiting to show |
-| `/api/board/HT` · `/api/lineup/home` | Toggle a board (`KO HT FT`) / lineup |
-| `/api/scorebug/toggle` · `/api/scorebug/clock/toggle` · `/api/hide-all` · `/api/undo` | |
-| `/api/pens/home/scored` · `/api/pens/away/missed` · `/api/pens/toggle` | Penalty shootout |
-| `/api/replay/now` · `/slow` · `/mark?tag=Goal` · `/abort` · `/play-all` | Replays |
-| `/api/scene/<name>` | Switch OBS scene |
-| `/api/action` | Any action, JSON body `{ "action": "card.add", "payload": { … } }` |
-
-`GET /api/export.csv?pin=…`, `/api/export.json` and `/api/health?pin=…` give the event log and the pre-match check.
+The PIN and OBS passwords aren't in the file: set those on each PC.
 
 ## Troubleshooting
 

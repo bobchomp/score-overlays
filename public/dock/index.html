@@ -292,14 +292,14 @@
           Undo brings it back. The demo plays a pretend match and puts yours back after.</p>
         <div class="sec-t">Exports &amp; backup</div>
         <div class="row wrap tools-row">
-          <a class="btn small" id="export-json" href="#" download>Match report (JSON)</a>
-          <a class="btn small" id="export-csv" href="#" download>Match report (CSV)</a>
-          <a class="btn small" id="backup-export" href="#" download>⬇ Export settings</a>
+          <button class="btn small" id="export-json">Match report (JSON)</button>
+          <button class="btn small" id="export-csv">Match report (CSV)</button>
+          <button class="btn small" id="backup-export">⬇ Export settings…</button>
           <button class="btn small" id="backup-import">⬆ Import settings…</button>
           <input type="file" id="backup-file" accept=".json,application/json" hidden>
         </div>
         <p class="hint">Export settings: one file with your teams, squads, badges, theme, options, replay settings, the current
-          match and remote access (Cloudflare). It includes the remote-access key, so <b>keep the file private</b>. The PIN and
+          match and remote access (Cloudflare), locked with a password you choose. The PIN and
           OBS connection settings (in <code>.env</code>) aren't included: set those once on each device.</p>
       </section>
     </div>

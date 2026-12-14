@@ -9,7 +9,7 @@ import { loadEnv, loadTheme, loadObsConfig, themeCss, PUBLIC_DIR, DATA_DIR, setE
 import { Store } from './store.js';
 import { ObsLink } from './obs.js';
 import { Demo } from './demo.js';
-import { createAuth, clientIp } from './auth.js';
+import { createAuth, clientIp, viaTunnel } from './auth.js';
 import { Tunnel, tunnelPidFile } from './tunnel.js';
 import { legacyScripts } from './legacy.js';
 import { Scores } from './scores.js';
@@ -141,7 +141,7 @@ app.get('/theme.css', (req, res) => {
 });
 
 app.use('/api', createApi({
-  store, obs, auth, demo, snapshot, replays, health, streamDeck: env.streamDeckApi, commit: COMMIT,
+  store, auth, demo, snapshot, replays, health, commit: COMMIT,
   remote: { get: () => ({ token: env.tunnel.token, publicUrl: env.tunnel.publicUrl }), set: r => { setEnvValues({ CLOUDFLARE_TUNNEL_TOKEN: r.token, PUBLIC_URL: r.publicUrl }); restartTunnel(r); } },
   onThemeChange() { theme = loadTheme(); themeRev = Date.now(); broadcastState(); },
 }));
@@ -182,6 +182,7 @@ wss.on('connection', (ws, req) => {
   ws.isAlive = true;
   ws.authed = false;
   ws.ip = clientIp(req);
+  ws.tunnel = viaTunnel(req);
   ws.on('pong', () => { ws.isAlive = true; });
 
   ws.on('message', async raw => {
@@ -190,13 +191,15 @@ wss.on('connection', (ws, req) => {
 
     switch (msg.type) {
       case 'hello': {
-        ws.hello = true;
         ws.role = msg.role === 'control' ? 'control' : 'overlay';
-        if (ws.role === 'control') {
+        // The dock always needs the PIN. Through the tunnel, every page needs it even to see the match.
+        if (ws.role === 'control' || ws.tunnel) {
           const r = auth.check(msg.pin, ws.ip);
           ws.authed = r.ok;
           send(ws, { type: 'auth', ok: r.ok, error: r.error });
+          if (!r.ok && ws.tunnel) { ws.hello = false; break; }
         }
+        ws.hello = true;
         send(ws, { type: 'state', ...snapshot() });
         break;
       }

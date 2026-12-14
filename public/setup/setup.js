@@ -32,6 +32,9 @@ async function api(method, url, body, headers = {}) {
   return json;
 }
 
+// Reads carry the PIN too: through remote access every request needs it.
+const get = url => fetch(url, { headers: { 'X-Pin': getPin() } }).then(r => r.json());
+
 const action = (name, payload) => api('POST', '/api/action', { action: name, payload });
 
 function showPin(error) {
@@ -55,7 +58,7 @@ async function checkPin() {
 }
 
 async function loadData() {
-  const [teams, logos, fonts, theme] = await Promise.all(['/api/teams', '/api/logos', '/api/fonts', '/api/theme'].map(u => fetch(u).then(r => r.json())));
+  const [teams, logos, fonts, theme] = await Promise.all(['/api/teams', '/api/logos', '/api/fonts', '/api/theme'].map(u => get(u)));
   Object.assign(data, { teams, logos, fonts, theme });
 }
 
@@ -69,7 +72,7 @@ function uploadImage(nameHint) {
       if (!file) return resolve(null);
       try {
         const r = await api('POST', `/api/upload?name=${encodeURIComponent(nameHint || file.name)}`, file, { 'Content-Type': file.type });
-        data.logos = await fetch('/api/logos').then(x => x.json());
+        data.logos = await get('/api/logos');
         toast('Image uploaded');
         resolve(r.url);
       } catch (err) { toast(err.message, true); resolve(null); }
@@ -373,7 +376,7 @@ const teamSaver = new Autosaver({
   save: async t => {
     if (!t.short.trim()) t.short = t.name.replace(/[^a-z]/gi, '').slice(0, 3).toUpperCase();
     const r = await api('POST', '/api/teams', t);
-    data.teams = await fetch('/api/teams').then(x => x.json());
+    data.teams = await get('/api/teams');
     renderTeamList();
     const nums = r.team.squad.filter(p => p.number != null).map(p => p.number);
     const dup = nums.find((n, i) => nums.indexOf(n) !== i);
@@ -485,7 +488,7 @@ async function saveTeam() {
 }
 
 async function refreshTeams() {
-  data.teams = await fetch('/api/teams').then(r => r.json());
+  data.teams = await get('/api/teams');
   renderTeamList();
   if (form) for (const s of ['home', 'away']) renderSide(s);
 }

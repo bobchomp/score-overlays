@@ -2,7 +2,8 @@
 //
 // In the file: teams (squads, colours, managers, formations), every badge image, the theme, the dock's options,
 // the replay settings, the current match, and the remote-access (Cloudflare tunnel) key and address. Left out:
-// the PIN and the OBS passwords, which are set once per device. Because of the tunnel key, keep the file private.
+// the PIN and the OBS passwords, which are set once per device. The file is locked with a password chosen at export
+// (AES-256-GCM, key from scrypt), because it holds player names and the tunnel key.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -38,6 +39,46 @@ export function exportBackup({ store, replays, commit = null, remote = null }) {
     remote: remote?.token ? { tunnelToken: remote.token, publicUrl: remote.publicUrl || '' } : null,
     logos,
   };
+}
+
+export const LOCKED_KIND = 'score-overlays-backup-locked';
+const MIN_PASSWORD = 6;
+const SCRYPT = { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+
+/** Lock a backup with a password. The result is what goes in the file. */
+export function lockBackup(backup, password) {
+  password = String(password ?? '');
+  if (password.length < MIN_PASSWORD) throw new Error(`Choose a password of at least ${MIN_PASSWORD} characters`);
+  const salt = crypto.randomBytes(16);
+  const iv = crypto.randomBytes(12);
+  const key = crypto.scryptSync(password, salt, 32, SCRYPT);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const data = Buffer.concat([cipher.update(JSON.stringify(backup), 'utf8'), cipher.final()]);
+  return {
+    kind: LOCKED_KIND,
+    version: 1,
+    exportedAt: backup.exportedAt,
+    salt: salt.toString('base64'),
+    iv: iv.toString('base64'),
+    tag: cipher.getAuthTag().toString('base64'),
+    data: data.toString('base64'),
+  };
+}
+
+/** Open a locked backup with its password. Files from before backups were locked pass straight through. */
+export function unlockBackup(file, password) {
+  if (file?.kind !== LOCKED_KIND) return file;
+  const fail = msg => Object.assign(new Error(msg), { locked: true });
+  if (!password) throw fail('This file is locked. Enter the password it was exported with.');
+  try {
+    const key = crypto.scryptSync(String(password), Buffer.from(file.salt, 'base64'), 32, SCRYPT);
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(file.iv, 'base64'));
+    decipher.setAuthTag(Buffer.from(file.tag, 'base64'));
+    const text = Buffer.concat([decipher.update(Buffer.from(file.data, 'base64')), decipher.final()]).toString('utf8');
+    return JSON.parse(text);
+  } catch {
+    throw fail('Wrong password, or the file is damaged.');
+  }
 }
 
 /** What's in a backup, for the "are you sure?" step. */

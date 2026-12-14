@@ -383,7 +383,7 @@ export class Replays extends EventEmitter {
     return { ok: true, clip };
   }
 
-  /** Goal logged from the Stream Deck / HTTP: save a clip named "<team> <n>". Never throws. */
+  /** Save a clip for a goal, named "<team> <n>". Never throws. */
   async goalClip(label, eventId) {
     if (!this.settings.autoGoalClip || this.saveBlockedReason()) return null;
     try {

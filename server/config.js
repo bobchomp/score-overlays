@@ -37,7 +37,6 @@ export function loadEnv() {
       publicUrl: String(process.env.PUBLIC_URL || '').trim().replace(/\/+$/, ''),
       binary: String(process.env.CLOUDFLARED_PATH || '').trim(),
     },
-    streamDeckApi: /^(1|on|true|yes)$/i.test(String(process.env.STREAM_DECK_API || '').trim()),
     obs: {
       host: process.env.OBS_HOST || '127.0.0.1',
       port: Number(process.env.OBS_PORT) || 4455,

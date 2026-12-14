@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Store } from '../server/store.js';
-import { exportBackup, importBackup, describeBackup } from '../server/backup.js';
+import { exportBackup, importBackup, describeBackup, lockBackup, unlockBackup } from '../server/backup.js';
 import { LOGOS_DIR, DATA_DIR, TEAMS_DIR, saveTeam, loadTeam, deleteTeam, listTeams, loadTheme } from '../server/config.js';
 
 // This test uses the app's real teams/badges/theme folders, so it cleans up after itself.
@@ -90,4 +90,18 @@ test('export → import round trip: teams, badges, theme, options, replay settin
 test('a file that isn\'t a settings backup is refused', () => {
   assert.throws(() => describeBackup({ hello: 1 }), /isn't a Score Overlays settings file/);
   assert.throws(() => describeBackup({ kind: 'score-overlays-backup', version: 9 }), /newer version/);
+});
+
+test('the exported file is locked: no names or keys readable without the password', () => {
+  const backup = { kind: 'score-overlays-backup', version: 1, exportedAt: '2026-12-14T10:00:00Z',
+    teams: [{ name: 'Backup Athletic', squad: [{ name: 'Sam Striker' }] }], remote: { tunnelToken: 'tunnel-secret' } };
+  const file = lockBackup(backup, 'kickoff1');
+  const text = JSON.stringify(file);
+  for (const s of ['Backup Athletic', 'Sam Striker', 'tunnel-secret']) assert.ok(!text.includes(s), `${s} is hidden`);
+  assert.deepEqual(unlockBackup(file, 'kickoff1'), backup);
+  assert.throws(() => unlockBackup(file, 'wrong-one'), /Wrong password/);
+  assert.throws(() => unlockBackup(file, ''), /locked/);
+  assert.throws(() => lockBackup(backup, '12345'), /at least 6/);
+  // Files exported before backups were locked still import.
+  assert.equal(unlockBackup(backup, ''), backup);
 });

@@ -68,7 +68,8 @@ That's it. Before each match, follow [MATCHDAY.md](MATCHDAY.md).
 ## Moving from another PC
 
 Do steps 1 to 4 on the new PC. Then, in the dock on the **old** PC, use **Settings → General → Match & data → ⬇
-Export settings**. Copy the file across, and on the new PC use **⬆ Import settings…**. Your teams, badges, theme,
+Export settings…** and choose a password. Copy the file across, and on the new PC use **⬆ Import settings…** with
+that password. Your teams, badges, theme,
 options, match and remote access come across. Run `update.bat` once more if you use remote access.
 
 Only run the server on one PC at a time if you use remote access.
@@ -93,7 +94,8 @@ domain on a free Cloudflare account. Nothing is opened on your router.
    CLOUDFLARE_TUNNEL_TOKEN=the token
    PUBLIC_URL=https://score.yourdomain.co.uk
    ```
-   Remote access now starts and stops with the app.
+   Remote access now starts and stops with the app. Through this address, every page needs the PIN, even just to
+   see the match.
 4. **Lock it to you (recommended).** **Zero Trust → Access → Applications → Add an application → Self-hosted**, same
    address, policy **Allow → Emails → your email**. Anyone else is stopped before the PIN screen.
 5. **Offline page (optional).** When the PC is off, the address shows a Cloudflare error. To show *Match Control is
