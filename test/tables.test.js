@@ -85,3 +85,12 @@ test('the league table shown with the leagues picked in the pop-up (remembered f
   assert.ok(!store.state.graphics.table.visible);
   assert.deepEqual(store.state.graphics.table.leagues, ['premier-league', 'scottish-league-two'], 'ticked again next time');
 });
+
+test('the league table is not shown empty (no league picked)', () => {
+  const store = new Store({ persist: false, getTheme: () => ({}) });
+  store.state.match.competition = 'County Cup'; // not a league in the list
+  const r = store.dispatch('table.show', { visible: true, leagues: [] });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /Pick a league/);
+  assert.ok(!store.state.graphics.table.visible);
+});

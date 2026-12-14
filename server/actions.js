@@ -2,7 +2,7 @@
 // `undo` is either a label string or a function returning one; actions without it are not undoable.
 import { loadTeam } from './config.js';
 import { isFormation, fitSlots } from '../public/shared/formations.js';
-import { TABLE_LEAGUES } from '../public/shared/tables.js';
+import { TABLE_LEAGUES, tickedLeagues } from '../public/shared/tables.js';
 import {
   PERIODS, PLAYING_PERIODS, eventMinute, shootoutSummary, elapsedMs, findPlayer, otherSide, yellowCount, isSentOff,
 } from '../public/shared/match.js';
@@ -502,6 +502,8 @@ export const actions = {
       // the dock's pop-up sends the leagues and page turning it was shown with (remembered for next time)
       if ('leagues' in p) tb.leagues = TABLE_LEAGUES.map(l => l.id).filter(id => (p.leagues || []).includes(id));
       if ('auto' in p) tb.auto = !!p.auto;
+      // An empty table is no use on air (a dock page still running older code can ask for one)
+      if (!tickedLeagues(tb, state.match.competition).length) throw new Error('Pick a league first. No pop-up? Reload the dock page.');
       tb.page = 0;
       tb.pageSetAt = ctx.now;
       state.graphics.scores.visible = false;
