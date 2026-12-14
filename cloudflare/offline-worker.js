@@ -6,6 +6,7 @@
 // the dock again as soon as the server is back. Set-up steps: SETUP.md, "Remote access".
 //
 // Paste this whole file into the Worker in the Cloudflare dashboard. It needs no settings.
+// The app shows the same page on this PC when its server isn't running (server/offline.js reads it from here).
 
 // Status codes Cloudflare gives when the tunnel can't be reached (530 = Error 1033 "tunnel not running"),
 // or when it is up but can't reach the score server (502/503/504).

@@ -21,6 +21,7 @@ import { computeBuild, gitCommit } from './build.js';
 import { runHealth, groupHealth, refreshOverlayInObs, addLiveAudioToReplay } from './health.js';
 import { createObsSetup } from './obs-setup.js';
 import { readVcamScene } from '../scripts/obs-files.js';
+import { offlinePage, serviceWorker } from './offline.js';
 
 loadEnv();
 // One-off: OBS addresses/passwords typed into older versions of the dock move into .env.
@@ -154,6 +155,13 @@ app.use('/assets/logos', (req, res, next) => { res.set('Content-Security-Policy'
 // The control dock is the home page. The setup pages only run inside it (?embed=...), so the old
 // /setup address opens the dock on its Lineups tab.
 app.get('/', (req, res) => res.redirect('/dock'));
+// The offline page, kept by the browser for when this server isn't running (server/offline.js).
+let OFFLINE_HTML = '';
+try { OFFLINE_HTML = offlinePage(); } catch (err) { console.warn('[offline] page not available:', err.message); }
+if (OFFLINE_HTML) {
+  app.get('/offline.html', (req, res) => res.set('Cache-Control', 'no-cache').type('html').send(OFFLINE_HTML));
+  app.get('/sw.js', (req, res) => res.set('Cache-Control', 'no-cache').type('js').send(serviceWorker(OFFLINE_HTML)));
+}
 app.get(['/setup', '/setup/', '/setup/index.html'], (req, res, next) => (req.query.embed ? next() : res.redirect('/dock/?tab=setup')));
 // Older Safari (iPads on iOS 12) gets scripts translated into code it can run.
 app.use(legacyScripts(PUBLIC_DIR));

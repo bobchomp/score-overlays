@@ -16,6 +16,12 @@ setAppHeight();
 window.addEventListener('resize', setAppHeight);
 window.addEventListener('orientationchange', () => setTimeout(setAppHeight, 300));
 const $ = id => document.getElementById(id);
+
+// On this PC, keep the "Match Control is offline" page for when the server isn't running (server/offline.js).
+// Remotely, the Cloudflare Worker does that (and a phone with no signal shouldn't blame the PC).
+if ('serviceWorker' in navigator && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
 let snap = null;
 let replaysUi = null; // Replays tab (isolated: errors there never stop match control)
 
