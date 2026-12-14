@@ -36,4 +36,3 @@
 - Replay clips are in `Recordings\<date> <home> v <away>` in the app folder.
 - The full match (if you recorded it in OBS) is in `Recordings\Full matches`, as MKV and MP4.
 - **Settings → General → Match & data** has the match report (CSV / JSON).
-- Close the Score Overlays window and answer **Yes**. Everything is saved for next time.
