@@ -243,6 +243,20 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
     return cam.name;
   }
 
+  /**
+   * The Replay OBS has just let go of a device: if the main OBS uses it too, its source couldn't open it (black)
+   * and doesn't try again by itself, so it's set again, which reopens it.
+   */
+  async function reopenMainCamera(device, vk) {
+    if (!mainObs.status.connected) return;
+    for (const i of await inputsOfKind(mainObs, vk[0])) {
+      try {
+        const s = (await mainObs.call('GetInputSettings', { inputName: i.inputName })).inputSettings || {};
+        if (String(s[vk[1]] || '') === device) await mainObs.call('SetInputSettings', { inputName: i.inputName, inputSettings: { [vk[1]]: device }, overlay: true });
+      } catch {}
+    }
+  }
+
   /** The video capture device ids already used by the main OBS (one device can't be open in both). */
   async function mainCameraIds(kind, prop) {
     const ids = new Set();
@@ -566,7 +580,10 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
         const what = shared ? 'the main OBS camera' : deviceLabel({ itemValue: values.cleanCamera });
         const cur = item('replay-camera');
         if (cur.source) {
+          let old = '';
+          try { old = String((await replayObs.call('GetInputSettings', { inputName: cur.source })).inputSettings?.[vk[1]] || ''); } catch {}
           await replayObs.call('SetInputSettings', { inputName: cur.source, inputSettings: { [vk[1]]: values.cleanCamera }, overlay: true });
+          if (old && old !== values.cleanCamera) await reopenMainCamera(old, vk);
           return `"${cur.source}" now uses ${what}${note}`;
         }
         const { program } = await sceneNames(replayObs);

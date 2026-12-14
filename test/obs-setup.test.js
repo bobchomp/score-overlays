@@ -244,6 +244,7 @@ test('one camera: the main OBS shares it with the Replay OBS through its Virtual
   assert.equal(mainObs.st.vcamActive, true);
   assert.equal(mainObs.st.inputs.get('Video Capture Device').settings.video_device_id, ATEM.itemValue, 'the main OBS keeps the camera');
   assert.equal(replayObs.st.inputs.get('Clean camera').settings.video_device_id, VCAM.itemValue);
+  assert.ok(mainObs.calls('SetInputSettings').some(c => c.data.inputName === 'Video Capture Device'), 'the main camera is reopened now the webcam is free');
   assert.equal(r.restartMainObs, true, 'OBS reads what its Virtual Camera sends when it starts');
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'obs-setup.json'), 'utf8')).sharedCamera, true, 'remembered for start.bat');
 
