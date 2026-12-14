@@ -337,3 +337,31 @@ test("sizes: a camera that isn't open yet (no size) isn't flagged", async () => 
   const { setup } = rig({ main: { scenes: { Main: ['Camera'] }, inputs: { Camera: { kind: 'dshow_input', settings: { video_device_id: ATEM.itemValue } } } } });
   assert.equal(byId(await setup.inspect(), 'main-scaling').status, 'ok');
 });
+
+test('the live scene was deleted but its camera lives on in "Clean feed": the camera is reused, not made twice', async () => {
+  const { mainObs, setup } = rig({
+    main: {
+      scenes: { Scene: [], 'Clean feed': ['Camera'] }, program: 'Scene',
+      inputs: { Camera: { kind: 'dshow_input', settings: { video_device_id: ATEM.itemValue } } },
+    },
+  });
+  const before = await setup.inspect();
+  assert.equal(byId(before, 'main-live').status, 'fix', '"Clean feed" is not taken for the live scene');
+  const r = await setup.apply({ camera: MS2109.itemValue, sound: 'camera', cleanCamera: VCAM.itemValue });
+  assert.equal(r.results.find(x => x.id === 'main-live')?.ok, true, JSON.stringify(r.results));
+  assert.deepEqual(mainObs.items('Main').slice(0, 1), ['Camera']);
+  assert.deepEqual(mainObs.items('Clean feed'), ['Camera']);
+  assert.equal(mainObs.st.inputs.get('Camera').settings.video_device_id, MS2109.itemValue, 'set to the camera picked');
+
+  // a run that stopped half way before (an empty "Main" made): the camera is added to it the same way
+  const { mainObs: m2, setup: s2 } = rig({
+    main: {
+      scenes: { Main: [], 'Clean feed': ['Camera'] }, program: 'Main',
+      inputs: { Camera: { kind: 'dshow_input', settings: { video_device_id: ATEM.itemValue } } },
+    },
+  });
+  await s2.inspect();
+  const r2 = await s2.apply({ camera: ATEM.itemValue, cleanCamera: VCAM.itemValue });
+  assert.equal(r2.results.find(x => x.id === 'main-camera')?.ok, true, JSON.stringify(r2.results));
+  assert.deepEqual(m2.items('Main').slice(0, 1), ['Camera']);
+});

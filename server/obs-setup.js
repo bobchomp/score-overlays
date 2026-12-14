@@ -125,12 +125,23 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
     try { await obs.call('GetInputSettings', { inputName }); return true; } catch { return false; }
   }
 
+  /**
+   * Put a source in a scene, making it if it's new. A source with that name can already be there without being in
+   * the scene (e.g. the camera is still in "Clean feed" after its scene was deleted): OBS names must be unique,
+   * so that one is reused, set to the chosen device, instead of failing with "already exists".
+   */
+  async function addInput(obs, sceneName, inputName, inputKind, inputSettings) {
+    if (!(await inputExists(obs, inputName))) return obs.call('CreateInput', { sceneName, inputName, inputKind, inputSettings });
+    await obs.call('SetInputSettings', { inputName, inputSettings, overlay: true });
+    return obs.call('CreateSceneItem', { sceneName, sourceName: inputName });
+  }
+
   /** Which scene is the live one: the configured/“Main” scene, else the current scene if it has something in it. */
   async function findLiveScene(obs, replayScene) {
     const { names, program } = await sceneNames(obs);
     const wanted = liveScene || LIVE_SCENE;
     if (names.includes(wanted)) return { name: wanted, exists: true, names };
-    if (program && program !== replayScene && program !== PROBE_SCENE && (await sceneItems(obs, program)).length) return { name: program, exists: true, names };
+    if (program && program !== replayScene && program !== PROBE_SCENE && program !== SHARED_SCENE && (await sceneItems(obs, program)).length) return { name: program, exists: true, names };
     return { name: wanted, exists: false, names };
   }
 
@@ -291,9 +302,9 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
    * restart (OBS must be reopened, which only start.bat can do).
    */
   async function sharingMissing() {
-    if (!mainObs.status.connected) return { missing: ["the main OBS isn't connected"], restart: false };
+    if (!mainObs.status.connected) return { missing: ['connect the main OBS'], restart: false };
     const cam = await mainCamera();
-    if (!cam) return { missing: ['the main OBS has no camera yet'], restart: false };
+    if (!cam) return { missing: ['a camera in the main OBS'], restart: false };
     const missing = [];
     const inScene = (await sceneItems(mainObs, SHARED_SCENE)).map(it => it.sourceName);
     if (inScene.length !== 1 || inScene[0] !== cam.name) missing.push(`the "${SHARED_SCENE}" scene in the main OBS`);
@@ -454,7 +465,7 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
         const opts = quick ? [] : await cleanOptions(replayObs, vk, have.device, await mainCameraIds(...vk));
         const { missing, restart } = await sharingMissing();
         const c = quick ? [] : [{ ...choice('cleanCamera', 'Clean feed', opts), value: have.device }];
-        if (missing.length) add('replay', 'replay-camera', 'fix', `Clean camera: "${have.name}"`, `Shared from the main OBS camera. Still needs ${missing.join(' and ')}.`, c);
+        if (missing.length) add('replay', 'replay-camera', 'fix', `Clean camera: "${have.name}"`, `Shared from the main OBS camera. Still to do: ${missing.join(' and ')}.`, c);
         else if (restart) {
           // nothing to fix from here: OBS reads what its Virtual Camera sends when it starts
           add('replay', 'replay-camera', 'blocked', `Clean camera: "${have.name}"`, `Shared from the main OBS camera. To finish, close OBS (File → Exit) and open start.bat: OBS only picks up what its Virtual Camera sends ("${SHARED_SCENE}", the camera without graphics) when it starts.`, c);
@@ -563,11 +574,11 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
         await mainObs.call('CreateScene', { sceneName: live.name });
         const made = [];
         if (vk && values.camera) {
-          await mainObs.call('CreateInput', { sceneName: live.name, inputName: CAMERA_NAME, inputKind: vk[0], inputSettings: { [vk[1]]: values.camera } });
+          await addInput(mainObs, live.name, CAMERA_NAME, vk[0], { [vk[1]]: values.camera });
           made.push(CAMERA_NAME);
         }
         if (ak && String(values.sound || '').startsWith('mic:')) {
-          await mainObs.call('CreateInput', { sceneName: live.name, inputName: LIVE_SOUND_NAME, inputKind: ak[0], inputSettings: { [ak[1]]: values.sound.slice(4) } });
+          await addInput(mainObs, live.name, LIVE_SOUND_NAME, ak[0], { [ak[1]]: values.sound.slice(4) });
           made.push(LIVE_SOUND_NAME);
         }
         await mainObs.call('SetCurrentProgramScene', { sceneName: live.name });
@@ -585,7 +596,7 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
           await mainObs.call('SetInputSettings', { inputName: cur.source, inputSettings: { [vk[1]]: values.camera }, overlay: true });
           return `"${cur.source}" now uses ${deviceLabel({ itemValue: values.camera })}`;
         }
-        const { sceneItemId } = await mainObs.call('CreateInput', { sceneName: live.name, inputName: CAMERA_NAME, inputKind: vk[0], inputSettings: { [vk[1]]: values.camera } });
+        const { sceneItemId } = await addInput(mainObs, live.name, CAMERA_NAME, vk[0], { [vk[1]]: values.camera });
         await mainObs.call('SetSceneItemIndex', { sceneName: live.name, sceneItemId, sceneItemIndex: 0 });
         return `"${CAMERA_NAME}" added to "${live.name}"`;
       });
@@ -682,7 +693,7 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
           return `"${cur.source}" now uses ${what}${note}`;
         }
         const { program } = await sceneNames(replayObs);
-        const { sceneItemId } = await replayObs.call('CreateInput', { sceneName: program, inputName: CLEAN_NAME, inputKind: vk[0], inputSettings: { [vk[1]]: values.cleanCamera } });
+        const { sceneItemId } = await addInput(replayObs, program, CLEAN_NAME, vk[0], { [vk[1]]: values.cleanCamera });
         try { await fill(replayObs, [{ scene: program, sceneItemId }]); } catch {}
         return `Added to "${program}"${shared ? '' : ` (${what})`}${note}`;
       });
