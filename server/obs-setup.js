@@ -34,6 +34,7 @@ export function sameFolder(a, b) {
   return process.platform === 'win32' ? norm(a).toLowerCase() === norm(b).toLowerCase() : norm(a) === norm(b);
 }
 
+const toDevices = items => (items || []).filter(i => i.itemValue && i.itemEnabled !== false).map(i => ({ value: String(i.itemValue), label: deviceLabel(i) }));
 const deviceLabel = item => String(item.itemName || item.itemValue || '').replace(/:\\\\\?\\.*$/, '').trim();
 
 /**
@@ -65,11 +66,37 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
       await obs.call('CreateInput', { sceneName: PROBE_SCENE, inputName: name, inputKind: kind, inputSettings: {}, sceneItemEnabled: false });
       made = true;
       const { propertyItems } = await obs.call('GetInputPropertiesListPropertyItems', { inputName: name, propertyName: prop });
-      return (propertyItems || []).filter(i => i.itemValue && i.itemEnabled !== false).map(i => ({ value: String(i.itemValue), label: deviceLabel(i) }));
+      return toDevices(propertyItems);
     } catch { return []; } finally {
       if (made) { try { await obs.call('RemoveInput', { inputName: name }); } catch {} }
       try { await obs.call('RemoveScene', { sceneName: PROBE_SCENE }); } catch {}
     }
+  }
+
+  /**
+   * Keeps a device probe open so the list can be read again and again (e.g. while someone plugs a camera in).
+   * key: 'camera' (main OBS) or 'cleanCamera' (Replay OBS). Returns null if that OBS can't be asked. Close it when done.
+   */
+  async function deviceWatch(key) {
+    const obs = key === 'cleanCamera' ? getReplayObs() : mainObs;
+    if (!obs?.status.connected) return null;
+    const vk = pick(await kindsOf(obs), VIDEO_KINDS);
+    if (!vk) return null;
+    const name = `${PROBE_SCENE} watch`;
+    try { await obs.call('CreateScene', { sceneName: PROBE_SCENE }); } catch {}
+    try { await obs.call('CreateInput', { sceneName: PROBE_SCENE, inputName: name, inputKind: vk[0], inputSettings: {}, sceneItemEnabled: false }); } catch {
+      try { await obs.call('RemoveScene', { sceneName: PROBE_SCENE }); } catch {}
+      return null;
+    }
+    return {
+      async list() {
+        try { return toDevices((await obs.call('GetInputPropertiesListPropertyItems', { inputName: name, propertyName: vk[1] })).propertyItems); } catch { return null; }
+      },
+      async close() {
+        try { await obs.call('RemoveInput', { inputName: name }); } catch {}
+        try { await obs.call('RemoveScene', { sceneName: PROBE_SCENE }); } catch {}
+      },
+    };
   }
 
   async function sceneNames(obs) {
@@ -452,7 +479,7 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
     return { results, restartReplayObs, fixed: results.filter(r => r.ok).length, failed: results.filter(r => !r.ok).length };
   }
 
-  return { inspect, apply };
+  return { inspect, apply, deviceWatch };
 }
 
 async function waitFor(fn, ms) {
