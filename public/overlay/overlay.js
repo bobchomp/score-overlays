@@ -272,10 +272,52 @@ function playerLine(p) {
   return `${p.number != null ? `<span class="num">${esc(p.number)}</span>` : ''}${esc(p.name)}`;
 }
 
+/** A short badge for a competition: "Scottish League One" → "L1". */
+function compAbbr(name = '') {
+  const n = name.toLowerCase();
+  if (/league one/.test(n)) return 'L1';
+  if (/league two/.test(n)) return 'L2';
+  if (/championship/.test(n)) return 'CH';
+  if (/premiership/.test(n)) return 'SP';
+  if (/premier league/.test(n)) return 'PL';
+  if (/cup|trophy/.test(n)) return 'CUP';
+  return name.slice(0, 3).toUpperCase();
+}
+/** "Scottish League One" → "League One" (the tag has little room). */
+const compShort = name => String(name || '').replace(/^Scottish (?=League|Championship)/, '');
+
+/** "Goals elsewhere": a goal from another game (scoreline first), or its latest score (both teams stacked). */
+function renderElsewhere(x) {
+  const { theme } = snap;
+  const h = x.home || {}, a = x.away || {};
+  if (x.kind === 'goal' && x.goal) {
+    const g = x.goal;
+    const extra = g.pen ? ' (pen)' : g.og ? ' (og)' : '';
+    // Full names unless they won't fit on one line
+    const long = (h.name.length + a.name.length) > 34;
+    const name = t => esc(long ? t.short : t.name);
+    const hit = side => (g.side === side ? ' class="hit"' : '');
+    const tag = `${theme.labels.goal.replace(/!$/, '')} · ${compShort(x.comp)} · ${g.time}`;
+    return `<div class="lt ga"><div class="ga-comp">${ICON_BALL}</div><div class="lt-body"><div class="lt-tag">${esc(tag)}</div>
+      <div class="lt-main"><div class="lt-title"><span class="ga-score"><span${hit('home')}>${name(h)}</span>
+        <span class="n${g.side === 'home' ? ' hit' : ''}">${g.after.home}</span><span class="dash">–</span><span class="n${g.side === 'away' ? ' hit' : ''}">${g.after.away}</span>
+        <span${hit('away')}>${name(a)}</span></span></div>
+      <div class="lt-sub">${esc(g.player)} ${esc(g.time)}${esc(extra)}</div></div></div></div>`;
+  }
+  const lead = h.score === a.score ? '' : h.score > a.score ? 'home' : 'away';
+  const row = (t, side) => `<div class="ga-row${lead === side ? ' hit' : ''}"><div class="t">${esc(t.name)}${t.scorers?.length ? `<small>${esc(t.scorers.join(', '))}</small>` : ''}</div><div class="n">${t.score}</div></div>`;
+  const what = x.live ? 'Latest score' : /^FT|AET|PEN/i.test(x.status) ? 'Full time' : 'Score';
+  const when = x.live && x.status && x.status !== 'LIVE' ? ` · ${x.status}` : '';
+  return `<div class="lt ga"><div class="ga-comp"><span class="ga-abbr">${esc(compAbbr(x.comp))}</span></div><div class="lt-body">
+    <div class="lt-tag">${x.live ? '<span class="ga-live"></span>' : ''}${esc(`${what} · ${compShort(x.comp)}${when}`)}</div>
+    <div class="ga-rows">${row(h, 'home')}${row(a, 'away')}</div></div></div>`;
+}
+
 function renderLowerThird() {
   const { state, theme } = snap;
   const lt = state.graphics.lowerThird;
   if (lt.kind === 'queue') return renderQueueLowerThird();
+  if (lt.kind === 'elsewhere') return renderElsewhere(lt.elsewhere || {});
   if (lt.kind === 'text') {
     const t = lt.team ? state.teams[lt.team] : null;
     const badge = t ? `<div class="lt-badge" style="${teamVars(t)}">${logo(t.logo) || `<span class="lt-num">${esc(t.short)}</span>`}</div>`

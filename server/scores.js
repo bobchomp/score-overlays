@@ -58,6 +58,35 @@ function status(e) {
   return { state: 'done', label: label || s || '' };
 }
 
+/** "45'+2" → 45.02 (for putting goals in order). */
+export function minuteKey(label) {
+  const m = /(\d+)'?\s*(?:\+\s*(\d+))?/.exec(String(label || ''));
+  return m ? Number(m[1]) + Number(m[2] || 0) / 100 : 999;
+}
+
+/**
+ * A game's goals in the order they went in, with the score after each (for the "Goals elsewhere" lower third).
+ * The feed lists an own goal under the team it counts for, so each goal adds one to the side it's listed under.
+ */
+export function goalsOf(e) {
+  const list = [];
+  for (const side of ['home', 'away']) {
+    for (const a of e?.[side]?.actions || []) {
+      if (a.actionType !== 'goal') continue;
+      for (const x of a.actions || []) {
+        const time = x.timeLabel?.value || '';
+        list.push({ side, player: a.playerName || '', time, og: x.type === 'Own Goal', pen: /pen/i.test(x.type || ''), key: minuteKey(time) });
+      }
+    }
+  }
+  list.sort((a, b) => a.key - b.key);
+  const score = { home: 0, away: 0 };
+  return list.map(({ key, ...g }) => {
+    score[g.side]++;
+    return { id: `${g.side}|${g.player}|${g.time}`, ...g, after: { ...score } };
+  });
+}
+
 function team(side) {
   return {
     full: side?.fullName || side?.shortName || '',
@@ -79,7 +108,7 @@ export function parseFeed(data) {
     if (!comp) continue;
     const entry = found.get(comp.id) || { name: g.displayLabel || events[0]?.tournament?.name || comp.id, list: [] };
     for (const e of events) {
-      entry.list.push({ id: e.id, home: team(e.home), away: team(e.away), kickoff: e.startDateTime || e.date?.iso || '', ...status(e) });
+      entry.list.push({ id: e.id, home: team(e.home), away: team(e.away), goals: goalsOf(e), kickoff: e.startDateTime || e.date?.iso || '', ...status(e) });
     }
     found.set(comp.id, entry);
   }
@@ -107,7 +136,8 @@ export class Scores extends EventEmitter {
     super();
     this.fetchImpl = fetchImpl;
     this.isOnScreen = isOnScreen;
-    this.status = { date: localDate(), pages: [], updatedAt: null, error: null, loading: false };
+    // competitions: every game by competition (the dock's "Goals elsewhere"); pages: the same, split for the board
+    this.status = { date: localDate(), competitions: [], pages: [], updatedAt: null, error: null, loading: false };
     this.timer = null;
   }
 
@@ -116,7 +146,9 @@ export class Scores extends EventEmitter {
 
   schedule() {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.refresh(), this.isOnScreen() ? LIVE_EVERY_MS : IDLE_EVERY_MS);
+    // Every minute while the board is up or a game is being played (so "Goals elsewhere" keeps up)
+    const live = this.status.competitions.some(c => c.games.some(g => g.state === 'live'));
+    this.timer = setTimeout(() => this.refresh(), this.isOnScreen() || live ? LIVE_EVERY_MS : IDLE_EVERY_MS);
     this.timer.unref?.();
   }
 
@@ -129,12 +161,13 @@ export class Scores extends EventEmitter {
     try {
       const res = await this.fetchImpl(feedUrl(date), { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(15000) });
       if (!res.ok) throw new Error(`the scores service answered ${res.status}`);
-      const pages = paginate(parseFeed(await res.json()));
-      this.status = { date, pages, updatedAt: Date.now(), error: null, loading: false };
+      const competitions = parseFeed(await res.json());
+      this.status = { date, competitions, pages: paginate(competitions), updatedAt: Date.now(), error: null, loading: false };
     } catch (err) {
       // Keep the last good scores (if they're for today), and say what went wrong.
-      const keep = this.status.date === date ? this.status.pages : [];
-      this.status = { ...this.status, date, pages: keep, error: err.name === 'TimeoutError' ? 'the scores service did not answer' : err.message, loading: false };
+      const same = this.status.date === date;
+      const keep = same ? this.status.pages : [];
+      this.status = { ...this.status, date, pages: keep, competitions: same ? this.status.competitions : [], error: err.name === 'TimeoutError' ? 'the scores service did not answer' : err.message, loading: false };
       console.warn(`[scores] Could not get scores: ${this.status.error}${keep.length ? ' (showing the last ones)' : ''}`);
     }
     this.emit('change', this.status);

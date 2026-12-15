@@ -155,6 +155,22 @@ img { display: block; }
 .lt-sub { font-size: 28px; color: var(--c-muted); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lt-icon { width: 120px; flex: 0 0 120px; background: var(--c-panel-alt); display: grid; place-items: center; }
 
+/* "Goals elsewhere": a goal or the latest score from another game */
+.ga-comp { width: 140px; flex: 0 0 140px; background: var(--c-panel-alt); display: grid; place-items: center; box-shadow: inset -6px 0 0 var(--c-accent); }
+.ga-abbr { font-family: var(--font-heading); font-weight: 800; font-size: 48px; color: var(--c-accent); }
+.ga-score { display: inline-flex; align-items: baseline; gap: 18px; }
+.ga-score .n { font-variant-numeric: tabular-nums; }
+.ga-score .hit { color: var(--c-accent); }
+.ga-score .dash { color: var(--c-muted); }
+.ga-rows { padding: 12px 28px 14px; display: flex; flex-direction: column; gap: 4px; min-width: 560px; }
+.ga-row { display: grid; grid-template-columns: 1fr auto; gap: 30px; align-items: baseline; font-family: var(--font-heading); font-weight: 700; font-size: 50px; text-transform: uppercase; line-height: 1.04; }
+.ga-row .t { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ga-row .n { min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+.ga-row.hit .n, .ga-row.hit .t { color: var(--c-accent); }
+.ga-row small { display: block; font-family: var(--font-body, inherit); font-weight: 400; text-transform: none; font-size: 24px; color: var(--c-muted); margin-top: -2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ga-live { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: var(--c-red); margin-right: 10px; vertical-align: 2px; animation: ga-pulse 1.4s infinite; }
+@keyframes ga-pulse { 50% { opacity: .35; } }
+
 /* card icons */
 .card-icon { position: relative; width: 52px; height: 74px; }
 .card-icon i { position: absolute; inset: 0; border-radius: 6px; box-shadow: 0 4px 10px rgba(0,0,0,.4); transform: rotate(8deg); }

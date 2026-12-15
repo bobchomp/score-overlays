@@ -40,6 +40,9 @@ The window shows the addresses to use, for example:
 ## The dock
 
 - **Live:** score, clock, graphics, cards & subs, match events and replays.
+- **Goals elsewhere** (Live tab): today's games in the scores board competitions. Tap a game to see its goals and
+  tap one to show it as a lower third (the scoreline, with the scorer underneath), or show the game's latest score.
+  Goals that come in while the dock is open are marked NEW.
 - **Top bar:** whether the main OBS is live and recording, and a health check that turns amber or red if frames are
   being dropped (internet, encoder or graphics), the frame rate falls, OBS is using most of the CPU, or the disk is
   filling up. Click it for the details.

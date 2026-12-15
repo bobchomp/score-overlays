@@ -402,6 +402,27 @@ export const actions = {
       });
     },
   },
+  // "Goals elsewhere": a goal, or the latest score, from another game (picked in the dock from the scores feed).
+  // What's shown is kept as it was when it went on, so a later update doesn't change it on screen.
+  'lowerThird.elsewhere': {
+    run(state, p, ctx) {
+      const str = (v, n = 40) => String(v ?? '').trim().slice(0, n);
+      const num = v => Math.max(0, Math.min(99, parseInt(v, 10) || 0));
+      const side = t => ({
+        name: str(t?.name), short: str(t?.short) || str(t?.name), score: num(t?.score),
+        scorers: (Array.isArray(t?.scorers) ? t.scorers : []).slice(0, 8).map(x => str(x, 60)),
+      });
+      const kind = p.kind === 'score' ? 'score' : 'goal';
+      const shown = { kind, gameId: str(p.gameId, 80), comp: str(p.comp), status: str(p.status, 12), live: !!p.live, home: side(p.home), away: side(p.away), goal: null };
+      if (!shown.home.name || !shown.away.name) throw new Error('Pick a game');
+      if (kind === 'goal') {
+        const g = p.goal || {};
+        if (!SIDES.includes(g.side)) throw new Error('Pick a goal');
+        shown.goal = { id: str(g.id, 120), side: g.side, player: str(g.player), time: str(g.time, 12), og: !!g.og, pen: !!g.pen, after: { home: num(g.after?.home), away: num(g.after?.away) } };
+      }
+      lowerThirdFor(state, ctx, { kind: 'elsewhere', elsewhere: shown });
+    },
+  },
   // ---------------- cards & subs queue ----------------
   'eventQueue.show': {
     run(state, p, ctx) {

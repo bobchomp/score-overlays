@@ -395,6 +395,90 @@ async function resetGameFlow() {
   if (r.ok) toast(choice === 'all' ? 'Everything reset (Undo to bring it back)' : 'Score, events & clock reset (Undo to bring it back)');
 }
 
+// ------------------------------------------------------------------ goals elsewhere
+// Today's games from the scores feed (the same competitions as the scores board). Tap a game to see its goals,
+// tap a goal to show it (lower third, scoreline first), or show the game's latest score. Goals that come in
+// while the dock is open are marked NEW until shown (or for 15 minutes).
+const GE_NEW_MS = 15 * 60_000;
+const ge = { comp: null, open: null, seen: null, fresh: new Map(), lastHtml: '' };
+try { ge.comp = localStorage.getItem('ge-comp'); } catch {}
+const geNorm = s => String(s || '').toLowerCase().replace(/&/g, 'and').replace(/\b(fc|afc)\b/g, '').replace(/[^a-z0-9]/g, '');
+function isOurGame(st, game) {
+  const same = (t, ours) => { const a = geNorm(ours.name), b = geNorm(t.full), c = geNorm(t.short); return !!a && (a === b || a === c || b.startsWith(a) || a.startsWith(b)); };
+  return same(game.home, st.teams.home) && same(game.away, st.teams.away);
+}
+function geNoteGoals(comps) {
+  const now = Date.now();
+  const ids = comps.flatMap(c => c.games.flatMap(g => g.goals || [])).map(x => x.id);
+  if (!ge.seen) { ge.seen = new Set(ids); return; } // the goals there when the dock opened aren't "new"
+  for (const id of ids) if (!ge.seen.has(id)) { ge.seen.add(id); ge.fresh.set(id, now); }
+  for (const [id, at] of ge.fresh) if (now - at > GE_NEW_MS) ge.fresh.delete(id);
+}
+function gePayload(comp, game, kind, goal = null) {
+  const side = t => ({ name: t.full, short: t.short, score: t.score, scorers: t.scorers });
+  return { kind, gameId: game.id, comp: comp.name, status: game.label, live: game.state === 'live', home: side(game.home), away: side(game.away), goal };
+}
+function renderElsewhere() {
+  const st = snap.state, sc = snap.scores || {};
+  const comps = (sc.competitions || []).map(c => ({ ...c, games: c.games.filter(g => !isOurGame(st, g)) })).filter(c => c.games.length);
+  geNoteGoals(sc.competitions || []);
+  $('ge-updated').textContent = sc.updatedAt ? `· updated ${new Date(sc.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}` : '';
+  let html;
+  if (!comps.length) {
+    html = `<div class="ge-empty">${sc.error && !sc.updatedAt ? `Couldn't get today's games: ${esc(sc.error)}.` : sc.updatedAt ? 'No other games today in the scores board competitions.' : 'Getting today\'s games…'}</div>`;
+  } else {
+    if (!comps.some(c => c.id === ge.comp)) {
+      const mine = String(st.match.competition || '').toLowerCase();
+      ge.comp = (comps.find(c => mine && c.name.toLowerCase().includes(mine.replace(/^scottish /, ''))) || comps[0]).id;
+    }
+    const comp = comps.find(c => c.id === ge.comp);
+    const lt = st.graphics.lowerThird;
+    const onAir = lt.visible && lt.kind === 'elsewhere' ? lt.elsewhere : null;
+    const newIn = g => (g.goals || []).filter(x => ge.fresh.has(x.id)).length;
+    const chips = comps.map(c => {
+      const n = c.games.reduce((t, g) => t + newIn(g), 0);
+      return `<button data-ge-comp="${esc(c.id)}" class="${c.id === ge.comp ? 'on' : ''}">${esc(c.name.replace(/^Scottish (?=League|Championship|Premiership)/, ''))}${n ? `<span class="new">${n} new</span>` : ''}</button>`;
+    }).join('');
+    const games = comp.games.map(g => {
+      const open = g.id === ge.open, n = newIn(g);
+      const score = g.state === 'pre' || g.state === 'off' ? 'v' : `${esc(g.home.score)} – ${esc(g.away.score)}`;
+      let body = '';
+      if (open) {
+        const goals = (g.goals || []).slice().reverse().map(x => {
+          const isNew = ge.fresh.has(x.id), on = onAir?.kind === 'goal' && onAir.gameId === g.id && onAir.goal?.id === x.id;
+          const team = x.side === 'home' ? g.home.short : g.away.short;
+          return `<button class="btn ge-goal${isNew ? ' new' : ''}${on ? ' on' : ''}" data-ge-goal="${esc(x.id)}"><span><span class="who">${esc(x.player)}</span> <span class="tm">${esc(x.time)}${x.pen ? ' pen' : x.og ? ' og' : ''}</span> · ${esc(team)}${on ? '<span class="badge">ON AIR</span>' : isNew ? '<span class="badge">NEW</span>' : ''}</span><span class="after">${x.after.home} – ${x.after.away}</span></button>`;
+        }).join('') || `<div class="ge-empty">${g.state === 'pre' ? `Kicks off ${esc(g.label)}.` : 'No goals yet.'}</div>`;
+        const scoreOn = onAir?.kind === 'score' && onAir.gameId === g.id;
+        body = `<div class="ge-goals">${goals}<div class="ge-row">
+          <button class="btn grow${scoreOn ? ' on' : ''}" data-ge-score ${g.state === 'pre' || g.state === 'off' ? 'disabled' : ''}>${scoreOn ? 'Latest score on air' : 'Show latest score'}</button>
+          <button class="btn grow" data-ge-hide ${onAir ? '' : 'disabled'}>Hide</button></div></div>`;
+      }
+      return `<li class="ge-game${open ? ' open' : ''}"><button class="ge-head" data-ge-game="${esc(g.id)}">
+        <span class="st${g.state === 'live' ? ' live' : ''}">${esc(g.label)}</span><span class="h">${esc(g.home.short)}</span>
+        <span class="sc">${score}</span><span>${esc(g.away.short)}${n ? ` <span class="new">${n} NEW</span>` : ''}</span></button>${body}</li>`;
+    }).join('');
+    html = `<div class="ge-comps">${chips}</div><ul class="ge-list">${games}</ul>
+      <div class="ge-foot">Tap a game to see its goals, then tap a goal to show it. Goals reach the BBC feed a minute or two late.</div>`;
+  }
+  if (html !== ge.lastHtml) { $('ge-body').innerHTML = html; ge.lastHtml = html; }
+}
+$('ge-body').addEventListener('click', e => {
+  const el = e.target.closest('[data-ge-comp], [data-ge-game], [data-ge-goal], [data-ge-score], [data-ge-hide]');
+  if (!el || el.disabled || !snap) return;
+  const d = el.dataset;
+  const comp = (snap.scores?.competitions || []).find(c => c.id === ge.comp);
+  const game = comp?.games.find(g => g.id === ge.open);
+  if (d.geComp) { ge.comp = d.geComp; ge.open = null; try { localStorage.setItem('ge-comp', ge.comp); } catch {} }
+  else if (d.geGame) ge.open = ge.open === d.geGame ? null : d.geGame;
+  else if (d.geGoal !== undefined && game) {
+    const goal = game.goals.find(x => x.id === d.geGoal);
+    if (goal) { ge.fresh.delete(goal.id); act('lowerThird.elsewhere', gePayload(comp, game, 'goal', goal)); }
+  } else if (d.geScore !== undefined && game) act('lowerThird.elsewhere', gePayload(comp, game, 'score'));
+  else if (d.geHide !== undefined) act('lowerThird.hide');
+  renderElsewhere();
+});
+
 // ------------------------------------------------------------------ click handling
 document.addEventListener('click', async e => {
   const el = e.target.closest('[data-act], [data-period], [data-preset], [data-scene], [data-ev]');
@@ -734,6 +818,7 @@ function render() {
   if (!snap) return;
   const { state: st, score, undo, obs, demo } = snap;
   const g = st.graphics;
+  try { renderElsewhere(); } catch (err) { console.warn('goals elsewhere:', err); }
 
   // header
   $('top-title').textContent = st.teams.home.short && st.teams.away.short

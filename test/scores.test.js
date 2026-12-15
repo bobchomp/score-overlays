@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseFeed, paginate, Scores, feedUrl, localDate } from '../server/scores.js';
+import { parseFeed, paginate, Scores, feedUrl, localDate, goalsOf, minuteKey } from '../server/scores.js';
 import { Store } from '../server/store.js';
 import { currentScoresPage } from '../server/actions.js';
 
@@ -73,4 +73,40 @@ test('board actions: showing it closes other full-screen graphics; pages turn by
   s.dispatch('lineup.show', { team: 'home' });
   assert.equal(s.state.graphics.scores.visible, false, 'another full-screen graphic replaces it');
   clearTimeout(s.timer);
+});
+
+test("goals elsewhere: each game's goals in order, with the score after each (own goals count for the side they're listed under)", () => {
+  const games = parseFeed(feed).flatMap(c => c.games);
+  const city = games.find(g => g.home.short === 'Man City');
+  assert.deepEqual(city.goals.map(x => `${x.player} ${x.time} ${x.after.home}-${x.after.away}${x.og ? ' og' : ''}`), [
+    "L. Colwill 20' 0-1", "E. Haaland 52' 1-1", "I. Ndiaye 62' 2-1", "M. Rogers 74' 2-2", "C. Palmer 78' 2-3", "L. Colwill 84' 3-3 og",
+  ]);
+  for (const g of games.filter(x => x.state !== 'pre' && x.state !== 'off')) {
+    const last = g.goals.at(-1)?.after || { home: 0, away: 0 };
+    assert.deepEqual([String(last.home), String(last.away)], [String(g.home.score), String(g.away.score)], `${g.home.short} v ${g.away.short}`);
+  }
+  assert.ok(minuteKey("45'+4") > minuteKey("45'") && minuteKey("45'+4") < minuteKey("46'"), 'added time sorts inside its half');
+  assert.equal(goalsOf({}).length, 0);
+});
+
+test('goals elsewhere: shown as a lower third, kept as it was when it went on', () => {
+  const store = new Store({ persist: false, getTheme: () => ({ timings: { lowerThirdSec: 6 } }) });
+  const game = { gameId: 'g1', comp: 'Scottish League One', status: "67'", live: true,
+    home: { name: 'Alloa Athletic', short: 'Alloa', score: 2, scorers: ["Smith 12'", "Brown 40'"] }, away: { name: 'Kelty Hearts', short: 'Kelty', score: 1, scorers: ["Reilly 55'"] } };
+  store.dispatch('scores.show', { visible: true });
+  let r = store.dispatch('lowerThird.elsewhere', { ...game, kind: 'goal', goal: { id: "away|Reilly|55'", side: 'away', player: 'Reilly', time: "55'", after: { home: 2, away: 1 } } });
+  assert.ok(r.ok, r.error);
+  const lt = store.state.graphics.lowerThird;
+  assert.equal(lt.visible, true);
+  assert.equal(lt.kind, 'elsewhere');
+  assert.equal(lt.elsewhere.goal.player, 'Reilly');
+  assert.deepEqual(lt.elsewhere.goal.after, { home: 2, away: 1 });
+  assert.ok(lt.hideAt > 0, 'hides by itself like the other lower thirds');
+  assert.equal(store.state.graphics.scores.visible, false, 'the full-screen scores board makes way');
+  r = store.dispatch('lowerThird.elsewhere', { ...game, kind: 'score' });
+  assert.ok(r.ok);
+  assert.equal(store.state.graphics.lowerThird.elsewhere.kind, 'score');
+  assert.equal(store.state.graphics.lowerThird.elsewhere.home.scorers.length, 2);
+  assert.equal(store.dispatch('lowerThird.elsewhere', { kind: 'goal', ...game, goal: {} }).ok, false, 'a goal needs its side');
+  assert.equal(store.dispatch('lowerThird.elsewhere', { kind: 'score' }).ok, false, 'a game is needed');
 });
