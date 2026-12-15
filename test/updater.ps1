@@ -56,6 +56,17 @@ Check (Test-Path "$app\.env") '.env untouched'
 & powershell -NoProfile -ExecutionPolicy Bypass -File "$repo\scripts\update.ps1" -Folder $app
 Check ($LASTEXITCODE -eq 0) 'second run (already up to date) exits successfully'
 
+# GitHub's history rewritten (same files, new commits): the copy switches over and keeps its old commits.
+$tree = (& git --git-dir "$work\remote.git" rev-parse "$head^{tree}").Trim()
+$rewritten = (& git --git-dir "$work\remote.git" -c user.name=t -c user.email=t@example.com commit-tree $tree -m 'Rewritten history').Trim()
+GitQ --git-dir "$work\remote.git" update-ref refs/heads/main $rewritten
+& powershell -NoProfile -ExecutionPolicy Bypass -File "$repo\scripts\update.ps1" -Folder $app
+Check ($LASTEXITCODE -eq 0) 'rewritten history: updater exits successfully'
+Check ((& git -C $app rev-parse HEAD).Trim() -eq $rewritten) 'rewritten history: copy is on the new main'
+Check (((& git -C $app branch --list 'backup-before-*') | Measure-Object).Count -eq 1) 'rewritten history: old commits kept on a backup branch'
+Check ((Get-Content -Raw "$app\data\state.json") -match '"rev":42') 'rewritten history: match data untouched'
+Check (Test-Path "$app\config\teams\my-own-team.json") 'rewritten history: own team file untouched'
+
 # A folder that isn't a git checkout fails cleanly.
 New-Item -ItemType Directory "$work\zip-copy" | Out-Null
 & powershell -NoProfile -ExecutionPolicy Bypass -File "$repo\scripts\update.ps1" -Folder "$work\zip-copy"

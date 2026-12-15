@@ -119,6 +119,17 @@ if ($changed.Count -gt 0) {
 Say ''
 Say 'Downloading the latest version...' 'Cyan'
 $pull = Run-Git @('pull', '--ff-only', 'origin', 'main')
+if ($pull.Code -ne 0 -and $pull.Out -match 'fast-forward|diverg|unrelated histories') {
+  # The download worked, but GitHub's history was rewritten (e.g. old commits tidied up), so this copy can't
+  # simply move forward. Nothing here is lost: this copy's commits are kept on a backup branch, files edited
+  # on this PC were saved above, and data, .env and your own files aren't touched.
+  $keep = "backup-before-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+  Run-Git @('branch', '-f', $keep, 'HEAD') | Out-Null
+  $reset = Run-Git @('reset', '-q', '--hard', 'FETCH_HEAD')
+  if ($reset.Code -ne 0) { Fail "Could not switch to the new version:`n$($reset.Out)" }
+  Say "The version on GitHub had its history tidied up, so this copy was switched over to it (the old one is kept as the branch $keep)." 'Yellow'
+  $pull = $reset
+}
 if ($pull.Code -ne 0) {
   if ($pull.Out -match 'untracked working tree files would be overwritten') {
     Fail "A file you added has the same name as one in the update:`n$($pull.Out)`nRename or move that file, then run start.bat again."
@@ -128,6 +139,8 @@ if ($pull.Code -ne 0) {
 $after = (Run-Git @('rev-parse', 'HEAD')).Out.Trim()
 if ($after -eq $before) {
   Say 'Already up to date.' 'Green'
+} elseif ((Run-Git @('merge-base', '--is-ancestor', $before, $after)).Code -ne 0) {
+  Say 'Updated.' 'Green'   # after a history tidy-up "what's new" can't be worked out
 } else {
   Say 'Updated. What is new:' 'Green'
   $log = Run-Git @('log', '--oneline', '--no-decorate', "$before..$after")
