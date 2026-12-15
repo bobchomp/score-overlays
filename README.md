@@ -40,6 +40,10 @@ The window shows the addresses to use, for example:
 ## The dock
 
 - **Live:** score, clock, graphics, cards & subs, match events and replays.
+- **Lower third (text)** (Live tab): shortcuts for Man of the Match, Attendance, Next home match and any player or
+  manager fill in the boxes and the badge, with a preview underneath; nothing goes on air until you press Show. Save
+  ones you use often (they're kept between matches and shared by every device). It hides by itself after the lower
+  third time in Theme, and a green strip shows what's on air until then.
 - **Goals elsewhere** (Live tab): today's games in the scores board competitions. Tap a game to see its goals and
   tap one to show it as a lower third (the scoreline, with the scorer underneath), or show the game's latest score.
   Goals that come in while the dock is open are marked NEW.

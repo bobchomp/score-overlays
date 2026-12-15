@@ -311,3 +311,33 @@ test('a starting XI is never more than 11 players', () => {
   assert.equal(s.state.teams.home.lineup.starting.length, 11);
   clearTimeout(s.timer);
 });
+
+test('text lower third hides by itself and can show no badge', () => {
+  const { s, ok } = fresh();
+  ok(s.dispatch('lowerThird.text', { title: 'Attendance', subtitle: "Today's crowd: 412", badge: 'none' }));
+  let lt = s.state.graphics.lowerThird;
+  assert.equal(lt.hideAt - lt.shownAt, 8000, "Theme's lower third time");
+  assert.equal(lt.noBadge, true);
+  assert.equal(lt.team, null);
+  ok(s.dispatch('lowerThird.text', { title: 'Man of the Match', badge: 'away' }));
+  lt = s.state.graphics.lowerThird;
+  assert.equal(lt.team, 'away');
+  assert.equal(lt.noBadge, false);
+  clearTimeout(s.timer);
+});
+
+test('saved lower thirds and the next home match survive a reset and undo', () => {
+  const { s, ok } = fresh();
+  ok(s.dispatch('ltSaved.add', { title: 'Weather', subtitle: 'Dry and bright', badge: 'club' }));
+  assert.equal(s.dispatch('ltSaved.add', { title: 'Weather', subtitle: 'Dry and bright' }).ok, false, 'no duplicates');
+  assert.equal(s.dispatch('ltSaved.add', { title: ' ', subtitle: '' }).ok, false, 'nothing to save');
+  ok(s.dispatch('nextMatch.set', { opponent: 'Queen of the South', date: 'Sat 2 January', ko: '3pm' }));
+  ok(s.dispatch('goal.add', { team: 'home', playerId: 'p9' }));
+  ok(s.dispatch('match.resetAll'));
+  ok(s.dispatch('undo'));
+  assert.equal(s.state.ltSaved.length, 1);
+  assert.equal(s.state.nextHomeMatch.opponent, 'Queen of the South');
+  ok(s.dispatch('ltSaved.remove', { id: s.state.ltSaved[0].id }));
+  assert.equal(s.state.ltSaved.length, 0);
+  clearTimeout(s.timer);
+});

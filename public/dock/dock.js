@@ -350,31 +350,178 @@ async function editEvent(ev) {
   if (v != null && v.trim()) await act('event.update', { id: ev.id, minute: v.trim() });
 }
 
-async function playerForText() {
+// ------------------------------------------------------------------ text lower third card
+// Shortcuts and saved ones only fill the boxes (and the badge); nothing goes on air until Show.
+const ltc = { badge: 'club', editing: false, savedKey: '', badgesKey: '' };
+
+function ltFill(title, subtitle, badge) {
+  if (title !== undefined) $('lt-title').value = title;
+  if (subtitle !== undefined) $('lt-sub').value = subtitle;
+  if (badge) ltc.badge = badge;
+  renderTextCard(true);
+}
+const ltFields = () => ({ title: $('lt-title').value.trim(), subtitle: $('lt-sub').value.trim(), badge: ltc.badge });
+
+/** A small copy of the on-screen lower third, for the card and the shortcut sheets. */
+function ltMiniHtml(title, subtitle, badge) {
+  const { state: st, theme } = snap;
+  const c = theme.colors || {};
+  const t = badge === 'home' || badge === 'away' ? st.teams[badge] : null;
+  const b = t ? `<div class="b" style="background:${esc(t.colors.primary)};color:${esc(t.colors.text)};--ts:${esc(t.colors.secondary)}">${t.logo ? `<img src="${esc(t.logo)}" alt="">` : esc(t.short || badge.toUpperCase())}</div>`
+    : badge === 'club' && theme.clubLogo ? `<div class="b" style="background:${esc(c.panelAlt)};--ts:${esc(c.accent)}"><img src="${esc(theme.clubLogo)}" alt=""></div>` : '';
+  const main = subtitle || title;
+  return `${b}<div class="body" style="background:${esc(c.panel)}">
+    ${title ? `<div class="tag" style="background:${esc(c.accent)};color:${esc(c.accentText)}">${esc(title)}</div>` : ''}
+    <div class="ti" style="color:${esc(c.panelText)}">${main ? esc(main) : '<span class="ph">Type a title or pick one above</span>'}</div></div>`;
+}
+
+function renderTextCard(force = false) {
+  if (!snap) return;
+  const { state: st, theme } = snap;
+  // badge buttons (team colours and short names)
+  const badgesKey = JSON.stringify([ltc.badge, theme.clubLogo, ['home', 'away'].map(s => [st.teams[s].short, st.teams[s].logo, st.teams[s].colors])]);
+  if (force || badgesKey !== ltc.badgesKey) {
+    ltc.badgesKey = badgesKey;
+    const team = s => {
+      const t = st.teams[s];
+      const mark = t.logo ? `<img src="${esc(t.logo)}" alt="">` : `<i style="background:${esc(t.colors.primary)};box-shadow:inset 0 0 0 2px ${esc(t.colors.secondary)}"></i>`;
+      return `<button data-ltc-badge="${s}" class="${ltc.badge === s ? 'sel' : ''}" title="${esc(t.name || s)}">${mark}${esc(t.short || s.toUpperCase())}</button>`;
+    };
+    $('ltc-badges').innerHTML = `<button data-ltc-badge="club" class="${ltc.badge === 'club' ? 'sel' : ''}" title="${theme.clubLogo ? 'The club logo from Theme' : 'No club logo set in Theme yet'}">${theme.clubLogo ? `<img src="${esc(theme.clubLogo)}" alt="">` : ''}Club</button>
+      ${team('home')}${team('away')}<button data-ltc-badge="none" class="${ltc.badge === 'none' ? 'sel' : ''}">None</button>`;
+  }
+  // saved list
+  const f = ltFields();
+  const savedKey = JSON.stringify([st.ltSaved, ltc.editing, f.title, f.subtitle]);
+  if (force || savedKey !== ltc.savedKey) {
+    ltc.savedKey = savedKey;
+    const list = st.ltSaved || [];
+    $('ltc-saved').classList.toggle('editing', ltc.editing);
+    $('ltc-saved').innerHTML = list.length ? list.map(x => `<button data-ltc-saved="${esc(x.id)}" class="${!ltc.editing && x.title === f.title && x.subtitle === f.subtitle ? 'sel' : ''}"
+        title="${ltc.editing ? 'Remove' : 'Load into the boxes below'}">${esc(x.title || x.subtitle)}${x.title && x.subtitle ? `<small>${esc(x.subtitle)}</small>` : ''}</button>`).join('')
+      : '<span class="empty">None yet. Fill in the boxes below, then tap “+ Save this one”.</span>';
+    $('ltc-edit').textContent = ltc.editing ? 'Done' : 'Remove…';
+    $('ltc-edit').classList.toggle('on', ltc.editing);
+    $('ltc-edit').hidden = !list.length && !ltc.editing;
+  }
+  $('ltc-mini').innerHTML = ltMiniHtml(f.title, f.subtitle, ltc.badge);
+}
+$('lt-title').addEventListener('input', () => renderTextCard());
+$('lt-sub').addEventListener('input', () => renderTextCard());
+document.querySelector('.text-card').addEventListener('click', async e => {
+  const b = e.target.closest('[data-ltc-badge], [data-ltc-saved]');
+  if (!b) return;
+  if (b.dataset.ltcBadge) { ltc.badge = b.dataset.ltcBadge; return renderTextCard(true); }
+  const item = (snap.state.ltSaved || []).find(x => x.id === b.dataset.ltcSaved);
+  if (!item) return;
+  if (ltc.editing) {
+    const r = await act('ltSaved.remove', { id: item.id });
+    if (r.ok) toast(`Removed “${item.title || item.subtitle}”`);
+    return;
+  }
+  ltFill(item.title, item.subtitle, item.badge);
+});
+
+/** "On air" strip while a text lower third is showing, with the seconds left. Runs with the clock. */
+function updateTextOnAir() {
+  const lt = snap.state.graphics.lowerThird;
+  const on = lt.visible && lt.kind === 'text';
+  $('ltc-air').hidden = !on;
+  if (!on) return;
+  const txt = [lt.title, lt.subtitle].filter(Boolean).map(esc).join(' · ');
+  if ($('ltc-air-text').dataset.k !== txt) { $('ltc-air-text').dataset.k = txt; $('ltc-air-text').innerHTML = `<b>On air:</b> ${txt}`; }
+  const left = lt.hideAt ? Math.max(0, Math.ceil((lt.hideAt - sock.now()) / 1000)) : null;
+  $('ltc-air-left').textContent = left == null ? '' : `hides in ${left} s`;
+}
+
+/** Pick a team, then a player or its manager. Resolves with { side, text } or null. */
+async function pickPersonForText(title, { managers = true } = {}) {
   const side = await new Promise(resolve => {
     let answered = false;
     const st = snap.state;
-    openSheet('Which team?', `<div class="row"><button class="btn grow" data-s="home">${esc(st.teams.home.name || 'Home')}</button>
+    openSheet(title, `<p class="muted">Which team?</p><div class="row"><button class="btn grow" data-s="home">${esc(st.teams.home.name || 'Home')}</button>
       <button class="btn grow" data-s="away">${esc(st.teams.away.name || 'Away')}</button></div>`, () => { if (!answered) resolve(null); });
     $('sheet-body').querySelectorAll('[data-s]').forEach(b => { b.onclick = () => { answered = true; closeSheet(); resolve(b.dataset.s); }; });
   });
-  if (!side) return;
+  if (!side) return null;
   const t = snap.state.teams[side];
   let manager = false;
   const pid = await pickPlayer({
-    title: 'Pick player', side, sections: sideSections(side),
-    top: t.manager ? `<div class="row"><button class="btn grow" id="pick-manager">Manager: ${esc(t.manager)}</button></div>` : '',
+    title, side, sections: sideSections(side),
+    top: managers && t.manager ? `<div class="row"><button class="btn grow" id="pick-manager">Manager: ${esc(t.manager)}</button></div>` : '',
     onReady() { if ($('pick-manager')) $('pick-manager').onclick = () => { manager = true; closeSheet(); }; },
   });
-  if (manager) {
-    $('lt-sub').value = `${t.manager} · ${t.name} manager`;
-    $('lt-team').value = side;
-    return;
-  }
-  if (!pid) return;
+  if (manager) return { side, text: `${t.manager} · ${t.name} manager` };
+  if (!pid) return null;
   const p = findPlayer(t, pid);
-  $('lt-sub').value = `${p.number != null ? `#${p.number} ` : ''}${p.name} · ${t.name}`;
-  $('lt-team').value = side;
+  return { side, text: `${p.number != null ? `#${p.number} ` : ''}${p.name} · ${t.name}` };
+}
+
+/** A shortcut sheet with a live preview. fields: html; read() → {title, subtitle} or null; buttons: [label, cls, fn(v)]. */
+function ltSheet(title, fieldsHtml, read, buttons) {
+  const btns = buttons.map(([label, cls], i) => `<button type="button" class="btn grow ${cls}" data-ltb="${i}">${esc(label)}</button>`).join('');
+  openSheet(title, `<div class="ltc-sheet">${fieldsHtml}
+    <div class="ltc-prev"><div class="ltc-mini" id="ltc-sheet-mini"></div></div>
+    <div class="row"><button type="button" class="btn grow" data-sheet-close>Cancel</button>${btns}</div></div>`);
+  const body = $('sheet-body').querySelector('.ltc-sheet'); // its own element, so the listener goes when the sheet closes
+  const update = () => { const v = read(); $('ltc-sheet-mini').innerHTML = ltMiniHtml(v.title, v.subtitle, 'club'); };
+  body.addEventListener('input', update);
+  update();
+  body.querySelectorAll('[data-ltb]').forEach(b => {
+    b.onclick = async () => {
+      const v = read();
+      if (v.error) return toast(v.error, true);
+      if (await buttons[+b.dataset.ltb][2](v) !== false) closeSheet();
+    };
+  });
+  body.querySelector('input')?.focus();
+}
+const loadAndMaybeShow = show => async v => {
+  ltFill(v.title, v.subtitle, 'club');
+  if (show) await act('lowerThird.text', ltFields());
+};
+
+function attendanceSheet() {
+  ltSheet('Attendance', `<label class="field">How many are here today?
+      <input class="input ltc-big" id="ltc-att" inputmode="numeric" autocomplete="off" placeholder="e.g. 412"></label>`,
+  () => {
+    const n = parseInt($('ltc-att').value.replace(/[^0-9]/g, ''), 10);
+    return { title: 'Attendance', subtitle: n ? `Today's crowd: ${n.toLocaleString('en-GB')}` : '', error: n ? null : 'Enter the crowd number' };
+  }, [['Load it', '', loadAndMaybeShow(false)], ['Show now', 'primary', loadAndMaybeShow(true)]]);
+}
+
+function nextMatchText(m) {
+  const when = [m.date, m.ko].filter(Boolean).join(', ');
+  return [m.opponent, m.comp, when].filter(Boolean).join(' · ');
+}
+function nextMatchSheet() {
+  const m = snap.state.nextHomeMatch || {};
+  const field = (id, label, value, ph) => `<label class="field">${label}<input class="input" id="${id}" value="${esc(value || '')}" placeholder="${ph}" autocomplete="off"></label>`;
+  const read = () => {
+    const v = { opponent: $('nm-opp').value.trim(), date: $('nm-date').value.trim(), ko: $('nm-ko').value.trim(), comp: $('nm-comp').value.trim() };
+    return { ...v, title: 'Next home match', subtitle: nextMatchText(v), error: v.opponent ? null : 'Enter the opponent' };
+  };
+  const save = show => async v => {
+    const r = await act('nextMatch.set', { opponent: v.opponent, date: v.date, ko: v.ko, comp: v.comp });
+    if (!r.ok) return false;
+    await loadAndMaybeShow(show)(v);
+  };
+  ltSheet('Next home match', `<p class="muted">Saved, so it's ready every match. Change it when the fixture changes.</p>
+    ${field('nm-opp', 'Opponent', m.opponent, 'e.g. Queen of the South')}
+    <div class="row"><div class="grow">${field('nm-date', 'Date', m.date, 'e.g. Sat 2 January')}</div><div class="grow">${field('nm-ko', 'Kick-off', m.ko, 'e.g. 3pm')}</div></div>
+    ${field('nm-comp', 'Competition (optional)', m.comp, 'e.g. League One')}`,
+  read, [['Save & load', '', save(false)], ['Save & show', 'primary', save(true)]]);
+}
+
+async function ltShortcut(which) {
+  if (which === 'motm') {
+    const r = await pickPersonForText('Man of the Match', { managers: false });
+    if (r) ltFill('Man of the Match', r.text, r.side);
+  } else if (which === 'player') {
+    const r = await pickPersonForText('Player or manager');
+    if (r) ltFill(undefined, r.text, r.side);
+  } else if (which === 'attendance') attendanceSheet();
+  else if (which === 'next') nextMatchSheet();
 }
 
 async function resetGameFlow() {
@@ -481,7 +628,7 @@ $('ge-body').addEventListener('click', e => {
 
 // ------------------------------------------------------------------ click handling
 document.addEventListener('click', async e => {
-  const el = e.target.closest('[data-act], [data-period], [data-preset], [data-scene], [data-ev]');
+  const el = e.target.closest('[data-act], [data-period], [data-scene], [data-ev]');
   if (!el || el.disabled) return;
   const d = el.dataset;
   if (d.period) {
@@ -489,7 +636,6 @@ document.addEventListener('click', async e => {
     if (st && st.clock.running && d.period !== st.clock.period && !(await ask(`The clock is running. Switch to ${d.period}? This stops the clock and resets it to the start of ${d.period}.`, `Switch to ${d.period}`))) return;
     return act('clock.period', { period: d.period });
   }
-  if (d.preset !== undefined) { $('lt-title').value = d.preset; $('lt-sub').focus(); return; }
   if (d.scene) {
     const r = await sock.scene(d.scene);
     if (!r.ok) toast(r.error, true);
@@ -559,14 +705,19 @@ document.addEventListener('click', async e => {
     case 'subq-up': return act('eventQueue.move', { id: d.id, dir: 'up' });
     case 'subq-down': return act('eventQueue.move', { id: d.id, dir: 'down' });
     case 'subq-remove': return act('eventQueue.remove', { id: d.id });
-    case 'lt-show': {
-      const team = $('lt-team').value || null;
-      const r = await act('lowerThird.text', { title: $('lt-title').value, subtitle: $('lt-sub').value, team });
-      if (r.ok) rememberPreset($('lt-title').value);
-      break;
-    }
+    case 'lt-show': return act('lowerThird.text', ltFields());
     case 'lt-hide': return act('lowerThird.hide');
-    case 'lt-player': return playerForText();
+    case 'lt-motm': return ltShortcut('motm');
+    case 'lt-player': return ltShortcut('player');
+    case 'lt-attendance': return ltShortcut('attendance');
+    case 'lt-next': return ltShortcut('next');
+    case 'lt-save': {
+      const f = ltFields();
+      const r = await act('ltSaved.add', f);
+      if (r.ok) toast(`Saved “${f.title || f.subtitle}”`);
+      return;
+    }
+    case 'lt-edit': ltc.editing = !ltc.editing; return renderTextCard(true);
     case 'demo-start':
       if (await ask('Run the demo match? Your current match is backed up and restored when you press "Stop demo".', 'Run demo')) {
         const r = await sock.demo('start'); if (!r.ok) toast(r.error, true);
@@ -647,23 +798,6 @@ for (const [id, key] of [['opt-show-goal', 'goal'], ['opt-show-card', 'card'], [
 }
 $('opt-sting').addEventListener('change', e => act('settings.set', { sting: e.target.checked }));
 $('opt-sting-away').addEventListener('change', e => act('settings.set', { stingAway: e.target.checked }));
-
-// ------------------------------------------------------------------ text presets (per device)
-const DEFAULT_PRESETS = ['Man of the Match', 'Attendance', 'Next home match', 'Weather', 'Injury update'];
-function loadPresets() {
-  try { return JSON.parse(localStorage.getItem('lt-presets')) || DEFAULT_PRESETS; } catch { return DEFAULT_PRESETS; }
-}
-function rememberPreset(title) {
-  title = String(title || '').trim();
-  if (!title) return;
-  const list = [title, ...loadPresets().filter(t => t !== title)].slice(0, 8);
-  try { localStorage.setItem('lt-presets', JSON.stringify(list)); } catch {}
-  renderPresets();
-}
-function renderPresets() {
-  $('presets').innerHTML = loadPresets().map(t => `<button data-preset="${esc(t)}">${esc(t)}</button>`).join('');
-}
-renderPresets();
 
 
 // ------------------------------------------------------------------ keys
@@ -819,6 +953,7 @@ function render() {
   const { state: st, score, undo, obs, demo } = snap;
   const g = st.graphics;
   try { renderElsewhere(); } catch (err) { console.warn('goals elsewhere:', err); }
+  try { renderTextCard(); } catch (err) { console.warn('text lower third:', err); }
 
   // header
   $('top-title').textContent = st.teams.home.short && st.teams.away.short
@@ -974,5 +1109,6 @@ function updateClock() {
     const i = Math.min(n - 1, Math.floor((sock.now() - lt.shownAt) / (lt.stepMs || 6000)));
     $('subq-onair').textContent = `On air: ${i + 1} of ${n}`;
   }
+  updateTextOnAir();
 }
 setInterval(updateClock, 200);

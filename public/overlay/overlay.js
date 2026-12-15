@@ -320,7 +320,7 @@ function renderLowerThird() {
   if (lt.kind === 'elsewhere') return renderElsewhere(lt.elsewhere || {});
   if (lt.kind === 'text') {
     const t = lt.team ? state.teams[lt.team] : null;
-    const badge = t ? `<div class="lt-badge" style="${teamVars(t)}">${logo(t.logo) || `<span class="lt-num">${esc(t.short)}</span>`}</div>`
+    const badge = lt.noBadge ? '' : t ? `<div class="lt-badge" style="${teamVars(t)}">${logo(t.logo) || `<span class="lt-num">${esc(t.short)}</span>`}</div>`
       : theme.clubLogo ? `<div class="lt-badge" style="--tp:var(--c-panel-alt);--ts:var(--c-accent)">${logo(theme.clubLogo)}</div>` : '';
     return `<div class="lt">${badge}<div class="lt-body">
       ${lt.title ? `<div class="lt-tag">${esc(lt.title)}</div>` : ''}

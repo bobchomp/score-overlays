@@ -80,9 +80,6 @@ body { padding-bottom: 40px; }
 .ci.red { background: #e3121b; }
 .sub-ico { font-size: 18px; color: #3fdc6a; }
 
-/* presets */
-.presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-.presets button { appearance: none; border: 1px solid var(--ui-line); background: var(--ui-bg); color: var(--ui-muted); border-radius: 999px; padding: 5px 10px; font: 600 12px system-ui, sans-serif; cursor: pointer; }
 #app .input + .input { margin-top: 6px; }
 
 /* events */
@@ -291,9 +288,6 @@ body { padding-bottom: 40px; }
 .tog-split.three small { letter-spacing: .02em; }
 @container (max-width: 400px) { .tog-split.three small { display: none; } }
 /* lower third (text): badge, From player, Show, Hide on one row (wraps on a narrow dock) */
-.lt-row { flex-wrap: wrap; }
-.lt-row select { flex: 1 1 120px; width: auto; min-width: 120px; }
-.lt-row .btn.grow { flex: 1 1 50px; }
 
 /* Stream health strip (top bar) */
 .st-strip { appearance: none; display: flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; cursor: pointer; font: 700 12px system-ui, sans-serif; color: var(--ui-text); white-space: nowrap; }
@@ -342,3 +336,38 @@ body { padding-bottom: 40px; }
 .ge-row { display: flex; gap: 6px; }
 .ge-empty { color: var(--ui-muted); font-size: 13px; padding: 6px 2px; }
 .ge-foot { font-size: 12px; color: var(--ui-muted); margin-top: 8px; }
+
+/* text lower third card */
+.ltc-air { display: flex; align-items: center; gap: 8px; border: 1px solid #1f5f31; background: #10301b; color: #bff0cc; border-radius: 8px; padding: 7px 8px 7px 10px; margin-bottom: 10px; font: 600 13px system-ui, sans-serif; }
+.ltc-air .dot { width: 9px; height: 9px; border-radius: 50%; background: #3fb950; flex: 0 0 9px; animation: ltc-pulse 1.4s infinite; }
+@keyframes ltc-pulse { 50% { opacity: .35; } }
+.ltc-air .txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ltc-air .left { color: #8bd5a0; font-size: 12px; white-space: nowrap; }
+.ltc-short { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 4px; }
+.ltc-short .btn { justify-content: flex-start; text-align: left; font-weight: 700; padding: 10px; }
+.ltc-sec { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ui-muted); font-weight: 700; margin: 10px 0 6px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ltc-sec button { appearance: none; background: none; border: 0; color: var(--ui-primary); font: 700 12.5px system-ui, sans-serif; letter-spacing: 0; text-transform: none; cursor: pointer; padding: 2px 0 2px 12px; }
+.ltc-sec button.on { color: var(--ui-text); }
+.ltc-saved { display: flex; flex-wrap: wrap; gap: 6px; }
+.ltc-saved .empty { font-size: 12.5px; color: var(--ui-muted); }
+.ltc-saved button { appearance: none; border: 1px solid var(--ui-line); background: var(--ui-bg); color: var(--ui-text); border-radius: 8px; padding: 6px 10px; font: 600 12.5px system-ui, sans-serif; text-align: left; cursor: pointer; max-width: 100%; min-width: 0; position: relative; }
+.ltc-saved button small { display: block; color: var(--ui-muted); font-weight: 500; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ltc-saved button.sel { border-color: var(--ui-primary); box-shadow: inset 0 0 0 1px var(--ui-primary); }
+.ltc-saved.editing button { border-color: #8b2b2b; padding-right: 28px; }
+.ltc-saved.editing button::after { content: '×'; position: absolute; right: 9px; top: 50%; transform: translateY(-50%); color: #ff7b72; font-size: 18px; font-weight: 700; }
+.text-card .input + .input { margin-top: 6px; }
+.ltc-badges { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.ltc-badges button { appearance: none; border: 1px solid var(--ui-line); background: var(--ui-bg); color: var(--ui-muted); border-radius: 8px; padding: 7px 4px; font: 700 12.5px system-ui, sans-serif; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; min-width: 0; white-space: nowrap; overflow: hidden; }
+.ltc-badges button i { width: 12px; height: 12px; border-radius: 3px; flex: 0 0 12px; }
+.ltc-badges button img { width: 16px; height: 16px; object-fit: contain; flex: 0 0 16px; }
+.ltc-badges button.sel { color: #fff; border-color: var(--ui-primary); background: #10284d; }
+.ltc-prev { margin: 10px 0; border-radius: 8px; background: repeating-linear-gradient(45deg, #1b222c, #1b222c 10px, #171d25 10px, #171d25 20px); padding: 12px; }
+.ltc-mini { display: flex; height: 58px; max-width: 100%; filter: drop-shadow(0 4px 8px rgba(0,0,0,.4)); }
+.ltc-mini .b { width: 54px; flex: 0 0 54px; display: grid; place-items: center; font: 800 15px 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif; box-shadow: inset -3px 0 0 var(--ts, #fff); }
+.ltc-mini .b img { max-width: 40px; max-height: 40px; }
+.ltc-mini .body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ltc-mini .tag { align-self: flex-start; font: 700 10.5px system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; padding: 2px 8px; max-width: 100%; box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ltc-mini .ti { font: 700 21px 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif; text-transform: uppercase; padding: 3px 10px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ltc-mini .ph { color: #6b7685; font: 600 13px system-ui, sans-serif; text-transform: none; }
+.ltc-big { font-size: 22px; font-weight: 800; text-align: center; }
+.ltc-sheet .muted { font-size: 13px; color: var(--ui-muted); margin: 0 0 6px; }

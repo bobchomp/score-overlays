@@ -8,6 +8,15 @@ import {
 } from '../public/shared/match.js';
 
 const SIDES = ['home', 'away'];
+const LT_BADGES = ['club', 'home', 'away', 'none'];
+const LT_SAVED_MAX = 24;
+function cleanSavedLt(p) {
+  return {
+    title: String(p.title || '').trim().slice(0, 80),
+    subtitle: String(p.subtitle || '').trim().slice(0, 120),
+    badge: LT_BADGES.includes(p.badge) ? p.badge : 'club',
+  };
+}
 
 function side(v) {
   if (!SIDES.includes(v)) throw new Error('team must be "home" or "away"');
@@ -395,11 +404,37 @@ export const actions = {
       const title = String(p.title || '').trim().slice(0, 80);
       const subtitle = String(p.subtitle || '').trim().slice(0, 120);
       if (!title && !subtitle) throw new Error('Enter a title or subtitle');
+      // badge: 'club' (the club logo from Theme), 'home', 'away' or 'none'. Older docks send team instead.
+      const badge = LT_BADGES.includes(p.badge) ? p.badge : SIDES.includes(p.team) ? p.team : 'club';
       lowerThirdFor(state, ctx, {
         kind: 'text', title, subtitle,
-        team: SIDES.includes(p.team) ? p.team : null,
-        autoHide: !!p.autoHide,
+        team: SIDES.includes(badge) ? badge : null,
+        noBadge: badge === 'none',
+        // Hides by itself after Theme's lower third time, like goals and cards.
+        autoHide: p.autoHide !== false,
       });
+    },
+  },
+  // Saved text lower thirds (shared by every device; kept between matches).
+  'ltSaved.add': {
+    run(state, p, ctx) {
+      const item = cleanSavedLt(p);
+      if (!item.title && !item.subtitle) throw new Error('Enter a title or subtitle first');
+      const same = x => x.title === item.title && x.subtitle === item.subtitle;
+      if (state.ltSaved.some(same)) throw new Error('That one is already saved');
+      if (state.ltSaved.length >= LT_SAVED_MAX) throw new Error(`You can save up to ${LT_SAVED_MAX}. Remove one first.`);
+      state.ltSaved.push({ id: ctx.uid(), ...item });
+    },
+  },
+  'ltSaved.remove': {
+    run(state, p) {
+      state.ltSaved = state.ltSaved.filter(x => x.id !== p.id);
+    },
+  },
+  'nextMatch.set': {
+    run(state, p) {
+      const str = (v, n) => String(v ?? '').trim().slice(0, n);
+      state.nextHomeMatch = { opponent: str(p.opponent, 60), date: str(p.date, 40), ko: str(p.ko, 20), comp: str(p.comp, 60) };
     },
   },
   // "Goals elsewhere": a goal, or the latest score, from another game (picked in the dock from the scores feed).
