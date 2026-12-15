@@ -23,6 +23,7 @@ if ('serviceWorker' in navigator && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(lo
   navigator.serviceWorker.register('/sw.js').catch(() => {});
 }
 let snap = null;
+let streamHealth = null; // from the main OBS, every 2 s (server/stream-health.js); null when OBS isn't connected
 let replaysUi = null; // Replays tab (isolated: errors there never stop match control)
 
 // ------------------------------------------------------------------ socket + PIN
@@ -39,6 +40,9 @@ const sock = new MatchSocket({
     $('banner-offline').hidden = connected;
     $('dot-server').classList.toggle('on', connected);
     document.body.classList.toggle('offline', !connected);
+  },
+  onMessage(msg) {
+    if (msg.type === 'stream') { streamHealth = msg.health; renderStream(); }
   },
   onAuth(msg) {
     if (msg.ok) { $('pin-screen').hidden = true; return; }
@@ -463,6 +467,7 @@ document.addEventListener('click', async e => {
     case 'table-next': return act('table.next');
     case 'pg-next': return act(st.graphics.table?.visible ? 'table.next' : 'scores.next');
     case 'pg-options': return openBoardsOptions();
+    case 'stream-details': return openStreamDetails();
     case 'card': return cardFlow(d.side, d.card);
     case 'sub': return subFlow(d.side);
     case 'subq-show': return act('eventQueue.show');
@@ -594,6 +599,61 @@ document.addEventListener('keydown', e => {
 });
 
 // ------------------------------------------------------------------ rendering
+// ------------------------------------------------------------------ stream health (top bar)
+/** OBS timecodes are "01:02:33.456": drop the milliseconds and a zero hour. */
+const tc = t => String(t || '').replace(/\.\d+$/, '').replace(/^00:/, '');
+const gbText = mb => (mb >= 10240 ? `${Math.round(mb / 1024)} GB` : `${(mb / 1024).toFixed(1)} GB`);
+
+function renderStream() {
+  const h = streamHealth, strip = $('st-strip');
+  strip.hidden = !h;
+  if (!h) { if ($('st-details')) closeSheet(); return; } // OBS went away: its details pop-up goes too
+  const live = h.stream.reconnecting ? '<span class="st-chip bad"><i></i>RECONNECTING</span>'
+    : h.stream.active ? `<span class="st-chip live"><i></i>LIVE ${esc(tc(h.stream.timecode))}</span>`
+    : '<span class="st-chip off"><i></i>Not live</span>';
+  const rec = h.record.active ? `<span class="st-chip rec"><i></i>${h.record.paused ? 'REC paused' : `REC ${esc(tc(h.record.timecode))}`}</span>` : '';
+  const first = h.problems[0];
+  const ok = `<span class="st-chip ok">✓ <span class="st-more">${h.fps != null ? `${h.fps} fps` : 'OK'}${h.stream.active && h.stream.kbps ? ` · ${(h.stream.kbps / 1000).toFixed(1)} Mb/s` : ''}</span></span>`;
+  const health = first ? `<span class="st-chip ${h.level}">⚠ ${shortProblem(first.text)}${h.problems.length > 1 ? ` +${h.problems.length - 1}` : ''}</span>` : ok;
+  strip.innerHTML = live + rec + health;
+  strip.title = first ? h.problems.map(p => p.text).join('\n') : 'Stream health: all good (click for details)';
+  fillStreamDetails(); // if its pop-up is open
+}
+/** The strip has little room: "3% of frames dropped by the internet connection" → "3% dropped (internet)". */
+function shortProblem(raw) {
+  const text = esc(raw); // returns HTML
+  const m = /^([\d.]+)% of frames dropped (by the internet connection|by the encoder|while drawing)/.exec(text);
+  if (m) return `${m[1]}%<span class="st-why"> dropped (${m[2].includes('internet') ? 'internet' : m[2].includes('encoder') ? 'encoder' : 'graphics'})</span>`;
+  if (/^Stream reconnecting/.test(text)) return 'Reconnecting';
+  if (/CPU/.test(text)) return text.replace(/^OBS is using (\d+)% of the CPU$/, 'CPU $1%');
+  if (/fps instead/.test(text)) return text.replace(/^Running at /, '');
+  if (/free for the recording/.test(text)) return text.replace(/^Only (.*) free for the recording$/, 'Disk: $1 left');
+  return text;
+}
+
+function openStreamDetails() {
+  openSheet('Stream health', '<div id="st-details"></div><p class="hint">From the main OBS, every 2 seconds. Dropped frames are counted over the last 30 seconds.</p>');
+  fillStreamDetails();
+}
+function fillStreamDetails() {
+  const h = streamHealth, box = $('st-details');
+  if (!box || !h) return;
+  const row = (k, v) => `<tr><td>${k}</td><td>${v}</td></tr>`;
+  const dash = '—';
+  box.innerHTML = `${h.problems.length ? `<ul class="st-problems">${h.problems.map(p => `<li class="${p.bad ? 'bad' : ''}">${esc(p.text)}</li>`).join('')}</ul>` : '<ul class="st-problems"><li style="background:#10301b;color:#bff0cc">All good</li></ul>'}
+    <table class="st-table">
+      ${row('Stream', h.stream.reconnecting ? 'Reconnecting…' : h.stream.active ? `Live for ${esc(tc(h.stream.timecode))}` : 'Not live')}
+      ${row('Upload speed', h.stream.active && h.stream.kbps != null ? `${(h.stream.kbps / 1000).toFixed(1)} Mb/s` : dash)}
+      ${row('Dropped (internet)', h.stream.active ? `${h.stream.dropped}%` : dash)}
+      ${row('Dropped (encoder)', `${h.encoderDropped}%`)}
+      ${row('Dropped (graphics)', `${h.renderDropped}%`)}
+      ${row('Recording', h.record.active ? (h.record.paused ? 'Paused' : `${esc(tc(h.record.timecode))}`) : 'Off')}
+      ${row('Frame rate', h.fps != null ? `${h.fps}${h.targetFps ? ` of ${h.targetFps}` : ''} fps` : dash)}
+      ${row('OBS CPU', h.cpu != null ? `${h.cpu}%` : dash)}
+      ${row('Free disk space', h.diskMB != null ? gbText(h.diskMB) : dash)}
+    </table>`;
+}
+
 function setOn(id, on) { $(id).classList.toggle('on', !!on); }
 
 function eventRow(ev, st) {

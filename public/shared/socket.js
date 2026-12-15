@@ -6,7 +6,7 @@ import { getPin } from '/shared/pin.js';
 
 export class MatchSocket {
   // The PIN this device remembers: the dock needs it, and through remote access every page does.
-  constructor({ role = 'overlay', page = 'page', pin = getPin(), onState, onStatus, onAuth } = {}) {
+  constructor({ role = 'overlay', page = 'page', pin = getPin(), onState, onStatus, onAuth, onMessage } = {}) {
     this.role = role;
     this.page = page;     // 'overlay', 'overlay-preview', 'dock', 'setup' (shown in the health check)
     this.build = null;    // version of the page files this page was loaded with
@@ -14,6 +14,7 @@ export class MatchSocket {
     this.onState = onState || (() => {});
     this.onStatus = onStatus || (() => {});
     this.onAuth = onAuth || (() => {});
+    this.onMessage = onMessage || (() => {}); // any other message type, e.g. 'stream' for the dock
     this.offset = 0;          // serverTime - localTime (ms)
     this.bestRtt = Infinity;
     this.rev = -1;
@@ -74,6 +75,8 @@ export class MatchSocket {
         const p = this.pending.get(msg.id);
         if (p) { this.pending.delete(msg.id); clearTimeout(p.timer); p.resolve(msg); }
         if (msg.auth === false) this.onAuth({ ok: false, error: msg.error });
+      } else {
+        this.onMessage(msg);
       }
     };
     ws.onclose = () => {

@@ -20,6 +20,7 @@ import { Replays, disabledReplays, moveObsSettingsToEnv } from './replays.js';
 import { computeBuild, gitCommit } from './build.js';
 import { runHealth, groupHealth, refreshOverlayInObs, addLiveAudioToReplay } from './health.js';
 import { createObsSetup } from './obs-setup.js';
+import { StreamHealth } from './stream-health.js';
 import { readVcamScene } from '../scripts/obs-files.js';
 import { offlinePage, serviceWorker } from './offline.js';
 
@@ -40,6 +41,7 @@ const store = new Store({ getTheme: () => theme });
 const auth = createAuth(env.pin);
 const obs = new ObsLink(env.obs, loadObsConfig(), 'Main OBS');
 const demo = new Demo(store);
+const streamHealth = new StreamHealth({ obs }); // live / recording / dropped frames, for the strip at the top of the dock
 
 // Replays are isolated: if the module can't start, graphics carry on and the dock shows why.
 let replays;
@@ -189,6 +191,10 @@ function broadcastState() {
   for (const ws of wss.clients) if (ws.readyState === ws.OPEN && ws.hello) ws.send(msg);
 }
 
+/** Stream health goes to docks only (it changes every couple of seconds, so it isn't part of the match state). */
+function sendStream(ws) { if (ws.hello && ws.role === 'control' && ws.authed) send(ws, { type: 'stream', health: streamHealth.status }); }
+streamHealth.on('change', () => { for (const ws of wss.clients) sendStream(ws); });
+
 wss.on('connection', (ws, req) => {
   ws.isAlive = true;
   ws.authed = false;
@@ -212,6 +218,7 @@ wss.on('connection', (ws, req) => {
         }
         ws.hello = true;
         send(ws, { type: 'state', ...snapshot() });
+        sendStream(ws);
         break;
       }
       case 'ping':
@@ -374,6 +381,7 @@ server.listen(env.port, '0.0.0.0', () => {
   console.log(line);
   if (env.tunnel.token) console.log(`  Remote (Cloudflare tunnel):     ${env.tunnel.publicUrl ? `${env.tunnel.publicUrl}/dock` : 'starting (set PUBLIC_URL in .env to show the address here)'}`);
   obs.start();
+  streamHealth.start();
   try { tunnel.start(); } catch (err) { console.warn('[remote] could not start:', err.message); }
   try { scores.start(); } catch (err) { console.warn('[scores] could not start:', err.message); }
   try { tables.start(); } catch (err) { console.warn('[tables] could not start:', err.message); }
@@ -415,6 +423,7 @@ function shutdown() {
   console.log('\nSaving and shutting down…');
   store.save();
   obs.stop();
+  streamHealth.stop();
   try { replays.stop(); } catch {}
   try { tunnel.stop(); } catch {}
   try { scores.stop(); } catch {}

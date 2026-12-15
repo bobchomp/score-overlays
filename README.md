@@ -40,6 +40,9 @@ The window shows the addresses to use, for example:
 ## The dock
 
 - **Live:** score, clock, graphics, cards & subs, match events and replays.
+- **Top bar:** whether the main OBS is live and recording, and a health check that turns amber or red if frames are
+  being dropped (internet, encoder or graphics), the frame rate falls, OBS is using most of the CPU, or the disk is
+  filling up. Click it for the details.
 - **Lineups:** teams, starting XI, captain, formation, competition, and **Start NEW match**.
 - **Settings:**
   - **General:** pre-match check, options, scores board & league table, and **Match & data** (reset, demo, match
