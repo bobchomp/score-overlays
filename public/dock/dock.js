@@ -42,7 +42,7 @@ const sock = new MatchSocket({
     document.body.classList.toggle('offline', !connected);
   },
   onMessage(msg) {
-    if (msg.type === 'stream') { streamHealth = msg.health; renderStream(); }
+    if (msg.type === 'stream') { streamHealth = msg.health; renderStream(); checkStreamAlert(streamHealth); }
   },
   onAuth(msg) {
     if (msg.ok) { $('pin-screen').hidden = true; return; }
@@ -557,10 +557,74 @@ function isOurGame(st, game) {
 function geNoteGoals(comps) {
   const now = Date.now();
   const ids = comps.flatMap(c => c.games.flatMap(g => g.goals || [])).map(x => x.id);
-  if (!ge.seen) { ge.seen = new Set(ids); return; } // the goals there when the dock opened aren't "new"
-  for (const id of ids) if (!ge.seen.has(id)) { ge.seen.add(id); ge.fresh.set(id, now); }
+  if (!ge.seen) { ge.seen = new Set(ids); return []; } // the goals there when the dock opened aren't "new"
+  const added = [];
+  for (const id of ids) if (!ge.seen.has(id)) { ge.seen.add(id); ge.fresh.set(id, now); added.push(id); }
   for (const [id, at] of ge.fresh) if (now - at > GE_NEW_MS) ge.fresh.delete(id);
+  return added;
 }
+
+// Pop-ups for goals that come in while the dock is open (bottom right). Each one goes after 10 minutes, when it's
+// shown or closed, or if the goal drops out of the feed (e.g. it was disallowed). Three at most, newest at the bottom.
+const GE_POP_MS = 10 * 60_000;
+const gePops = []; // { id, at }
+let gePopsHtml = '';
+function findGoal(id) {
+  for (const comp of snap?.scores?.competitions || []) {
+    for (const game of comp.games) {
+      const goal = (game.goals || []).find(x => x.id === id);
+      if (goal) return { comp, game, goal };
+    }
+  }
+  return null;
+}
+function addGePops(ids) {
+  if (!ids.length || !devOpt('ge-pops')) return;
+  for (const id of ids) {
+    const f = findGoal(id);
+    if (f && !isOurGame(snap.state, f.game)) gePops.push({ id, at: Date.now() });
+  }
+  gePops.splice(0, Math.max(0, gePops.length - 3));
+}
+function renderGePops() {
+  const now = Date.now();
+  for (let i = gePops.length - 1; i >= 0; i--) {
+    if (now - gePops[i].at > GE_POP_MS || !findGoal(gePops[i].id)) gePops.splice(i, 1);
+  }
+  const html = gePops.map(({ id }) => {
+    const { comp, game, goal } = findGoal(id);
+    const team = goal.side === 'home' ? game.home : game.away;
+    return `<div class="ge-pop" data-pop="${esc(id)}">
+      <div class="ge-pop-top"><b>Goal</b><span>· ${esc(comp.name)}</span><button data-pop-x title="Close" aria-label="Close">×</button></div>
+      <div class="ge-pop-score">${esc(game.home.short)}<span class="n">${goal.after.home} – ${goal.after.away}</span>${esc(game.away.short)}</div>
+      <div class="ge-pop-who">${esc(goal.player)} ${esc(goal.time)}${goal.pen ? ' (pen)' : goal.og ? ' (og)' : ''} · ${esc(team.short)}</div>
+      <div class="row"><button class="btn primary grow" data-pop-show>Show it</button><button class="btn grow" data-pop-open>See the game</button></div>
+    </div>`;
+  }).join('');
+  if (html !== gePopsHtml) { $('ge-pops').innerHTML = html; gePopsHtml = html; }
+}
+setInterval(renderGePops, 15_000); // so old ones go even when nothing else changes
+$('ge-pops').addEventListener('click', e => {
+  const box = e.target.closest('[data-pop]');
+  if (!box) return;
+  const id = box.dataset.pop;
+  const f = findGoal(id);
+  const drop = () => { const i = gePops.findIndex(x => x.id === id); if (i >= 0) gePops.splice(i, 1); };
+  if (e.target.closest('[data-pop-x]')) drop();
+  else if (e.target.closest('[data-pop-show]') && f) {
+    drop();
+    ge.fresh.delete(id);
+    act('lowerThird.elsewhere', gePayload(f.comp, f.game, 'goal', f.goal));
+  } else if (e.target.closest('[data-pop-open]') && f) {
+    drop();
+    ge.comp = f.comp.id;
+    ge.open = f.game.id;
+    setTab('live');
+    renderElsewhere();
+    document.querySelector('.ge-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } else return;
+  renderGePops();
+});
 function gePayload(comp, game, kind, goal = null) {
   const side = t => ({ name: t.full, short: t.short, score: t.score, scorers: t.scorers });
   return { kind, gameId: game.id, comp: comp.name, status: game.label, live: game.state === 'live', home: side(game.home), away: side(game.away), goal };
@@ -568,7 +632,8 @@ function gePayload(comp, game, kind, goal = null) {
 function renderElsewhere() {
   const st = snap.state, sc = snap.scores || {};
   const comps = (sc.competitions || []).map(c => ({ ...c, games: c.games.filter(g => !isOurGame(st, g)) })).filter(c => c.games.length);
-  geNoteGoals(sc.competitions || []);
+  addGePops(geNoteGoals(sc.competitions || []));
+  renderGePops();
   $('ge-updated').textContent = sc.updatedAt ? `· updated ${new Date(sc.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}` : '';
   let html;
   if (!comps.length) {
@@ -698,6 +763,8 @@ document.addEventListener('click', async e => {
     case 'pg-next': return act(st.graphics.table?.visible ? 'table.next' : 'scores.next');
     case 'pg-options': return openBoardsOptions();
     case 'stream-details': return openStreamDetails();
+    case 'stream-alert-ok': sa.dismissed = true; $('banner-stream').hidden = true; return;
+    case 'test-alert-sound': return playAlarm(true);
     case 'card': return cardFlow(d.side, d.card);
     case 'sub': return subFlow(d.side);
     case 'subq-show': return act('eventQueue.show');
@@ -798,6 +865,15 @@ for (const [id, key] of [['opt-show-goal', 'goal'], ['opt-show-card', 'card'], [
 }
 $('opt-sting').addEventListener('change', e => act('settings.set', { sting: e.target.checked }));
 $('opt-sting-away').addEventListener('change', e => act('settings.set', { stingAway: e.target.checked }));
+// These two belong to this device (a phone on the touchline may not want them), so they're kept in the browser.
+const devOpt = (key, def = true) => { try { const v = localStorage.getItem(key); return v == null ? def : v === 'on'; } catch { return def; } };
+for (const [id, key] of [['opt-alert-sound', 'stream-alert-sound'], ['opt-ge-pops', 'ge-pops']]) {
+  $(id).checked = devOpt(key);
+  $(id).addEventListener('change', e => {
+    try { localStorage.setItem(key, e.target.checked ? 'on' : 'off'); } catch {}
+    if (key === 'ge-pops' && !e.target.checked) { gePops.length = 0; renderGePops(); }
+  });
+}
 
 
 // ------------------------------------------------------------------ keys
@@ -871,6 +947,81 @@ function fillStreamDetails() {
       ${row('Free disk space', h.diskMB != null ? gbText(h.diskMB) : dash)}
     </table>`;
 }
+
+// ------------------------------------------------------------------ stream warning
+// A red banner (and a beep) when the live stream or recording is in trouble: reconnecting, OBS gave up, OBS went
+// away while live, or a red problem in the stream health. It turns green for a moment once things are fine again.
+// Amber warnings only show in the top bar. OK hides the banner until a different problem comes along.
+const sa = { prev: null, key: null, sticky: null, dismissed: false, beeped: new Map(), audio: null, fixedTimer: null };
+const ALERT_REBEEP_MS = 2 * 60_000; // the same problem coming and going doesn't beep more than every 2 minutes
+
+function streamProblem(h, prev) {
+  // "stopped" and "lost" only show for one reading, so they stay until the stream is back
+  if (sa.sticky?.key === 'lost' && h) sa.sticky = null;
+  if (sa.sticky?.key === 'stopped' && h?.stream.active) sa.sticky = null;
+  if (!h && prev?.stream.active) sa.sticky = { key: 'lost', text: 'Lost contact with OBS while live. Check the main OBS is still open and streaming.' };
+  if (h && prev?.stream.reconnecting && !h.stream.active) sa.sticky = { key: 'stopped', text: 'The stream has stopped: OBS gave up reconnecting. Start it again in OBS.' };
+  if (h?.stream.reconnecting) return { key: 'reconnecting', text: 'The stream is reconnecting: the internet connection dropped.' };
+  if (h && (h.stream.active || h.record.active) && h.level === 'bad') {
+    const p = h.problems.find(x => x.bad);
+    return { key: `bad:${p.text.replace(/[\d.]+/g, '#')}`, text: `${p.text}.` };
+  }
+  return sa.sticky;
+}
+
+function checkStreamAlert(h) {
+  const prev = sa.prev;
+  sa.prev = h;
+  const p = streamProblem(h, prev);
+  const banner = $('banner-stream');
+  if (p) {
+    clearTimeout(sa.fixedTimer);
+    if (p.key !== sa.key) {
+      sa.key = p.key;
+      sa.dismissed = false;
+      const last = sa.beeped.get(p.key) || 0;
+      if (Date.now() - last > ALERT_REBEEP_MS) { sa.beeped.set(p.key, Date.now()); playAlarm(); }
+    }
+    if (!sa.dismissed) {
+      banner.classList.remove('fixed');
+      $('stream-alert-text').innerHTML = `<strong>⚠ STREAM PROBLEM:</strong> ${esc(p.text)}`;
+      banner.hidden = false;
+    }
+  } else if (sa.key) {
+    sa.key = null;
+    if (!banner.hidden && !banner.classList.contains('fixed')) {
+      banner.classList.add('fixed');
+      $('stream-alert-text').innerHTML = '<strong>✓ Stream back to normal.</strong>';
+      sa.fixedTimer = setTimeout(() => { banner.hidden = true; }, 8000);
+    }
+  }
+}
+
+/** Three two-tone beeps. Browsers only allow sound after the page has been clicked once (see below). */
+function playAlarm(test = false) {
+  if (!test && !devOpt('stream-alert-sound')) return;
+  try {
+    const ctx = sa.audio ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') ctx.resume();
+    const t0 = ctx.currentTime + 0.05;
+    for (let i = 0; i < 3; i++) {
+      for (const [freq, dt] of [[880, 0], [660, 0.18]]) {
+        const o = ctx.createOscillator(), g = ctx.createGain(), t = t0 + i * 0.55 + dt;
+        o.type = 'square';
+        o.frequency.value = freq;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.2, t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+        o.connect(g).connect(ctx.destination);
+        o.start(t);
+        o.stop(t + 0.17);
+      }
+    }
+  } catch {}
+}
+document.addEventListener('pointerdown', () => {
+  try { (sa.audio ||= new (window.AudioContext || window.webkitAudioContext)()).resume(); } catch {}
+}, { once: true });
 
 function setOn(id, on) { $(id).classList.toggle('on', !!on); }
 

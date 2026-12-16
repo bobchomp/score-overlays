@@ -46,10 +46,14 @@ The window shows the addresses to use, for example:
   third time in Theme, and a green strip shows what's on air until then.
 - **Goals elsewhere** (Live tab): today's games in the scores board competitions. Tap a game to see its goals and
   tap one to show it as a lower third (the scoreline, with the scorer underneath), or show the game's latest score.
-  Goals that come in while the dock is open are marked NEW.
+  Goals that come in while the dock is open are marked NEW, and pop up in the bottom corner with Show it and See the
+  game (Settings › Options turns the pop-ups off on that device).
 - **Top bar:** whether the main OBS is live and recording, and a health check that turns amber or red if frames are
   being dropped (internet, encoder or graphics), the frame rate falls, OBS is using most of the CPU, or the disk is
   filling up. Click it for the details.
+- **Stream warning:** a red banner and three beeps when the stream is reconnecting, OBS gives up reconnecting, OBS
+  goes away while live, or the stream health turns red while live or recording. It turns green once it's fine again.
+  The beep can be turned off, and tested, per device in Settings › Options.
 - **Lineups:** teams, starting XI, captain, formation, competition, and **Start NEW match**.
 - **Settings:**
   - **General:** pre-match check, options, scores board & league table, and **Match & data** (reset, demo, match

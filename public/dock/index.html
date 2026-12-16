@@ -24,6 +24,11 @@
     <strong>DISCONNECTED</strong> from graphics server. Reconnecting…
   </div>
   <div id="banner-obs" class="banner warn" hidden></div>
+  <!-- Stream warning: red while the stream has a problem, green for a moment once it's fine again (dock.js) -->
+  <div id="banner-stream" class="banner stream-alert" hidden>
+    <span id="stream-alert-text"></span>
+    <span class="stream-alert-btns"><button class="btn small" data-act="stream-details">Details</button><button class="btn small" data-act="stream-alert-ok">OK</button></span>
+  </div>
   <div id="banner-demo" class="banner demo" hidden>
     <span id="demo-step">Demo running</span>
     <button class="btn small" data-act="demo-stop">Stop demo</button>
@@ -285,6 +290,10 @@
         <label class="check"><input type="checkbox" id="opt-sting-away"> Play big GOAL! sting for away goals</label>
         <label class="check"><input type="checkbox" id="opt-show-card"> Queue card graphics (play with Show)</label>
         <label class="check"><input type="checkbox" id="opt-show-sub"> Queue sub graphics (play with Show)</label>
+        <h3 class="opt-sub">On this device</h3>
+        <div class="row opt-row"><label class="check grow"><input type="checkbox" id="opt-alert-sound"> Beep when the stream has a problem</label>
+          <button class="btn small" data-act="test-alert-sound">Test sound</button></div>
+        <label class="check"><input type="checkbox" id="opt-ge-pops"> Pop up goals from other games</label>
       </section>
       <section class="card boards-opts-card" id="boards-opts-home">
         <div id="boards-opts">
@@ -349,6 +358,8 @@
   </div>
 
   <div id="toast" class="toast" hidden></div>
+  <!-- New goals from other games (Goals elsewhere), bottom right -->
+  <div id="ge-pops" class="ge-pops"></div>
   <script type="module" src="/dock/dock.js"></script>
 </body>
 </html>
