@@ -43,6 +43,8 @@ const sock = new MatchSocket({
   },
   onMessage(msg) {
     if (msg.type === 'stream') { streamHealth = msg.health; renderStream(); checkStreamAlert(streamHealth); }
+    else if (msg.type === 'cameras') { cams.list = msg.list; cams.pictures = msg.pictures || {}; renderCameras(); }
+    else if (msg.type === 'camera-pictures') { cams.pictures = msg.pictures || {}; showCameraPictures(); }
   },
   onAuth(msg) {
     if (msg.ok) { $('pin-screen').hidden = true; return; }
@@ -877,7 +879,7 @@ for (const [id, key] of [['opt-alert-sound', 'stream-alert-sound'], ['opt-ge-pop
 
 
 // ------------------------------------------------------------------ keys
-// The only shortcut is Ctrl+Z (undo). Esc closes an open popup.
+// Shortcuts: Ctrl+Z (undo), and 1 to 9 cut to that camera (Cameras card). Esc closes an open popup.
 // The Lineups / Teams / Theme pages pass their Ctrl+Z up to here.
 addEventListener('message', e => {
   if (e.origin !== location.origin || e.data?.type !== 'undo') return;
@@ -889,7 +891,49 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z' && !typing) {
     e.preventDefault();
     if (!$('btn-undo').disabled) $('btn-undo').click();
+    return;
   }
+  if (/^[1-9]$/.test(e.key) && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && $('sheet').hidden && !$('app').hidden) {
+    const cam = (cams.list || [])[Number(e.key) - 1];
+    if (cam && !$('cam-card').hidden) { e.preventDefault(); cutTo(cam.name); }
+  }
+});
+
+// ------------------------------------------------------------------ cameras
+// The cameras in OBS's live scene (from server/cameras.js). Shown when there are two or more. A picture from each
+// comes every 2 seconds; tapping one cuts to it (the others are hidden, the graphics stay on top).
+const cams = { list: null, pictures: {}, key: '' };
+function renderCameras() {
+  const list = cams.list || [];
+  $('cam-card').hidden = list.length < 2;
+  if (list.length < 2) return;
+  const key = JSON.stringify(list.map(c => [c.name, c.label, c.delaySec]));
+  if (key !== cams.key) {
+    cams.key = key;
+    $('cam-grid').innerHTML = list.map((c, i) => `<button data-cam="${esc(c.name)}" title="${esc(c.name)}${i < 9 ? ` (key ${i + 1})` : ''}">
+      <img alt=""><span class="nopic">No picture</span><span class="onair">● ON AIR</span>${i < 9 ? `<span class="k">${i + 1}</span>` : ''}
+      <span class="lbl"><span>${esc(c.name)}</span>${c.delaySec ? `<small>${esc(c.label)} · about ${c.delaySec} s behind</small>` : ''}</span></button>`).join('');
+    const n = Math.min(list.length, 9);
+    $('cam-hint').textContent = `Tap to cut. Graphics stay on top. Keys 1–${n} work too. Pictures update every 2 seconds.`;
+  }
+  $('cam-grid').querySelectorAll('[data-cam]').forEach(b => {
+    b.classList.toggle('on', !!list.find(c => c.name === b.dataset.cam)?.on);
+  });
+  showCameraPictures();
+}
+function showCameraPictures() {
+  $('cam-grid').querySelectorAll('[data-cam]').forEach(b => {
+    const img = b.querySelector('img'), src = cams.pictures[b.dataset.cam];
+    if (src) { if (img.getAttribute('src') !== src) img.src = src; } else img.removeAttribute('src');
+  });
+}
+async function cutTo(name) {
+  const r = await sock.camera(name);
+  if (!r.ok) toast(r.error || 'Could not switch camera', true);
+}
+$('cam-grid').addEventListener('click', e => {
+  const b = e.target.closest('[data-cam]');
+  if (b) cutTo(b.dataset.cam);
 });
 
 // ------------------------------------------------------------------ rendering

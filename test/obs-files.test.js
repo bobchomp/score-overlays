@@ -105,3 +105,27 @@ test('a folder OBS saved with doubled backslashes counts as the same folder (not
   const replay = `[SimpleOutput]\r\nRecRB=true\r\nRecRBTime=20\r\nFilePath=C:\\\\Score\\\\Recordings\\\\\r\n`;
   assert.equal(replayProfile(replay, 'C:\\Score\\Recordings').changed, false);
 });
+
+test('Replay OBS copy: SRT Link is left out of a new copy and taken out of an old one', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { replayCopyFilter, removeReplaySkips } = await import('../scripts/obs-files.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'replay-copy-'));
+  const main = path.join(root, 'obs-studio'), replay = path.join(root, 'OBS-Replay');
+  const put = (dir, rel) => { const p = path.join(dir, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, 'x'); };
+  for (const rel of ['bin/64bit/obs64.exe', 'obs-plugins/64bit/obs-ffmpeg.dll', 'obs-plugins/64bit/srt-link.dll', 'data/obs-plugins/srt-link/locale/en-US.ini']) put(main, rel);
+  fs.cpSync(main, replay, { recursive: true, filter: replayCopyFilter(main) });
+  assert.ok(fs.existsSync(path.join(replay, 'obs-plugins/64bit/obs-ffmpeg.dll')), 'other plugins are copied');
+  assert.ok(!fs.existsSync(path.join(replay, 'obs-plugins/64bit/srt-link.dll')));
+  assert.ok(!fs.existsSync(path.join(replay, 'data/obs-plugins/srt-link')));
+  // a copy made before this, with SRT Link in it
+  put(replay, 'obs-plugins/64bit/srt-link.dll');
+  put(replay, 'data/obs-plugins/srt-link/locale/en-US.ini');
+  const r = removeReplaySkips(replay);
+  assert.equal(r.removed.length, 2);
+  assert.ok(!fs.existsSync(path.join(replay, 'obs-plugins/64bit/srt-link.dll')));
+  assert.ok(fs.existsSync(path.join(main, 'obs-plugins/64bit/srt-link.dll')), 'the main OBS keeps it');
+  assert.deepEqual(removeReplaySkips(replay).removed, [], 'nothing to do the second time');
+  fs.rmSync(root, { recursive: true, force: true });
+});

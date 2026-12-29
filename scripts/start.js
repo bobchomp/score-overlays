@@ -26,7 +26,7 @@ import readline from 'node:readline/promises';
 import { ROOT, DATA_DIR, loadEnv, setEnvValues, loadObsConfig, readJson, writeJsonAtomic } from '../server/config.js';
 import { ObsLink } from '../server/obs.js';
 import { createObsSetup, FPS_OPTIONS, defaultReplayFolder, SHARED_SCENE } from '../server/obs-setup.js';
-import { websocketPlan, iniGet, iniSet, replayProfile, pickEncoder, mainProfilePlan, applyProfileChanges, ENCODER_NAMES, readVcamScene, writeVcamScene } from './obs-files.js';
+import { replayCopyFilter, removeReplaySkips, websocketPlan, iniGet, iniSet, replayProfile, pickEncoder, mainProfilePlan, applyProfileChanges, ENCODER_NAMES, readVcamScene, writeVcamScene } from './obs-files.js';
 import { keepAwake } from './keep-awake.js';
 
 const WIN = process.platform === 'win32';
@@ -124,12 +124,16 @@ async function stepReplayCopy(mainDir, replayDir) {
     if (stale && !await waitClosed(exe, 'The Replay OBS')) { bad('Replay OBS not updated (it was open)'); }
     else {
       say(`   ${have ? 'Updating the Replay OBS to match your OBS' : 'Making the Replay OBS (a portable copy of OBS)'}: copying to ${replayDir} …`);
-      fs.cpSync(mainDir, replayDir, { recursive: true, force: true, preserveTimestamps: true });
+      fs.cpSync(mainDir, replayDir, { recursive: true, force: true, preserveTimestamps: true, filter: replayCopyFilter(mainDir) });
       fixed(`Replay OBS ${have ? 'updated' : 'made'} in ${replayDir}`); fixes++;
     }
   }
   const marker = path.join(replayDir, 'portable_mode.txt');
   if (!fs.existsSync(marker)) fs.writeFileSync(marker, '');
+  // SRT Link (cameras over the network) belongs to the main OBS only: two copies would fight over its ports.
+  const { removed, failed } = removeReplaySkips(replayDir);
+  if (removed.length) { fixed('SRT Link taken out of the Replay OBS (it stays in your main OBS, for the cameras)'); fixes++; }
+  if (failed.length) bad('SRT Link is still in the Replay OBS: close the Replay OBS (right-click its icon by the clock, Exit) and start again');
 
   shortcut('Replay OBS', { target: exe, args: REPLAY_ARGS.join(' '), dir: path.dirname(exe), icon: exe });
 }

@@ -212,3 +212,33 @@ export function writeVcamScene(configDir, scene) {
   fs.writeFileSync(file, setVcamScene(fs.readFileSync(file, 'utf8'), scene));
   return true;
 }
+
+// ---------------------------------------------------------------- Replay OBS copy
+// Plugins the Replay OBS (a copy of the main OBS folder) must not load. SRT Link listens on fixed network ports
+// (UDP 9710 and 9711), so only one OBS on a PC can have it: the main one, where the cameras go. Paths are relative
+// to the OBS folder.
+export const REPLAY_SKIP = [
+  ['obs-plugins', '64bit', 'srt-link.dll'],
+  ['obs-plugins', '64bit', 'srt-link.pdb'],
+  ['data', 'obs-plugins', 'srt-link'],
+].map(p => path.join(...p));
+
+/** For fs.cpSync's filter: false for anything in REPLAY_SKIP (under the main OBS folder). */
+export function replayCopyFilter(mainDir) {
+  const skip = REPLAY_SKIP.map(rel => path.resolve(mainDir, rel).toLowerCase());
+  return src => {
+    const s = path.resolve(src).toLowerCase();
+    return !skip.some(k => s === k || s.startsWith(k + path.sep));
+  };
+}
+
+/** Take REPLAY_SKIP out of an existing Replay OBS folder. Returns what was removed, and what couldn't be (in use). */
+export function removeReplaySkips(replayDir) {
+  const removed = [], failed = [];
+  for (const rel of REPLAY_SKIP) {
+    const p = path.join(replayDir, rel);
+    if (!fs.existsSync(p)) continue;
+    try { fs.rmSync(p, { recursive: true, force: true }); removed.push(rel); } catch { failed.push(rel); }
+  }
+  return { removed, failed };
+}

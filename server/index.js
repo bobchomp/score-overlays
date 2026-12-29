@@ -21,6 +21,7 @@ import { computeBuild, gitCommit } from './build.js';
 import { runHealth, groupHealth, refreshOverlayInObs, addLiveAudioToReplay } from './health.js';
 import { createObsSetup } from './obs-setup.js';
 import { StreamHealth } from './stream-health.js';
+import { Cameras } from './cameras.js';
 import { readVcamScene } from '../scripts/obs-files.js';
 import { offlinePage, serviceWorker } from './offline.js';
 
@@ -42,6 +43,9 @@ const auth = createAuth(env.pin);
 const obs = new ObsLink(env.obs, loadObsConfig(), 'Main OBS');
 const demo = new Demo(store);
 const streamHealth = new StreamHealth({ obs }); // live / recording / dropped frames, for the strip at the top of the dock
+// The cameras in the live scene, for the dock's Cameras card (pictures only while a dock is open)
+const isDock = ws => ws.hello && ws.role === 'control' && ws.authed;
+const cameras = new Cameras({ obs, wanted: () => [...wss.clients].some(isDock) });
 
 // Replays are isolated: if the module can't start, graphics carry on and the dock shows why.
 let replays;
@@ -194,6 +198,9 @@ function broadcastState() {
 /** Stream health goes to docks only (it changes every couple of seconds, so it isn't part of the match state). */
 function sendStream(ws) { if (ws.hello && ws.role === 'control' && ws.authed) send(ws, { type: 'stream', health: streamHealth.status }); }
 streamHealth.on('change', () => { for (const ws of wss.clients) sendStream(ws); });
+function sendCameras(ws) { if (isDock(ws)) send(ws, { type: 'cameras', list: cameras.list, pictures: cameras.pictures }); }
+cameras.on('list', () => { for (const ws of wss.clients) sendCameras(ws); });
+cameras.on('pictures', pictures => { for (const ws of wss.clients) if (isDock(ws)) send(ws, { type: 'camera-pictures', pictures }); });
 
 wss.on('connection', (ws, req) => {
   ws.isAlive = true;
@@ -219,6 +226,7 @@ wss.on('connection', (ws, req) => {
         ws.hello = true;
         send(ws, { type: 'state', ...snapshot() });
         sendStream(ws);
+        sendCameras(ws);
         break;
       }
       case 'ping':
@@ -233,6 +241,11 @@ wss.on('connection', (ws, req) => {
       case 'scene': {
         if (!ws.authed) { send(ws, { type: 'ack', id: msg.id, ok: false, error: 'PIN required', auth: false }); break; }
         try { await obs.setScene(msg.scene); send(ws, { type: 'ack', id: msg.id, ok: true }); } catch (err) { send(ws, { type: 'ack', id: msg.id, ok: false, error: err.message }); }
+        break;
+      }
+      case 'camera': {
+        if (!ws.authed) { send(ws, { type: 'ack', id: msg.id, ok: false, error: 'PIN required', auth: false }); break; }
+        try { await cameras.cut(String(msg.name || '')); send(ws, { type: 'ack', id: msg.id, ok: true }); } catch (err) { send(ws, { type: 'ack', id: msg.id, ok: false, error: err.message }); }
         break;
       }
       case 'info': {
@@ -382,6 +395,7 @@ server.listen(env.port, '0.0.0.0', () => {
   if (env.tunnel.token) console.log(`  Remote (Cloudflare tunnel):     ${env.tunnel.publicUrl ? `${env.tunnel.publicUrl}/dock` : 'starting (set PUBLIC_URL in .env to show the address here)'}`);
   obs.start();
   streamHealth.start();
+  cameras.start();
   try { tunnel.start(); } catch (err) { console.warn('[remote] could not start:', err.message); }
   try { scores.start(); } catch (err) { console.warn('[scores] could not start:', err.message); }
   try { tables.start(); } catch (err) { console.warn('[tables] could not start:', err.message); }
@@ -424,6 +438,7 @@ function shutdown() {
   store.save();
   obs.stop();
   streamHealth.stop();
+  cameras.stop();
   try { replays.stop(); } catch {}
   try { tunnel.stop(); } catch {}
   try { scores.stop(); } catch {}

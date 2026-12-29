@@ -119,7 +119,7 @@ body { padding-bottom: 40px; }
    SETTINGS tab: General (#settings-app): pre-match check | options, boards, match & data.
    Replays (#replays-settings-app): the replay settings in two columns. */
 .col { display: contents; }
-.score-card { order: 1; } .clock-card { order: 2; } .pens-card { order: 3; }
+.score-card { order: 1; } .clock-card { order: 2; } .cam-card { order: 2; } .pens-card { order: 3; }
 .r-actions { order: 4; } .r-notice-card { order: 5; }
 .graphics-card { order: 6; } .cards-card { order: 7; } .text-card { order: 8; }
 .events-card { order: 9; } .r-queue-card { order: 10; }
@@ -393,3 +393,20 @@ body { padding-bottom: 40px; }
 .ge-pop-who { font-size: 13px; color: var(--ui-muted); margin-bottom: 8px; }
 .ge-pop .row .btn { padding: 7px 10px; }
 .opt-row .btn { white-space: nowrap; flex: 0 0 auto; }
+
+/* cameras (under the clock) */
+.cam-card[hidden] { display: none; }
+.cam-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.cam-grid button { appearance: none; border: 2px solid var(--ui-line); background: #000; border-radius: 10px; padding: 0; cursor: pointer; overflow: hidden; position: relative; aspect-ratio: 16 / 9; }
+.cam-grid img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cam-grid img:not([src]) { visibility: hidden; }
+.cam-grid .nopic { position: absolute; inset: 0; display: grid; place-items: center; color: #8b949e; font: 700 13px system-ui, sans-serif; }
+.cam-grid img[src] + .nopic { display: none; }
+.cam-grid .lbl { position: absolute; left: 0; right: 0; bottom: 0; padding: 16px 8px 6px; background: linear-gradient(transparent, rgba(0,0,0,.85)); color: #fff; font: 700 13.5px system-ui, sans-serif; text-align: left; }
+.cam-grid .lbl span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cam-grid .lbl small { display: block; font: 600 11px system-ui, sans-serif; color: #c9d1d9; }
+.cam-grid .k { position: absolute; top: 6px; right: 6px; font: 700 11px system-ui, sans-serif; color: #fff; background: rgba(0,0,0,.55); border-radius: 4px; padding: 1px 6px; }
+.cam-grid .onair { position: absolute; top: 6px; left: 6px; font: 800 10.5px system-ui, sans-serif; letter-spacing: .08em; color: #fff; background: #e5484d; border-radius: 4px; padding: 2px 6px; display: none; }
+.cam-grid button.on { border-color: #e5484d; box-shadow: 0 0 0 1px #e5484d; }
+.cam-grid button.on .onair { display: block; }
+.cam-hint { font-size: 12px; color: var(--ui-muted); margin-top: 8px; }
