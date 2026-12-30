@@ -487,6 +487,15 @@ test('replay flow', async t => {
     replays.settings.stinger.mode = 'obs';
   });
 
+  await t.test('the Replay OBS Desktop shortcut can be turned off (start.bat reads the saved setting)', () => {
+    assert.equal(replays.settings.desktopShortcut, true, 'on unless turned off');
+    replays.updateSettings({ desktopShortcut: false });
+    assert.equal(replays.settings.desktopShortcut, false);
+    replays.updateSettings({ lengthSec: replays.settings.lengthSec });
+    assert.equal(replays.settings.desktopShortcut, false, 'other changes leave it alone');
+    replays.updateSettings({ desktopShortcut: true });
+  });
+
   await t.test('Replay OBS closed: replay buttons blocked with a reason; nothing else affected', async () => {
     await rep.close();
     await until(() => !replays.replayObs.status.connected, 3000, 'disconnect');

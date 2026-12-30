@@ -139,6 +139,8 @@ export function initReplays({ sock, toast, promptSheet, openSheet, closeSheet, g
       </div>
       <div class="r-sec">Goals</div>
       <label class="check"><input type="checkbox" name="autoGoalClip" ${s.autoGoalClip !== false ? 'checked' : ''}> Save a replay for every goal (named e.g. "${esc('Ross County 2')}", tagged Goal)</label>
+      <div class="r-sec">Replay OBS</div>
+      <label class="check"><input type="checkbox" name="desktopShortcut" ${s.desktopShortcut !== false ? 'checked' : ''}> Put a "Replay OBS" shortcut on the Desktop when the app opens (untick it, then delete the shortcut: it won't come back)</label>
       <div class="r-sec">Playback</div>
       <div class="r-grid2">
         ${field('Replay length (seconds)', 'lengthSec', s.lengthSec, 'type="number" min="2" max="60"')}
@@ -188,6 +190,7 @@ export function initReplays({ sock, toast, promptSheet, openSheet, closeSheet, g
         durationMs: Number(v('stinger.durationMs')) || 1300,
       },
       autoGoalClip: !!form.elements.autoGoalClip?.checked,
+      desktopShortcut: !!form.elements.desktopShortcut?.checked,
       lengthSec: Number(v('lengthSec')),
       slowSpeed: Number(v('slowSpeed')),
     };

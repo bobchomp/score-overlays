@@ -30,6 +30,7 @@ export const DEFAULT_SETTINGS = {
   //   'fade' = quick dip to black by the overlay (default), 'stinger' = full wipe/stinger, 'cut'
   stinger: { mode: 'overlay', cutTransition: 'Cut', durationMs: 1300, between: 'fade' },
   autoGoalClip: true,    // pressing + GOAL saves a replay into the queue as "<team> <goal number>"
+  desktopShortcut: true, // start.bat puts a "Replay OBS" shortcut on the Desktop (scripts/start.js reads this)
   volume: 50,            // replay sound level in % (the live sound keeps playing underneath)
   lengthSec: 8,          // play the last N seconds of each clip
   slowSpeed: 50,         // speed of the slow-motion button, in %
@@ -724,6 +725,7 @@ export class Replays extends EventEmitter {
       if (p.stinger.durationMs !== undefined) s.stinger.durationMs = wipeTiming(p.stinger.durationMs).totalMs;
     }
     if (p.autoGoalClip !== undefined) s.autoGoalClip = !!p.autoGoalClip;
+    if (p.desktopShortcut !== undefined) s.desktopShortcut = !!p.desktopShortcut;
     if (p.enabled !== undefined) s.enabled = !!p.enabled;
     if (p.volume !== undefined) s.volume = clampInt(p.volume, 0, 100, s.volume);
     if (p.lengthSec !== undefined) s.lengthSec = clampInt(p.lengthSec, 2, 60, s.lengthSec);

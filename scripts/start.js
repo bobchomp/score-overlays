@@ -135,7 +135,9 @@ async function stepReplayCopy(mainDir, replayDir) {
   if (removed.length) { fixed('SRT Link taken out of the Replay OBS (it stays in your main OBS, for the cameras)'); fixes++; }
   if (failed.length) bad('SRT Link is still in the Replay OBS: close the Replay OBS (right-click its icon by the clock, Exit) and start again');
 
-  shortcut('Replay OBS', { target: exe, args: REPLAY_ARGS.join(' '), dir: path.dirname(exe), icon: exe });
+  // Settings > Replays can turn the Desktop shortcut off (start.bat opens the Replay OBS anyway)
+  if ((readJson(path.join(DATA_DIR, 'replays.json'), {}) || {}).settings?.desktopShortcut === false) ok('No "Replay OBS" Desktop shortcut (turned off in Settings > Replays)');
+  else shortcut('Replay OBS', { target: exe, args: REPLAY_ARGS.join(' '), dir: path.dirname(exe), icon: exe });
 }
 
 /** A Desktop shortcut, made or put right (e.g. older Replay OBS shortcuts without --startreplaybuffer). */
@@ -449,7 +451,7 @@ async function phase2(mainExe, replayExe, replaysOn, mainConfig) {
     if (r.restartReplayObs && replay) {
       say('');
       say(' The Replay OBS needs to be reopened to start its Replay Buffer.');
-      if (!replayExe) { problems++; say(' Close the Replay OBS and open it again from its Desktop shortcut.'); }
+      if (!replayExe) { problems++; say(' Close the Replay OBS (right-click its icon by the clock, Exit), then open start.bat again.'); }
       else if (await waitClosed(replayExe, 'The Replay OBS')) {
         start(replayExe, REPLAY_ARGS);
         say(' Reopening the Replay OBS…');
