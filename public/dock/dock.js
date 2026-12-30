@@ -33,6 +33,7 @@ const sock = new MatchSocket({
   pin: getPin(),
   onState(msg) {
     snap = msg;
+    if (!$('loading-screen').hidden) { $('loading-screen').hidden = true; clearTimeout(loadingSlow); }
     render();
     try { replaysUi?.render(msg); } catch (err) { console.warn('replays tab:', err); }
   },
@@ -40,6 +41,8 @@ const sock = new MatchSocket({
     $('banner-offline').hidden = connected;
     $('dot-server').classList.toggle('on', connected);
     document.body.classList.toggle('offline', !connected);
+    // still loading and the server can't be reached: say so now (the cover hides the offline banner)
+    if (!connected && !$('loading-screen').hidden) $('loading-slow').hidden = false;
   },
   onMessage(msg) {
     if (msg.type === 'stream') { streamHealth = msg.health; renderStream(); checkStreamAlert(streamHealth); }
@@ -55,6 +58,11 @@ const sock = new MatchSocket({
 });
 
 if (!getPin()) $('pin-screen').hidden = false;
+// "Loading data…" covers the dock until the first data arrives; after 12 s it offers a reload
+const loadingSlow = setTimeout(() => { $('loading-slow').hidden = false; }, 12000);
+$('loading-reload').addEventListener('click', () => location.reload());
+// clicks and keys do nothing while it's up (the PIN screen, above it, still works)
+for (const t of ['keydown', 'keyup']) document.addEventListener(t, e => { if (!$('loading-screen').hidden && $('pin-screen').hidden && !e.target.closest?.('#loading-screen')) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 try { replaysUi = initReplays({ sock, toast, promptSheet, openSheet, closeSheet, getSnap: () => snap }); } catch (err) { console.warn('replays tab failed to start:', err); }
 
 // ------------------------------------------------------------------ tabs: Live / Lineups / Settings (General | Teams | Theme)

@@ -382,6 +382,14 @@
   </div>
 
   <!-- PIN -->
+  <!-- Until the first match data arrives: covers the dock so nothing can be pressed (dock.js hides it) -->
+  <div id="loading-screen" class="loading-screen" role="status" aria-live="polite">
+    <div class="loading-box">
+      <div class="loading-spin" aria-hidden="true"></div>
+      <p class="loading-text">Loading data…</p>
+      <div class="loading-slow" id="loading-slow" hidden><button class="btn primary" type="button" id="loading-reload">Reload</button></div>
+    </div>
+  </div>
   <div id="pin-screen" class="pin-screen" hidden>
     <form id="pin-form" class="pin-box">
       <h1>Match Control</h1>
