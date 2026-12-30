@@ -1303,10 +1303,19 @@ function updatePageBar() {
   const err = table ? (!snap.tables?.updatedAt && snap.tables?.error) : (!snap.scores?.pages?.length && snap.scores?.error);
   const name = table ? 'League table' : 'Scores board';
   $('pg-text').innerHTML = `<b>${name}</b>${err ? ` · <span class="sc-err">no data: ${esc(err)}</span>` : n > 1 ? ` · page ${pageIndex(which, n, sock.now()) + 1} of ${n}` : n ? '' : table ? ' · no league picked' : ' · no games today'}`;
+  // countdown to the next page (only while it turns by itself)
+  const turning = !err && n > 1 && which.auto && which.pageSetAt;
+  $('pg-left').hidden = !turning;
+  if (turning) {
+    const per = (which.pageSec || 10) * 1000, left = per - ((sock.now() - which.pageSetAt) % per + per) % per;
+    $('pg-left-n').textContent = `${Math.ceil(left / 1000)}s`;
+    $('pg-left').style.setProperty('--left', `${(left / per) * 100}%`);
+    $('pg-left').classList.toggle('soon', left <= 3000);
+  }
   $('pg-next').disabled = n < 2;
   $('pg-options').hidden = table; // the league table's options are in its own pop-up
 }
-setInterval(updatePageBar, 1000);
+setInterval(updatePageBar, 250);
 
 /** The options card lives in Settings; the ⚙ on the page bar borrows it into a pop-up. */
 function openBoardsOptions() {

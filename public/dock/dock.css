@@ -70,6 +70,15 @@ body { padding-bottom: 40px; }
 .pg-bar { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 5px 5px 5px 10px; border: 1px solid var(--ui-ok); border-radius: 8px; background: #102a19; font-size: 13.5px; }
 .pg-bar[hidden] { display: none; }
 .pg-bar span { flex: 1; min-width: 0; color: #bff0cc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg-bar > span { flex: 0 1 auto; }
+.pg-bar #pg-next { margin-left: auto; white-space: nowrap; }
+/* countdown to the next page: seconds left, with a bar that drains */
+.pg-left { position: relative; flex: none; min-width: 46px; height: 30px; padding: 0 6px; display: grid; place-items: center; border-radius: 6px; background: #0a1d11; border: 1px solid #1f5a32; overflow: hidden; font: 700 15px ui-monospace, Consolas, monospace; color: #dfffe8; font-variant-numeric: tabular-nums; }
+.pg-left[hidden] { display: none; }
+.pg-left i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--ui-ok); width: var(--left, 100%); transition: width .25s linear; }
+.pg-left em { font-style: normal; position: relative; }
+.pg-left.soon { color: #ffe08a; border-color: #7a5d12; }
+.pg-left.soon i { background: #e8b923; }
 .pg-bar .btn { min-height: 34px; padding: 4px 10px; font-size: 13px; }
 
 /* log grid */
