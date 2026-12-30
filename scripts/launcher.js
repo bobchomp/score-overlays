@@ -10,6 +10,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import crypto from 'node:crypto';
 import { spawn, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -168,17 +169,45 @@ async function exitAll() {
   }
   if (WIN && await obsRunning()) {
     execFile('taskkill.exe', ['/IM', OBS_EXE], { windowsHide: true }, () => {});
-    const end = Date.now() + 30000;
-    while (await obsRunning() && Date.now() < end) await new Promise(r => setTimeout(r, 500));
+    const end = Date.now() + 30000, replayBy = Date.now() + REPLAY_CLOSE_MS;
+    let forced = false;
+    while (await obsRunning() && Date.now() < end) {
+      await new Promise(r => setTimeout(r, 500));
+      // The Replay OBS is hidden by the clock and often ignores the polite close. It's started with
+      // --disable-shutdown-check and only holds the last few seconds of replay buffer, so closing it firmly is
+      // safe (the main OBS is never forced: it may be asking about something that matters).
+      if (!forced && Date.now() > replayBy) {
+        forced = true;
+        const pids = await replayObsPids();
+        if (pids.length) {
+          push('The Replay OBS did not close by itself: closing it.', 'Yellow');
+          execFile('taskkill.exe', ['/F', ...pids.flatMap(p => ['/PID', String(p)])], { windowsHide: true }, () => {});
+        }
+      }
+    }
     if (await obsRunning()) {
       push('OBS is still open. If it is asking a question, answer it.', 'Yellow');
-      push('The Replay OBS is hidden by the clock: right-click its icon there and pick Exit.', 'Yellow');
+      if ((await replayObsPids()).length) push('The Replay OBS is hidden by the clock: right-click its icon there and pick Exit.', 'Yellow');
       push('Score Overlays closes once OBS has.', 'Yellow');
       while (await obsRunning()) await new Promise(r => setTimeout(r, 1000));
     }
   }
   push('OBS closed.', 'Green');
   quit();
+}
+const REPLAY_CLOSE_MS = 6000;
+const REPLAY_OBS_DIR = (process.env.REPLAY_OBS_DIR || path.join(os.homedir(), 'OBS-Replay')).toLowerCase();
+/** The process ids of the Replay OBS (the portable copy in %USERPROFILE%\OBS-Replay), found by where it runs from. */
+function replayObsPids() {
+  return new Promise(resolve => {
+    const name = OBS_EXE.replace(/\.exe$/i, '');
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+      `Get-Process -Name '${name.replace(/'/g, "''")}' -ErrorAction SilentlyContinue | ForEach-Object { '{0}|{1}' -f $_.Id, $_.Path }`],
+    { windowsHide: true }, (err, out) => {
+      if (err) return resolve([]);
+      resolve(String(out).split(/\r?\n/).map(l => l.trim().split('|')).filter(([id, p]) => id && p && p.toLowerCase().startsWith(REPLAY_OBS_DIR)).map(([id]) => Number(id)));
+    });
+  });
 }
 function obsRunning() {
   return new Promise(resolve => {
