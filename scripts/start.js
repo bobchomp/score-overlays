@@ -120,8 +120,8 @@ const verNewer = (a, b) => { const x = verParts(a), y = verParts(b); for (let i 
 
 /**
  * Is there a newer OBS than this one? Asks OBS's GitHub releases page (5 s at most; no internet = skipped). If there
- * is, offers to install it: the official installer, run quietly (Windows asks for administrator access once). The
- * Replay OBS then follows it in the next step. Enter means "not now", so a match-day start never updates by accident.
+ * is, installs it straight away: the official installer, run quietly (Windows asks for administrator access once).
+ * Skipped while OBS is open. The Replay OBS then follows it in the next step.
  */
 async function stepObsUpdate(mainDir) {
   const exe = exeOf(mainDir);
@@ -139,10 +139,10 @@ async function stepObsUpdate(mainDir) {
   const newest = latest.tag_name.replace(/^v/i, '');
   if (!verNewer(newest, have)) { ok(`OBS ${have} is the latest`); return; }
   const asset = (latest.assets || []).find(a => /windows.*installer\.exe$/i.test(a.name) && !/arm64/i.test(a.name));
-  say(` ! OBS ${newest} is out (you have ${have}).`);
+  say(` ! OBS ${newest} is out (you have ${have}): updating.`);
   if (!asset) { say('   Get it from obsproject.com when you have time.'); return; }
-  if (!(await ask('Update OBS now? It takes a minute or two. (y/N)', 'N')).toLowerCase().startsWith('y')) { say('   Not now: you\'ll be asked again next time.'); return; }
-  if (!await waitClosed(exe, 'OBS')) { bad('OBS not updated (it was open)'); return; }
+  // updated straight away (like cloudflared), but never while OBS is open: that could be in the middle of a match
+  if (isRunning(exe)) { say('   OBS is open, so it was left as it is: it updates the next time start.bat runs with OBS closed.'); return; }
   const file = path.join(os.tmpdir(), asset.name);
   try {
     say(`   Downloading ${asset.name} (${Math.round(asset.size / 1048576)} MB)…`);
