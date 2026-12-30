@@ -169,25 +169,38 @@ async function exitAll() {
   }
   if (WIN && await obsRunning()) {
     execFile('taskkill.exe', ['/IM', OBS_EXE], { windowsHide: true }, () => {});
-    const end = Date.now() + 30000, replayBy = Date.now() + REPLAY_CLOSE_MS;
-    let forced = false;
+    const end = Date.now() + 30000, replayBy = Date.now() + REPLAY_CLOSE_MS, hiddenBy = Date.now() + HIDDEN_CLOSE_MS;
+    let forced = false, forcedHidden = false;
     while (await obsRunning() && Date.now() < end) {
       await new Promise(r => setTimeout(r, 500));
       // The Replay OBS is hidden by the clock and often ignores the polite close. It's started with
       // --disable-shutdown-check and only holds the last few seconds of replay buffer, so closing it firmly is
-      // safe (the main OBS is never forced: it may be asking about something that matters).
+      // safe (the main OBS is never forced while it has a window: it may be asking about something that matters).
       if (!forced && Date.now() > replayBy) {
         forced = true;
-        const pids = await replayObsPids();
-        if (pids.length) {
+        const all = await obsProcesses();
+        const replay = all.filter(isReplayObs);
+        if (replay.length) {
           push('The Replay OBS did not close by itself: closing it.', 'Yellow');
-          execFile('taskkill.exe', ['/F', ...pids.flatMap(p => ['/PID', String(p)])], { windowsHide: true }, () => {});
+          await forceClose(replay);
+        } else if (all.length) {
+          push(`Still open: ${all.map(p => p.path || `OBS (process ${p.id})`).join(', ')}`, 'Gray');
+        }
+      }
+      // Still there and nothing to see of it (no window, only an icon by the clock): that's a Replay OBS too,
+      // e.g. one started from another folder.
+      if (!forcedHidden && Date.now() > hiddenBy) {
+        forcedHidden = true;
+        const hidden = (await obsProcesses()).filter(p => !p.window);
+        if (hidden.length) {
+          push('Closing the OBS that is only by the clock.', 'Yellow');
+          await forceClose(hidden);
         }
       }
     }
     if (await obsRunning()) {
       push('OBS is still open. If it is asking a question, answer it.', 'Yellow');
-      if ((await replayObsPids()).length) push('The Replay OBS is hidden by the clock: right-click its icon there and pick Exit.', 'Yellow');
+      if ((await obsProcesses()).some(p => isReplayObs(p) || !p.window)) push('The Replay OBS is hidden by the clock: right-click its icon there and pick Exit.', 'Yellow');
       push('Score Overlays closes once OBS has.', 'Yellow');
       while (await obsRunning()) await new Promise(r => setTimeout(r, 1000));
     }
@@ -195,17 +208,29 @@ async function exitAll() {
   push('OBS closed.', 'Green');
   quit();
 }
-const REPLAY_CLOSE_MS = 6000;
-const REPLAY_OBS_DIR = (process.env.REPLAY_OBS_DIR || path.join(os.homedir(), 'OBS-Replay')).toLowerCase();
-/** The process ids of the Replay OBS (the portable copy in %USERPROFILE%\OBS-Replay), found by where it runs from. */
-function replayObsPids() {
+const REPLAY_CLOSE_MS = 6000, HIDDEN_CLOSE_MS = 12000;
+const REPLAY_OBS_DIR = path.resolve(process.env.REPLAY_OBS_DIR || path.join(os.homedir(), 'OBS-Replay')).toLowerCase();
+const isReplayObs = p => !!p.path && path.resolve(p.path).toLowerCase().startsWith(REPLAY_OBS_DIR + path.sep);
+/** The running OBS programs: process id, where it runs from, and whether it has a window (not just the clock icon). */
+function obsProcesses() {
   return new Promise(resolve => {
-    const name = OBS_EXE.replace(/\.exe$/i, '');
+    const name = OBS_EXE.replace(/\.exe$/i, '').replace(/'/g, "''");
     execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-      `Get-Process -Name '${name.replace(/'/g, "''")}' -ErrorAction SilentlyContinue | ForEach-Object { '{0}|{1}' -f $_.Id, $_.Path }`],
-    { windowsHide: true }, (err, out) => {
-      if (err) return resolve([]);
-      resolve(String(out).split(/\r?\n/).map(l => l.trim().split('|')).filter(([id, p]) => id && p && p.toLowerCase().startsWith(REPLAY_OBS_DIR)).map(([id]) => Number(id)));
+      `Get-Process -Name '${name}' -ErrorAction SilentlyContinue | ForEach-Object { '{0}|{1}|{2}' -f $_.Id, $_.MainWindowHandle, $_.Path }`],
+    { windowsHide: true, timeout: 15000 }, (err, out) => {
+      if (err && !out) { push(`Could not list the OBS programs: ${err.message}`, 'Gray'); return resolve([]); }
+      resolve(String(out).split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
+        const [id, win, ...rest] = l.split('|');
+        return { id: Number(id), window: Number(win) !== 0, path: rest.join('|') };
+      }).filter(p => p.id));
+    });
+  });
+}
+function forceClose(procs) {
+  return new Promise(resolve => {
+    execFile('taskkill.exe', ['/F', '/T', ...procs.flatMap(p => ['/PID', String(p.id)])], { windowsHide: true }, (err, _out, errOut) => {
+      if (err) push(`Windows would not close it: ${String(errOut || err.message).trim()}`, 'Red');
+      resolve();
     });
   });
 }
