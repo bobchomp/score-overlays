@@ -631,6 +631,8 @@ function gePayload(comp, game, kind, goal = null) {
   const side = t => ({ name: t.full, short: t.short, score: t.score, scorers: t.scorers });
   return { kind, gameId: game.id, comp: comp.name, status: game.label, live: game.state === 'live', home: side(game.home), away: side(game.away), goal };
 }
+const GE_ONE_COL = window.matchMedia('(max-width: 560px)');
+GE_ONE_COL.addEventListener('change', () => { if (snap) renderElsewhere(); });
 function renderElsewhere() {
   const st = snap.state, sc = snap.scores || {};
   const comps = (sc.competitions || []).map(c => ({ ...c, games: c.games.filter(g => !isOurGame(st, g)) })).filter(c => c.games.length);
@@ -653,27 +655,35 @@ function renderElsewhere() {
       const n = c.games.reduce((t, g) => t + newIn(g), 0);
       return `<button data-ge-comp="${esc(c.id)}" class="${c.id === ge.comp ? 'on' : ''}">${esc(c.name.replace(/^Scottish (?=League|Championship|Premiership)/, ''))}${n ? `<span class="new">${n} new</span>` : ''}</button>`;
     }).join('');
-    const games = comp.games.map(g => {
+    // Two columns of one-line tiles: the kick-off time between the teams until it starts, then the score. A game's
+    // goals open underneath its row, across both columns.
+    const notStarted = g => g.state === 'pre' || g.state === 'off';
+    const panel = g => {
+      const goals = (g.goals || []).slice().reverse().map(x => {
+        const isNew = ge.fresh.has(x.id), on = onAir?.kind === 'goal' && onAir.gameId === g.id && onAir.goal?.id === x.id;
+        const team = x.side === 'home' ? g.home.short : g.away.short;
+        return `<button class="btn ge-goal${isNew ? ' new' : ''}${on ? ' on' : ''}" data-ge-goal="${esc(x.id)}"><span><span class="who">${esc(x.player)}</span> <span class="tm">${esc(x.time)}${x.pen ? ' pen' : x.og ? ' og' : ''}</span> · ${esc(team)}${on ? '<span class="badge">ON AIR</span>' : isNew ? '<span class="badge">NEW</span>' : ''}</span><span class="after">${x.after.home} – ${x.after.away}</span></button>`;
+      }).join('') || `<div class="ge-empty">${g.state === 'pre' ? `Kicks off ${esc(g.label)}.` : 'No goals yet.'}</div>`;
+      const scoreOn = onAir?.kind === 'score' && onAir.gameId === g.id;
+      const title = `${esc(g.home.short)} ${notStarted(g) ? 'v' : `${esc(g.home.score)}–${esc(g.away.score)}`} ${esc(g.away.short)}`;
+      return `<li class="ge-panel"><div class="ge-panel-top">${title} <span class="st${g.state === 'live' ? ' live' : ''}">· ${esc(g.label)}</span></div>
+        <div class="ge-goals">${goals}<div class="ge-row">
+        <button class="btn grow${scoreOn ? ' on' : ''}" data-ge-score ${notStarted(g) ? 'disabled' : ''}>${scoreOn ? 'Latest score on air' : 'Show latest score'}</button>
+        <button class="btn grow" data-ge-hide ${onAir ? '' : 'disabled'}>Hide</button></div></div></li>`;
+    };
+    const list = comp.games;
+    const openAt = list.findIndex(g => g.id === ge.open);
+    const oneCol = GE_ONE_COL.matches; // phones: one game per row
+    const panelAfter = openAt < 0 ? -1 : oneCol ? openAt : Math.min(openAt | 1, list.length - 1); // the end of the open game's row
+    const games = list.map((g, i) => {
       const open = g.id === ge.open, n = newIn(g);
-      const score = g.state === 'pre' || g.state === 'off' ? 'v' : `${esc(g.home.score)} – ${esc(g.away.score)}`;
-      let body = '';
-      if (open) {
-        const goals = (g.goals || []).slice().reverse().map(x => {
-          const isNew = ge.fresh.has(x.id), on = onAir?.kind === 'goal' && onAir.gameId === g.id && onAir.goal?.id === x.id;
-          const team = x.side === 'home' ? g.home.short : g.away.short;
-          return `<button class="btn ge-goal${isNew ? ' new' : ''}${on ? ' on' : ''}" data-ge-goal="${esc(x.id)}"><span><span class="who">${esc(x.player)}</span> <span class="tm">${esc(x.time)}${x.pen ? ' pen' : x.og ? ' og' : ''}</span> · ${esc(team)}${on ? '<span class="badge">ON AIR</span>' : isNew ? '<span class="badge">NEW</span>' : ''}</span><span class="after">${x.after.home} – ${x.after.away}</span></button>`;
-        }).join('') || `<div class="ge-empty">${g.state === 'pre' ? `Kicks off ${esc(g.label)}.` : 'No goals yet.'}</div>`;
-        const scoreOn = onAir?.kind === 'score' && onAir.gameId === g.id;
-        body = `<div class="ge-goals">${goals}<div class="ge-row">
-          <button class="btn grow${scoreOn ? ' on' : ''}" data-ge-score ${g.state === 'pre' || g.state === 'off' ? 'disabled' : ''}>${scoreOn ? 'Latest score on air' : 'Show latest score'}</button>
-          <button class="btn grow" data-ge-hide ${onAir ? '' : 'disabled'}>Hide</button></div></div>`;
-      }
-      return `<li class="ge-game${open ? ' open' : ''}"><button class="ge-head" data-ge-game="${esc(g.id)}">
-        <span class="st${g.state === 'live' ? ' live' : ''}">${esc(g.label)}</span><span class="h">${esc(g.home.short)}</span>
-        <span class="sc">${score}</span><span>${esc(g.away.short)}${n ? ` <span class="new">${n} NEW</span>` : ''}</span></button>${body}</li>`;
+      const mid = notStarted(g) ? `<span class="ko">${esc(g.label)}</span>` : `<span class="sc">${esc(g.home.score)}–${esc(g.away.score)}</span>`;
+      const tip = `${g.home.short} ${notStarted(g) ? 'v' : `${g.home.score}–${g.away.score}`} ${g.away.short} · ${g.label}${n ? ` · ${n} new` : ''}`;
+      return `<li class="ge-tile${open ? ' open' : ''}${g.state === 'live' ? ' live' : ''}${n ? ' fresh' : ''}"><button class="ge-head" data-ge-game="${esc(g.id)}" title="${esc(tip)}">
+        <span class="h">${esc(g.home.short)}</span>${mid}<span class="a">${esc(g.away.short)}</span></button></li>${i === panelAfter ? panel(list[openAt]) : ''}`;
     }).join('');
-    html = `<div class="ge-comps">${chips}</div><ul class="ge-list">${games}</ul>
-      <div class="ge-foot">Tap a game to see its goals, then tap a goal to show it. Goals reach the BBC feed a minute or two late.</div>`;
+    html = `<div class="ge-comps">${chips}</div><ul class="ge-grid">${games}</ul>
+      <div class="ge-foot">Tap a game to see its goals, then tap a goal to show it. Red edge: playing now. Gold: a new goal. Goals reach the BBC feed a minute or two late.</div>`;
   }
   if (html !== ge.lastHtml) { $('ge-body').innerHTML = html; ge.lastHtml = html; }
 }

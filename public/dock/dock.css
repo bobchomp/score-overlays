@@ -429,3 +429,21 @@ body { padding-bottom: 40px; }
 .cam-trans[hidden] { display: none; }
 .cam-trans-lbl { font-size: 12.5px; color: var(--ui-muted); margin-right: 4px; }
 .cam-trans .seg { min-height: 32px; font-size: 13px; }
+
+/* goals elsewhere: two columns of one-line games */
+.ge-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ge-tile { border: 1px solid var(--ui-line); border-radius: 8px; background: var(--ui-bg); min-width: 0; }
+.ge-tile .ge-head { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px; padding: 8px 8px; font-size: 13px; }
+.ge-tile .ge-head .h { text-align: right; }
+.ge-tile .ge-head .h, .ge-tile .ge-head .a { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ge-tile .ge-head .ko { font-size: 11.5px; font-weight: 700; color: var(--ui-muted); }
+.ge-tile .ge-head .sc { font-size: 14px; min-width: 0; }
+.ge-tile.live { border-left: 3px solid #ff7b72; }
+.ge-tile.fresh { border-color: #c99a14; }
+.ge-tile.open { border-color: var(--ui-primary); }
+.ge-tile.live.fresh, .ge-tile.live.open { border-left-color: #ff7b72; }
+.ge-panel { grid-column: 1 / -1; border: 1px solid var(--ui-primary); border-radius: 8px; background: var(--ui-bg); padding: 0 10px; }
+.ge-panel .ge-goals { padding: 0 0 10px; }
+.ge-panel-top { font: 700 12.5px system-ui, sans-serif; color: var(--ui-muted); padding: 8px 0 6px; }
+.ge-panel-top .st.live { color: #ff7b72; }
+@media (max-width: 560px) { .ge-grid { grid-template-columns: 1fr; } }
