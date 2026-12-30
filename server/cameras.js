@@ -20,14 +20,26 @@ export const CAMERA_KINDS = new Set([
   'srt_link_camera', 'ndi_source', 'decklink-input',
 ]);
 const KIND_LABELS = { srt_link_camera: 'SRT Link', ndi_source: 'NDI', 'decklink-input': 'DeckLink' };
+/** The looping video from Settings (server/test-video.js): counted as a camera, for testing without one. */
+export const TEST_NAME = 'Test video';
+const isCamera = it => !it.isGroup && (CAMERA_KINDS.has(it.inputKind) || it.sourceName === TEST_NAME);
+
+/**
+ * The graphics in a scene: the source the OBS setup makes ("Match Graphics"), or else the top browser source
+ * (an overlay added by hand, e.g. "Browser").
+ */
+export function findGraphics(items) {
+  return items.find(it => it.sourceName === GRAPHICS_NAME)
+    || items.filter(it => it.inputKind === 'browser_source').sort((a, b) => b.sceneItemIndex - a.sceneItemIndex)[0] || null;
+}
 
 /** From the scene's items: the cameras, bottom first (usually the order they were added, so the main camera is 1), and the graphics item. */
 export function readScene(items) {
   const cams = items
-    .filter(it => !it.isGroup && CAMERA_KINDS.has(it.inputKind))
+    .filter(isCamera)
     .sort((a, b) => a.sceneItemIndex - b.sceneItemIndex)
     .map(it => ({ name: it.sourceName, itemId: it.sceneItemId, index: it.sceneItemIndex, kind: it.inputKind, on: !!it.sceneItemEnabled }));
-  const graphics = items.find(it => it.sourceName === GRAPHICS_NAME) || null;
+  const graphics = findGraphics(items);
   return { cams, graphics };
 }
 
@@ -104,7 +116,7 @@ export class Cameras extends EventEmitter {
       if (fix != null) {
         try {
           await this.obs.call('SetSceneItemIndex', { sceneName: this.scene, sceneItemId: graphics.sceneItemId, sceneItemIndex: fix });
-          console.log(`[cameras] A camera was above the graphics in "${this.scene}": moved the graphics back on top.`);
+          console.log(`[cameras] A camera was above the graphics ("${graphics.sourceName}") in "${this.scene}": moved the graphics back on top.`);
         } catch {}
       }
       for (const c of cams) {
@@ -115,7 +127,7 @@ export class Cameras extends EventEmitter {
           } catch { this.delays.set(c.name, 1); }
         }
       }
-      this.setList(applyOrder(cams, this.order).map(c => ({ name: c.name, kind: c.kind, label: KIND_LABELS[c.kind] || 'Camera', delaySec: this.delays.get(c.name) ?? null, on: c.on })));
+      this.setList(applyOrder(cams, this.order).map(c => ({ name: c.name, kind: c.kind, label: c.name === TEST_NAME ? 'Test video' : KIND_LABELS[c.kind] || 'Camera', delaySec: this.delays.get(c.name) ?? null, on: c.on })));
       if (cams.length && this.wanted()) await this.grabPictures(cams);
     } finally {
       this.busy = false;

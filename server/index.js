@@ -51,7 +51,7 @@ const cameras = new Cameras({
   transition: () => store.state.settings.camTransition || 'cut',
   wipeMs: () => replays?.settings?.stinger?.durationMs ?? 1300, // the same swipe as replays
 });
-const testVideo = new TestVideo({ obs }); // Settings: a looping video in place of the camera, for testing
+const testVideo = new TestVideo({ obs, cameras }); // Settings: a looping video in place of the camera, for testing
 
 // Replays are isolated: if the module can't start, graphics carry on and the dock shows why.
 let replays;

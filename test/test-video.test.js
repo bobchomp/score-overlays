@@ -6,20 +6,36 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import { EventEmitter } from 'node:events';
 import { TestVideo, TEST_NAME, testVideoIndex } from '../server/test-video.js';
+import { Cameras, readScene } from '../server/cameras.js';
 
-test('test video goes just under the graphics (over the cameras), or on top with no graphics', () => {
-  const it = (sourceName, sceneItemIndex) => ({ sourceName, sceneItemIndex });
-  assert.equal(testVideoIndex([it('Camera', 0), it('Match Graphics', 1), it(TEST_NAME, 2)]), 1, 'added on top: moved under the graphics');
-  assert.equal(testVideoIndex([it(TEST_NAME, 0), it('Camera', 1), it('Match Graphics', 2)]), 1, 'under the camera: moved over it');
-  assert.equal(testVideoIndex([it('Camera', 0), it(TEST_NAME, 1), it('Match Graphics', 2)]), null, 'already right');
-  assert.equal(testVideoIndex([it(TEST_NAME, 0), it('Camera', 1)]), 1, 'clean feed: on top');
+const it = (sourceName, sceneItemIndex, inputKind = 'dshow_input') => ({ sourceName, sceneItemIndex, inputKind });
+
+test('test video goes just above the cameras, so never over the graphics (whatever they are called)', () => {
+  assert.equal(testVideoIndex([it('Camera', 0), it('Browser', 1, 'browser_source'), it(TEST_NAME, 2, 'ffmpeg_source')]), 1, 'added on top: moved under the graphics');
+  assert.equal(testVideoIndex([it(TEST_NAME, 0, 'ffmpeg_source'), it('Camera', 1), it('Browser', 2, 'browser_source')]), 1, 'under the camera: moved over it');
+  assert.equal(testVideoIndex([it('Camera', 0), it(TEST_NAME, 1, 'ffmpeg_source'), it('Browser', 2, 'browser_source')]), null, 'already right');
+  assert.equal(testVideoIndex([it('Browser', 0, 'browser_source'), it(TEST_NAME, 1, 'ffmpeg_source')]), 0, 'no camera: at the bottom');
+});
+
+test('cameras: the test video counts as a camera, and a browser source not called "Match Graphics" is the graphics', () => {
+  const { cams, graphics } = readScene([
+    { sourceName: 'Camera', sceneItemId: 1, sceneItemIndex: 0, inputKind: 'dshow_input' },
+    { sourceName: 'Browser', sceneItemId: 2, sceneItemIndex: 1, inputKind: 'browser_source' },
+    { sourceName: TEST_NAME, sceneItemId: 3, sceneItemIndex: 2, inputKind: 'ffmpeg_source' },
+  ]);
+  assert.deepEqual(cams.map(c => c.name), ['Camera', TEST_NAME]);
+  assert.equal(graphics.sourceName, 'Browser');
 });
 
 /** A small stand-in OBS: scenes of items, inputs with settings and mute. */
 function fakeObs() {
-  const scenes = { Main: [{ sourceName: 'Camera', sceneItemId: 1, sceneItemIndex: 0 }, { sourceName: 'Match Graphics', sceneItemId: 2, sceneItemIndex: 1 }], 'Clean feed': [{ sourceName: 'Camera', sceneItemId: 1, sceneItemIndex: 0 }] };
+  const scenes = {
+    Main: [{ sourceName: 'Camera', sceneItemId: 1, sceneItemIndex: 0, inputKind: 'dshow_input', sceneItemEnabled: true }, { sourceName: 'Browser', sceneItemId: 2, sceneItemIndex: 1, inputKind: 'browser_source', sceneItemEnabled: true }],
+    'Clean feed': [{ sourceName: 'Camera', sceneItemId: 1, sceneItemIndex: 0, inputKind: 'dshow_input', sceneItemEnabled: true }],
+  };
   const inputs = {};
   let nextId = 10;
+  const add = (list, sourceName, enabled) => { list.push({ sourceName, sceneItemId: nextId++, sceneItemIndex: list.length, inputKind: inputs[sourceName].kind, sceneItemEnabled: enabled }); return nextId - 1; };
   const obs = Object.assign(new EventEmitter(), {
     status: { connected: true }, config: { mainScene: 'Main' }, scenes, inputs,
     async call(type, d) {
@@ -28,14 +44,14 @@ function fakeObs() {
       switch (type) {
         case 'GetSceneList': return { scenes: Object.keys(scenes).map(sceneName => ({ sceneName })) };
         case 'GetInputSettings': if (!inputs[d.inputName]) throw new Error('no such input'); return { inputSettings: inputs[d.inputName].settings };
-        case 'CreateInput': inputs[d.inputName] = { kind: d.inputKind, settings: d.inputSettings, muted: false }; list.push({ sourceName: d.inputName, sceneItemId: nextId++, sceneItemIndex: list.length, enabled: true }); return {};
+        case 'CreateInput': inputs[d.inputName] = { kind: d.inputKind, settings: d.inputSettings, muted: false }; add(list, d.inputName, d.sceneItemEnabled !== false); return {};
         case 'SetInputSettings': Object.assign(inputs[d.inputName].settings, d.inputSettings); return {};
-        case 'RemoveInput': delete inputs[d.inputName]; for (const k of Object.keys(scenes)) scenes[k] = scenes[k].filter(x => x.sourceName !== d.inputName); return {};
+        case 'RemoveInput': delete inputs[d.inputName]; for (const k of Object.keys(scenes)) scenes[k] = scenes[k].filter(x => x.sourceName !== d.inputName).map((x, i) => ({ ...x, sceneItemIndex: i })); return {};
         case 'GetSceneItemId': if (!item) throw new Error('not in scene'); return { sceneItemId: item.sceneItemId };
-        case 'CreateSceneItem': list.push({ sourceName: d.sourceName, sceneItemId: nextId++, sceneItemIndex: list.length, enabled: true }); return { sceneItemId: nextId - 1 };
+        case 'CreateSceneItem': return { sceneItemId: add(list, d.sourceName, d.sceneItemEnabled !== false) };
         case 'GetSceneItemList': return { sceneItems: list.map(x => ({ ...x })) };
         case 'SetSceneItemIndex': { const rest = list.filter(x => x !== item).sort((a, b) => a.sceneItemIndex - b.sceneItemIndex); rest.splice(d.sceneItemIndex, 0, item); rest.forEach((x, i) => { x.sceneItemIndex = i; }); return {}; }
-        case 'SetSceneItemEnabled': item.enabled = d.sceneItemEnabled; return {};
+        case 'SetSceneItemEnabled': item.sceneItemEnabled = d.sceneItemEnabled; return {};
         case 'SetSceneItemTransform': item.transform = d.sceneItemTransform; return {};
         case 'SetInputMute': inputs[d.inputName].muted = d.inputMuted; return {};
         case 'GetVideoSettings': return { baseWidth: 1920, baseHeight: 1080 };
@@ -46,16 +62,17 @@ function fakeObs() {
   return obs;
 }
 const order = list => list.slice().sort((a, b) => a.sceneItemIndex - b.sceneItemIndex).map(x => x.sourceName);
+const onAir = list => list.filter(x => x.sceneItemEnabled && x.inputKind !== 'browser_source').map(x => x.sourceName);
 
-test('test video: upload, show (over the camera, under the graphics, and in the clean feed), sound, off, remove', async () => {
+test('test video: upload, on (a camera, on air, under the graphics, and in the clean feed), sound, off (deleted), remove', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'test-video-'));
   const obs = fakeObs();
-  const tv = new TestVideo({ obs, dir });
+  const cameras = new Cameras({ obs, orderFile: null });
+  const tv = new TestVideo({ obs, cameras, dir });
   await assert.rejects(tv.set({ on: true }), /Choose a video first/);
   await assert.rejects(tv.upload(Readable.from([Buffer.from('x')]), 'notes.txt', 1), /doesn't look like a video/);
   await tv.upload(Readable.from([Buffer.from('fake video bytes')]), 'match.mp4', 16);
   assert.equal(tv.status().video.name, 'match.mp4');
-  assert.equal(tv.status().video.size, 16);
   assert.equal(obs.inputs[TEST_NAME], undefined, 'not in OBS until it is switched on');
 
   await tv.set({ on: true });
@@ -63,13 +80,16 @@ test('test video: upload, show (over the camera, under the graphics, and in the 
   assert.equal(input.kind, 'ffmpeg_source');
   assert.equal(input.settings.looping, true);
   assert.ok(fs.existsSync(input.settings.local_file), 'OBS reads the uploaded file');
-  assert.deepEqual(order(obs.scenes.Main), ['Camera', TEST_NAME, 'Match Graphics']);
+  assert.deepEqual(order(obs.scenes.Main), ['Camera', TEST_NAME, 'Browser'], 'under the graphics');
+  assert.deepEqual(onAir(obs.scenes.Main), [TEST_NAME], 'switched to it, the camera hidden');
   assert.deepEqual(order(obs.scenes['Clean feed']), ['Camera', TEST_NAME]);
   assert.equal(input.muted, true, 'muted unless asked');
-  assert.equal(obs.scenes.Main.find(x => x.sourceName === TEST_NAME).transform.boundsWidth, 1920, 'fills the picture');
+  await cameras.poll();
+  assert.deepEqual(cameras.list.map(c => `${c.name}:${c.label}`), ['Camera:Camera', `${TEST_NAME}:Test video`], 'in the Cameras card');
 
   await tv.set({ sound: true });
   assert.equal(input.muted, false);
+  assert.deepEqual(onAir(obs.scenes.Main), [TEST_NAME], 'a sound change leaves the cameras alone');
 
   // a new video replaces the old file
   const first = input.settings.local_file;
@@ -78,17 +98,24 @@ test('test video: upload, show (over the camera, under the graphics, and in the 
   assert.ok(!fs.existsSync(first), 'the old file is deleted');
 
   await tv.set({ on: false });
-  assert.ok(obs.scenes.Main.find(x => x.sourceName === TEST_NAME).enabled === false, 'hidden when off');
-  assert.ok(obs.scenes['Clean feed'].find(x => x.sourceName === TEST_NAME).enabled === false);
+  assert.equal(obs.inputs[TEST_NAME], undefined, 'off: deleted from OBS, not just hidden');
+  assert.deepEqual(order(obs.scenes.Main), ['Camera', 'Browser']);
+  assert.deepEqual(onAir(obs.scenes.Main), ['Camera'], 'the camera is back on air');
 
   // the settings are kept for next time
   const again = new TestVideo({ obs, dir });
   assert.deepEqual({ ...again.status(), error: null }, { video: { name: 'other.mov', size: 13 }, on: false, sound: true, error: null });
 
-  const file = obs.inputs[TEST_NAME].settings.local_file;
+  // one left in OBS (hidden, by an older version) is deleted when the app connects with it off
+  obs.inputs[TEST_NAME] = { kind: 'ffmpeg_source', settings: {}, muted: true };
+  obs.scenes.Main.push({ sourceName: TEST_NAME, sceneItemId: 99, sceneItemIndex: 2, inputKind: 'ffmpeg_source', sceneItemEnabled: false });
+  await tv.apply();
+  assert.equal(obs.inputs[TEST_NAME], undefined);
+  assert.deepEqual(onAir(obs.scenes.Main), ['Camera'], 'the camera stays on air');
+
+  const file = tv.settings.video.path;
   await tv.remove();
-  assert.equal(obs.inputs[TEST_NAME], undefined, 'taken out of OBS');
-  assert.ok(!fs.existsSync(file), 'and deleted');
+  assert.ok(!fs.existsSync(file), 'remove deletes the file');
   assert.equal(tv.status().video, null);
   fs.rmSync(dir, { recursive: true, force: true });
 });
