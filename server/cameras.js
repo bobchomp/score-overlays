@@ -3,9 +3,15 @@
 // a dock is open. A camera added to the scene (e.g. by SRT Link, which puts it at the top) is moved under the
 // graphics so it can't cover them.
 import { EventEmitter } from 'node:events';
+import crypto from 'node:crypto';
 import { GRAPHICS_NAME } from './obs-setup.js';
+import { wipeTiming } from './replays.js';
 
 const POLL_MS = 2000;
+export const FADE_MS = 1000;
+export const FADE_FILTER = 'Camera fade'; // a Color Correction filter on a camera, used only for its opacity
+const FADE_STEP_MS = 40;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 // Source kinds that are cameras: webcams and capture cards (Windows, Mac, Linux), SRT Link, NDI and DeckLink.
 export const CAMERA_KINDS = new Set([
   'dshow_input', 'av_capture_input', 'av_capture_input_v2', 'macos-avcapture', 'macos-avcapture-fast', 'v4l2_input',
@@ -31,9 +37,18 @@ export function graphicsIndexFix(cams, graphics) {
 }
 
 export class Cameras extends EventEmitter {
-  /** @param {{obs: import('./obs.js').ObsLink, wanted: () => boolean, pollMs?: number}} o  wanted: a dock is open */
-  constructor({ obs, wanted = () => true, pollMs = POLL_MS }) {
+  /**
+   * @param {{obs: import('./obs.js').ObsLink, wanted: () => boolean, pollMs?: number,
+   *   transition?: () => ('cut'|'fade'|'swipe'), wipeMs?: () => number, fadeMs?: number}} o
+   *   wanted: a dock is open. transition: how to switch (Live tab). wipeMs: the replay swipe's length (same swipe).
+   */
+  constructor({ obs, wanted = () => true, pollMs = POLL_MS, transition = () => 'cut', wipeMs = () => 1300, fadeMs = FADE_MS }) {
     super();
+    this.transition = transition;
+    this.wipeMs = wipeMs;
+    this.fadeMs = fadeMs;
+    this.wipe = null;          // the swipe the overlay is playing: {id, at, totalMs, switchAtMs}
+    this.queue = Promise.resolve(); // one switch at a time
     this.obs = obs;
     this.wanted = wanted;
     this.pollMs = pollMs;
@@ -103,15 +118,80 @@ export class Cameras extends EventEmitter {
     this.emit('pictures', pics);
   }
 
-  /** Show this camera and hide the other cameras in the live scene (it goes on before the others go off). */
-  async cut(name) {
+  /** Switch to this camera, with the transition chosen in the dock. Presses during a transition wait their turn. */
+  cut(name) {
+    const run = this.queue.then(() => this.switchTo(name));
+    this.queue = run.catch(() => {});
+    return run;
+  }
+
+  async switchTo(name) {
     if (!this.obs.status.connected) throw new Error('OBS is not connected');
     const { cams } = readScene(await this.items());
     const target = cams.find(c => c.name === name);
     if (!target) throw new Error(`"${name}" isn't in the ${this.scene} scene any more`);
-    await this.obs.call('SetSceneItemEnabled', { sceneName: this.scene, sceneItemId: target.itemId, sceneItemEnabled: true });
-    await Promise.all(cams.filter(c => c !== target && c.on).map(c =>
-      this.obs.call('SetSceneItemEnabled', { sceneName: this.scene, sceneItemId: c.itemId, sceneItemEnabled: false })));
+    const others = cams.filter(c => c !== target && c.on);
+    if (target.on && !others.length) return; // already on air
+    const how = target.on ? 'cut' : this.transition();
+    if (how === 'swipe') {
+      // the replay swipe (drawn by the graphics overlay): cut while it covers the screen
+      const t = wipeTiming(this.wipeMs());
+      this.wipe = { id: crypto.randomBytes(4).toString('hex'), at: Date.now(), ...t };
+      this.emit('wipe', this.wipe);
+      await sleep(t.switchAtMs);
+      await this.hardCut(target, others);
+    } else if (how === 'fade' && others.length) {
+      await this.crossfade(target, others);
+    } else {
+      await this.hardCut(target, others);
+    }
     this.setList((this.list || []).map(c => ({ ...c, on: c.name === name })));
+  }
+
+  /** Show this camera and hide the other cameras in the live scene (it goes on before the others go off). */
+  async hardCut(target, others) {
+    await this.enable(target, true);
+    await Promise.all(others.map(c => this.enable(c, false)));
+  }
+
+  enable(cam, on) {
+    return this.obs.call('SetSceneItemEnabled', { sceneName: this.scene, sceneItemId: cam.itemId, sceneItemEnabled: on });
+  }
+
+  /**
+   * Crossfade without changing the order of the cameras: if the new camera is above the old one it fades in on top;
+   * if it's below, it goes on underneath and the old one fades out. Uses an opacity filter on the camera that fades.
+   */
+  async crossfade(target, others) {
+    const top = others.reduce((a, c) => (c.index > a.index ? c : a), others[0]);
+    const fadeIn = target.index > top.index;
+    const fader = fadeIn ? target : top;
+    await this.setOpacity(fader.name, fadeIn ? 0 : 1);
+    await this.enable(target, true);
+    // only the top camera on air can be seen: the others under it can go now
+    await Promise.all(others.filter(c => c !== top).map(c => this.enable(c, false)));
+    const start = Date.now();
+    try {
+      for (;;) {
+        const k = Math.min(1, (Date.now() - start) / this.fadeMs);
+        const eased = k * k * (3 - 2 * k);
+        await this.setOpacity(fader.name, fadeIn ? eased : 1 - eased);
+        if (k >= 1) break;
+        await sleep(FADE_STEP_MS);
+      }
+    } finally {
+      await this.enable(top, false).catch(() => {});
+      await this.setOpacity(fader.name, 1).catch(() => {});
+    }
+  }
+
+  /** The camera's opacity, 0–1, through its fade filter (made when first needed). */
+  async setOpacity(sourceName, opacity) {
+    const filterSettings = { opacity };
+    try {
+      await this.obs.call('SetSourceFilterSettings', { sourceName, filterName: FADE_FILTER, filterSettings, overlay: true });
+    } catch {
+      await this.obs.call('CreateSourceFilter', { sourceName, filterName: FADE_FILTER, filterKind: 'color_filter_v2', filterSettings });
+    }
   }
 }

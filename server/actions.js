@@ -649,6 +649,10 @@ export const actions = {
       if (p.autoShow) for (const k of ['goal', 'card', 'sub']) if (k in p.autoShow) state.settings.autoShow[k] = !!p.autoShow[k];
       if ('sting' in p) state.settings.sting = !!p.sting;
       if ('stingAway' in p) state.settings.stingAway = !!p.stingAway;
+      if ('camTransition' in p) {
+        if (!['cut', 'fade', 'swipe'].includes(p.camTransition)) throw new Error('Unknown camera transition');
+        state.settings.camTransition = p.camTransition;
+      }
     },
   },
 };

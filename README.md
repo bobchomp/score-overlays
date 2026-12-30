@@ -42,7 +42,9 @@ The window shows the addresses to use, for example:
 - **Live:** score, clock, graphics, cards & subs, match events and replays.
 - **Cameras** (Live tab, under the clock): the cameras in OBS's Main scene (webcams, capture cards, SRT Link, NDI).
   With two or more you can switch between them. Each one shows a picture from OBS, updated every 2 seconds. Tap one, or press its
-  number key, to cut to it: the others are hidden and the graphics stay on top. A camera added above the graphics (SRT
+  number key, to switch to it: the others are hidden and the graphics stay on top. **Switch with** picks Cut, Fade
+  (a one-second crossfade) or Swipe (the replay swipe, with "Ross County TV" in place of REPLAY: change the word in
+  Theme → on-screen words, "Camera swipe"). A camera added above the graphics (SRT
   Link adds new cameras at the top) is moved under them. Replays still come from the main camera. SRT Link is kept
   out of the Replay OBS, because only one OBS on a PC can use its network ports.
 - **Lower third (text)** (Live tab): shortcuts for Man of the Match, Attendance, Next home match and any player or

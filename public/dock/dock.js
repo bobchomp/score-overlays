@@ -977,7 +977,10 @@ function renderCameras() {
       <img alt=""><span class="nopic">No picture</span><span class="onair">● ON AIR</span>${i < 9 && list.length > 1 ? `<span class="k">${i + 1}</span>` : ''}
       <span class="lbl"><span>${esc(c.name)}</span>${c.delaySec ? `<small>${esc(c.label)} · about ${c.delaySec} s behind</small>` : ''}</span></button>`).join('');
   }
-  if (list.length > 1) $('cam-hint').textContent = `Tap to cut. Graphics stay on top. Keys 1–${Math.min(list.length, 9)} work too. Pictures update every 2 seconds.`;
+  if (list.length > 1) $('cam-hint').textContent = `Tap to switch. Graphics stay on top. Keys 1–${Math.min(list.length, 9)} work too. Pictures update every 2 seconds.`;
+  $('cam-trans').hidden = list.length < 2;
+  const how = snap?.state?.settings?.camTransition || 'cut';
+  $('cam-trans').querySelectorAll('[data-camtrans]').forEach(b => b.classList.toggle('active', b.dataset.camtrans === how));
   $('cam-grid').querySelectorAll('[data-cam]').forEach(b => {
     b.classList.toggle('on', !!list.find(c => c.name === b.dataset.cam)?.on);
   });
@@ -993,6 +996,10 @@ async function cutTo(name) {
   const r = await sock.camera(name);
   if (!r.ok) toast(r.error || 'Could not switch camera', true);
 }
+$('cam-trans').addEventListener('click', e => {
+  const b = e.target.closest('[data-camtrans]');
+  if (b) act('settings.set', { camTransition: b.dataset.camtrans });
+});
 $('cam-grid').addEventListener('click', e => {
   const b = e.target.closest('[data-cam]');
   if (b) cutTo(b.dataset.cam);

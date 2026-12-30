@@ -39,7 +39,7 @@ export function defaultState() {
       table: { visible: false, page: 0, pageSetAt: 0, pageSec: 10, auto: true, leagues: [] },
       eventQueue: [], // card/sub event ids waiting to be shown back to back ("Show")
     },
-    settings: { autoShow: { goal: true, card: true, sub: true }, sting: true, stingAway: false },
+    settings: { autoShow: { goal: true, card: true, sub: true }, sting: true, stingAway: false, camTransition: 'cut' },
     // Text lower thirds kept for any match (tap to load in the dock), and the next home fixture.
     // Neither is cleared by a reset, and undo leaves them alone.
     ltSaved: [],

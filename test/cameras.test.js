@@ -51,3 +51,79 @@ test('cameras: a cut shows the camera and hides the others; pictures only while 
   assert.equal(on['Live sound'], true, 'only cameras are hidden');
   await assert.rejects(c.cut('Nope'), /isn't in the Main scene/);
 });
+
+/** A stand-in OBS for switching: one scene of cameras, logging what's asked. */
+function switchObs(onAir = 'Cam A') {
+  const items = ['Cam A', 'Cam B', 'Cam C'].map((n, i) => ({ sourceName: n, sceneItemId: i + 1, sceneItemIndex: i, inputKind: 'dshow_input', sceneItemEnabled: n === onAir, isGroup: false }));
+  const filters = {};
+  const log = [];
+  return {
+    items, filters, log,
+    status: { connected: true }, config: { mainScene: 'Main' }, on() {},
+    async call(type, d) {
+      if (type === 'GetSceneItemList') return { sceneItems: items.map(x => ({ ...x })) };
+      if (type === 'SetSceneItemEnabled') { items.find(x => x.sceneItemId === d.sceneItemId).sceneItemEnabled = d.sceneItemEnabled; log.push(`${d.sceneItemEnabled ? 'show' : 'hide'} ${items.find(x => x.sceneItemId === d.sceneItemId).sourceName}`); return {}; }
+      if (type === 'SetSourceFilterSettings') { if (!filters[d.sourceName]) throw new Error('no filter'); filters[d.sourceName].push(d.filterSettings.opacity); return {}; }
+      if (type === 'CreateSourceFilter') { assert.equal(d.filterKind, 'color_filter_v2'); filters[d.sourceName] = [d.filterSettings.opacity]; return {}; }
+      return {};
+    },
+  };
+}
+const onAir = obs => obs.items.filter(x => x.sceneItemEnabled).map(x => x.sourceName);
+
+test('switching cameras: cut, crossfade both ways (order kept), swipe, and one at a time', async () => {
+  const { Cameras, FADE_FILTER } = await import('../server/cameras.js');
+  assert.equal(FADE_FILTER, 'Camera fade');
+  let how = 'cut';
+  const obs = switchObs();
+  const cams = new Cameras({ obs, transition: () => how, fadeMs: 120, wipeMs: () => 600 });
+
+  await cams.cut('Cam B');
+  assert.deepEqual(onAir(obs), ['Cam B']);
+  assert.deepEqual(obs.log, ['show Cam B', 'hide Cam A'], 'the new camera goes on before the old one goes off');
+
+  // fade up to a camera above: it fades in on top, then the old one goes
+  how = 'fade';
+  obs.log.length = 0;
+  await cams.cut('Cam C');
+  assert.deepEqual(onAir(obs), ['Cam C']);
+  const up = [...obs.filters['Cam C']];
+  assert.equal(up[0], 0, 'starts see-through');
+  assert.ok(up.length > 3 && up.every((v, i) => i === 0 || v >= up[i - 1]), 'opacity only goes up');
+  assert.equal(up.at(-1), 1, 'left fully visible');
+  assert.deepEqual(obs.log, ['show Cam C', 'hide Cam B']);
+
+  // fade down to a camera below: it goes on underneath and the top one fades out
+  obs.log.length = 0;
+  await cams.cut('Cam A');
+  assert.deepEqual(onAir(obs), ['Cam A']);
+  const down = obs.filters['Cam C'].slice(up.length);
+  assert.ok(down.slice(0, -1).every((v, i) => i === 0 || v <= down[i - 1]), 'fades out');
+  assert.equal(down.at(-2), 0, 'fully faded before it is hidden');
+  assert.equal(down.at(-1), 1, 'then put back to fully visible (it is hidden by then)');
+  assert.deepEqual(obs.log, ['show Cam A', 'hide Cam C']);
+  assert.deepEqual(obs.items.map(x => x.sceneItemIndex), [0, 1, 2], 'the order of the cameras never changes');
+
+  // swipe: the overlay is told first, and the cut happens while it covers the screen
+  how = 'swipe';
+  obs.log.length = 0;
+  const wipes = [];
+  cams.on('wipe', w => wipes.push({ ...w, onAir: onAir(obs) }));
+  const t0 = Date.now();
+  await cams.cut('Cam B');
+  assert.equal(wipes.length, 1);
+  assert.deepEqual(wipes[0].onAir, ['Cam A'], 'still the old camera when the swipe starts');
+  assert.equal(wipes[0].totalMs, 600);
+  assert.ok(Date.now() - t0 >= wipes[0].switchAtMs - 5, 'cut at the covered point');
+  assert.deepEqual(onAir(obs), ['Cam B']);
+
+  // presses during a transition wait their turn
+  how = 'fade';
+  await Promise.all([cams.cut('Cam C'), cams.cut('Cam A')]);
+  assert.deepEqual(onAir(obs), ['Cam A']);
+
+  // the camera already on air: nothing happens
+  obs.log.length = 0;
+  await cams.cut('Cam A');
+  assert.deepEqual(obs.log, []);
+});

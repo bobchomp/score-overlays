@@ -46,7 +46,11 @@ const demo = new Demo(store);
 const streamHealth = new StreamHealth({ obs }); // live / recording / dropped frames, for the strip at the top of the dock
 // The cameras in the live scene, for the dock's Cameras card (pictures only while a dock is open)
 const isDock = ws => ws.hello && ws.role === 'control' && ws.authed;
-const cameras = new Cameras({ obs, wanted: () => [...wss.clients].some(isDock) });
+const cameras = new Cameras({
+  obs, wanted: () => [...wss.clients].some(isDock),
+  transition: () => store.state.settings.camTransition || 'cut',
+  wipeMs: () => replays?.settings?.stinger?.durationMs ?? 1300, // the same swipe as replays
+});
 const testVideo = new TestVideo({ obs }); // Settings: a looping video in place of the camera, for testing
 
 // Replays are isolated: if the module can't start, graphics carry on and the dock shows why.
@@ -136,6 +140,7 @@ function snapshot() {
     theme,
     themeRev,
     testVideo: testVideo.status(),
+    cameraWipe: cameras.wipe,
     serverTime: Date.now(),
   };
 }
@@ -204,6 +209,7 @@ streamHealth.on('change', () => { for (const ws of wss.clients) sendStream(ws); 
 function sendCameras(ws) { if (isDock(ws)) send(ws, { type: 'cameras', list: cameras.list, pictures: cameras.pictures }); }
 cameras.on('list', () => { for (const ws of wss.clients) sendCameras(ws); });
 testVideo.on('change', () => broadcastState());
+cameras.on('wipe', () => broadcastState());
 cameras.on('pictures', pictures => { for (const ws of wss.clients) if (isDock(ws)) send(ws, { type: 'camera-pictures', pictures }); });
 
 wss.on('connection', (ws, req) => {
