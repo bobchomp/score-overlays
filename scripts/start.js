@@ -114,6 +114,53 @@ async function stepInstall() {
   return dir;
 }
 
+/** Version numbers like "31.0.3" → [31, 0, 3]; compare() > 0 when a is newer. */
+const verParts = v => String(v || '').replace(/^v/i, '').split(/[.\s-]/).slice(0, 3).map(n => parseInt(n, 10) || 0);
+const verNewer = (a, b) => { const x = verParts(a), y = verParts(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+
+/**
+ * Is there a newer OBS than this one? Asks OBS's GitHub releases page (5 s at most; no internet = skipped). If there
+ * is, offers to install it: the official installer, run quietly (Windows asks for administrator access once). The
+ * Replay OBS then follows it in the next step. Enter means "not now", so a match-day start never updates by accident.
+ */
+async function stepObsUpdate(mainDir) {
+  const exe = exeOf(mainDir);
+  let have = '';
+  try { have = ps(`(Get-Item -LiteralPath $env:OBS_EXE).VersionInfo.ProductVersion`, { OBS_EXE: exe }); } catch {}
+  if (!have) return;
+  let latest = null;
+  try {
+    const r = await fetch('https://api.github.com/repos/obsproject/obs-studio/releases/latest', {
+      headers: { accept: 'application/vnd.github+json', 'user-agent': 'score-overlays' }, signal: AbortSignal.timeout(5000),
+    });
+    if (r.ok) latest = await r.json();
+  } catch {}
+  if (!latest?.tag_name) { ok(`OBS ${have} (couldn't check for a newer one)`); return; }
+  const newest = latest.tag_name.replace(/^v/i, '');
+  if (!verNewer(newest, have)) { ok(`OBS ${have} is the latest`); return; }
+  const asset = (latest.assets || []).find(a => /windows.*installer\.exe$/i.test(a.name) && !/arm64/i.test(a.name));
+  say(` ! OBS ${newest} is out (you have ${have}).`);
+  if (!asset) { say('   Get it from obsproject.com when you have time.'); return; }
+  if (!(await ask('Update OBS now? It takes a minute or two. (y/N)', 'N')).toLowerCase().startsWith('y')) { say('   Not now: you\'ll be asked again next time.'); return; }
+  if (!await waitClosed(exe, 'OBS')) { bad('OBS not updated (it was open)'); return; }
+  const file = path.join(os.tmpdir(), asset.name);
+  try {
+    say(`   Downloading ${asset.name} (${Math.round(asset.size / 1048576)} MB)…`);
+    const r = await fetch(asset.browser_download_url, { headers: { 'user-agent': 'score-overlays' }, signal: AbortSignal.timeout(10 * 60000) });
+    if (!r.ok) throw new Error(`download answered ${r.status}`);
+    fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()));
+    say('   Installing (say Yes if Windows asks for administrator access)…');
+    ps(`$p = Start-Process -FilePath $env:OBS_SETUP -ArgumentList '/S' -Verb RunAs -Wait -PassThru; exit $p.ExitCode`, { OBS_SETUP: file });
+  } catch (err) {
+    bad(`OBS not updated (${String(err.message || err).split(/\r?\n/)[0]}). You can update it from obsproject.com.`);
+    return;
+  } finally { try { fs.rmSync(file, { force: true }); } catch {} }
+  let now = '';
+  try { now = ps(`(Get-Item -LiteralPath $env:OBS_EXE).VersionInfo.ProductVersion`, { OBS_EXE: exe }); } catch {}
+  if (now && !verNewer(newest, now)) { fixed(`OBS updated to ${now}`); fixes++; }
+  else bad(`OBS still says ${now || have}: the update may not have finished. You can update it from obsproject.com.`);
+}
+
 async function stepReplayCopy(mainDir, replayDir) {
   const exe = exeOf(replayDir);
   const mainStat = fs.statSync(exeOf(mainDir));
@@ -507,6 +554,7 @@ async function main() {
     say(' (Not Windows: skipping the install and OBS file steps; checking scenes and sources only.)');
   } else {
     const mainDir = await stepInstall();
+    if (mainDir) await stepObsUpdate(mainDir);
     if (mainDir) {
       mainExe = exeOf(mainDir);
       const enc = detectEncoder();
