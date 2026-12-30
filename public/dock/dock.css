@@ -465,3 +465,10 @@ body { padding-bottom: 40px; }
 .subq[hidden] { display: none; }
 .subq { border: 0; padding: 0; margin-top: 6px; }
 .subq-foot { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; }
+
+/* cameras: drag to renumber */
+.cam-grid button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.cam-grid img { -webkit-user-drag: none; pointer-events: none; }
+.cam-grid button.dragging { opacity: .35; border-style: dashed; }
+.cam-grid.sorting button:not(.dragging) { transition: transform .12s; }
+.cam-grid .cam-ghost { position: fixed; z-index: 100; pointer-events: none; margin: 0; opacity: .9; transform: scale(1.04); box-shadow: 0 10px 30px rgba(0,0,0,.6); cursor: grabbing; }

@@ -981,13 +981,13 @@ function renderCameras() {
       : `No camera in the ${scene} scene in OBS yet.`;
   }
   const key = JSON.stringify(list.map(c => [c.name, c.label, c.delaySec]));
-  if (key !== cams.key) {
+  if (key !== cams.key && !camDrag.active) {
     cams.key = key;
     $('cam-grid').innerHTML = list.map((c, i) => `<button data-cam="${esc(c.name)}" title="${esc(c.name)}${i < 9 ? ` (key ${i + 1})` : ''}">
       <img alt=""><span class="nopic">No picture</span><span class="onair">● ON AIR</span>${i < 9 && list.length > 1 ? `<span class="k">${i + 1}</span>` : ''}
       <span class="lbl"><span>${esc(c.name)}</span>${c.delaySec ? `<small>${esc(c.label)} · about ${c.delaySec} s behind</small>` : ''}</span></button>`).join('');
   }
-  if (list.length > 1) $('cam-hint').textContent = `Tap to switch. Graphics stay on top. Keys 1–${Math.min(list.length, 9)} work too. Pictures update every 2 seconds.`;
+  if (list.length > 1) $('cam-hint').textContent = `Tap to switch. Drag one onto another to change the numbers (keys 1–${Math.min(list.length, 9)} work too). Graphics stay on top. Pictures update every 2 seconds.`;
   $('cam-trans').hidden = list.length < 2;
   const how = snap?.state?.settings?.camTransition || 'cut';
   $('cam-trans').querySelectorAll('[data-camtrans]').forEach(b => b.classList.toggle('active', b.dataset.camtrans === how));
@@ -1012,8 +1012,91 @@ $('cam-trans').addEventListener('click', e => {
 });
 $('cam-grid').addEventListener('click', e => {
   const b = e.target.closest('[data-cam]');
+  if (camDrag.justDropped) { camDrag.justDropped = false; return; } // the end of a drag isn't a tap
   if (b) cutTo(b.dataset.cam);
 });
+
+// Drag a camera onto another's place to renumber them (1 is the first). Mouse: just drag. Touch: press and hold
+// first, so the page still scrolls. The order is kept by the app; nothing moves in OBS.
+const camDrag = { el: null, ghost: null, x: 0, y: 0, dx: 0, dy: 0, active: false, hold: null, justDropped: false };
+$('cam-grid').addEventListener('pointerdown', e => {
+  const b = e.target.closest('[data-cam]');
+  if (!b || e.button !== 0 || (cams.list || []).length < 2) return;
+  Object.assign(camDrag, { el: b, x: e.clientX, y: e.clientY, active: false, pointer: e.pointerId, touch: e.pointerType !== 'mouse' });
+  if (camDrag.touch) camDrag.hold = setTimeout(() => startCamDrag(e.clientX, e.clientY), 400);
+});
+function startCamDrag(x, y) {
+  const b = camDrag.el;
+  if (!b) return;
+  camDrag.active = true;
+  const r = b.getBoundingClientRect();
+  camDrag.dx = x - r.left; camDrag.dy = y - r.top;
+  const g = b.cloneNode(true);
+  g.classList.add('cam-ghost');
+  g.removeAttribute('data-cam');
+  Object.assign(g.style, { width: `${r.width}px`, height: `${r.height}px`, left: `${r.left}px`, top: `${r.top}px` });
+  $('cam-grid').appendChild(g);
+  camDrag.ghost = g;
+  b.classList.add('dragging');
+  $('cam-grid').classList.add('sorting');
+  if (navigator.vibrate) try { navigator.vibrate(15); } catch {}
+}
+function moveCamDrag(x, y) {
+  const { ghost, el } = camDrag;
+  ghost.style.left = `${x - camDrag.dx}px`; ghost.style.top = `${y - camDrag.dy}px`;
+  // the tile under the pointer: move the dragged one before or after it
+  const over = [...$('cam-grid').querySelectorAll('[data-cam]')].find(t => {
+    const r = t.getBoundingClientRect();
+    return t !== el && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  });
+  if (!over) return;
+  const tiles = [...$('cam-grid').querySelectorAll('[data-cam]')];
+  $('cam-grid').insertBefore(el, tiles.indexOf(el) < tiles.indexOf(over) ? over.nextSibling : over);
+  renumberCamTiles();
+}
+function renumberCamTiles() {
+  const tiles = [...$('cam-grid').querySelectorAll('[data-cam]')];
+  tiles.forEach((t, i) => { const k = t.querySelector('.k'); if (k) k.textContent = i < 9 ? i + 1 : ''; });
+  const gk = camDrag.ghost?.querySelector('.k'), at = tiles.indexOf(camDrag.el);
+  if (gk) gk.textContent = at < 9 ? at + 1 : '';
+}
+document.addEventListener('pointermove', e => {
+  if (!camDrag.el || e.pointerId !== camDrag.pointer) return;
+  const far = Math.hypot(e.clientX - camDrag.x, e.clientY - camDrag.y) > 6;
+  if (!camDrag.active) {
+    if (camDrag.touch) { if (far) { clearTimeout(camDrag.hold); camDrag.el = null; } return; } // scrolling, not holding
+    if (far) startCamDrag(e.clientX, e.clientY); else return;
+  }
+  e.preventDefault();
+  moveCamDrag(e.clientX, e.clientY);
+}, { passive: false });
+// while a touch drag is on, the page mustn't scroll
+document.addEventListener('touchmove', e => { if (camDrag.active) e.preventDefault(); }, { passive: false });
+function endCamDrag(e) {
+  if (!camDrag.el || (e && e.pointerId !== camDrag.pointer)) return;
+  clearTimeout(camDrag.hold);
+  const was = camDrag.active;
+  camDrag.ghost?.remove();
+  camDrag.el.classList.remove('dragging');
+  $('cam-grid').classList.remove('sorting');
+  Object.assign(camDrag, { el: null, ghost: null, active: false });
+  if (!was) return;
+  camDrag.justDropped = true;
+  setTimeout(() => { camDrag.justDropped = false; }, 0);
+  const names = [...$('cam-grid').querySelectorAll('[data-cam]')].map(t => t.dataset.cam);
+  const before = (cams.list || []).map(c => c.name);
+  if (names.join('\n') === before.join('\n')) return;
+  // keep the new order on screen until the server's list (in the same order) comes back
+  const byName = new Map((cams.list || []).map(c => [c.name, c]));
+  cams.list = names.map(n => byName.get(n)).filter(Boolean);
+  cams.key = '';
+  renderCameras();
+  sock.cameraOrder(names).then(r => { if (!r.ok) toast(r.error || 'Could not save the camera order', true); });
+}
+document.addEventListener('pointerup', endCamDrag);
+document.addEventListener('pointercancel', e => { if (camDrag.el && camDrag.touch && !camDrag.active) { clearTimeout(camDrag.hold); camDrag.el = null; } else endCamDrag(e); });
+// a long press on a phone would otherwise open the picture's menu
+$('cam-grid').addEventListener('contextmenu', e => { if (e.target.closest('[data-cam]')) e.preventDefault(); });
 
 // ------------------------------------------------------------------ rendering
 // ------------------------------------------------------------------ stream health (top bar)

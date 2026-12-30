@@ -115,6 +115,7 @@ export class MatchSocket {
   action(action, payload = {}) { return this.request({ type: 'action', action, payload }); }
   scene(scene) { return this.request({ type: 'scene', scene }); }
   camera(name) { return this.request({ type: 'camera', name }); }
+  cameraOrder(names) { return this.request({ type: 'camera-order', names }); }
   demo(op) { return this.request({ type: 'demo', op }); }
 
   setPin(pin) {

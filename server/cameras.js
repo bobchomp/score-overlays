@@ -4,6 +4,8 @@
 // graphics so it can't cover them.
 import { EventEmitter } from 'node:events';
 import crypto from 'node:crypto';
+import path from 'node:path';
+import { DATA_DIR, readJson, writeJsonAtomic } from './config.js';
 import { GRAPHICS_NAME } from './obs-setup.js';
 import { wipeTiming } from './replays.js';
 
@@ -29,6 +31,18 @@ export function readScene(items) {
   return { cams, graphics };
 }
 
+/**
+ * The cameras in the order chosen in the dock (dragged): names in the saved order first, then any others in
+ * scene order (bottom first). The order only decides the numbers in the dock; nothing moves in OBS.
+ */
+export function applyOrder(cams, order = []) {
+  const rank = new Map(order.map((n, i) => [n, i]));
+  return cams
+    .map((c, i) => ({ c, r: rank.has(c.name) ? rank.get(c.name) : order.length + i }))
+    .sort((a, b) => a.r - b.r)
+    .map(x => x.c);
+}
+
 /** Where to move the graphics so no camera covers them (null: they're already above every camera). */
 export function graphicsIndexFix(cams, graphics) {
   if (!graphics || !cams.length) return null;
@@ -42,8 +56,10 @@ export class Cameras extends EventEmitter {
    *   transition?: () => ('cut'|'fade'|'swipe'), wipeMs?: () => number, fadeMs?: number}} o
    *   wanted: a dock is open. transition: how to switch (Live tab). wipeMs: the replay swipe's length (same swipe).
    */
-  constructor({ obs, wanted = () => true, pollMs = POLL_MS, transition = () => 'cut', wipeMs = () => 1300, fadeMs = FADE_MS }) {
+  constructor({ obs, wanted = () => true, pollMs = POLL_MS, transition = () => 'cut', wipeMs = () => 1300, fadeMs = FADE_MS, orderFile = path.join(DATA_DIR, 'camera-order.json') }) {
     super();
+    this.orderFile = orderFile;
+    this.order = orderFile ? (readJson(orderFile, {}).order || []) : []; // camera names, chosen in the dock
     this.transition = transition;
     this.wipeMs = wipeMs;
     this.fadeMs = fadeMs;
@@ -99,7 +115,7 @@ export class Cameras extends EventEmitter {
           } catch { this.delays.set(c.name, 1); }
         }
       }
-      this.setList(cams.map(c => ({ name: c.name, kind: c.kind, label: KIND_LABELS[c.kind] || 'Camera', delaySec: this.delays.get(c.name) ?? null, on: c.on })));
+      this.setList(applyOrder(cams, this.order).map(c => ({ name: c.name, kind: c.kind, label: KIND_LABELS[c.kind] || 'Camera', delaySec: this.delays.get(c.name) ?? null, on: c.on })));
       if (cams.length && this.wanted()) await this.grabPictures(cams);
     } finally {
       this.busy = false;
@@ -116,6 +132,14 @@ export class Cameras extends EventEmitter {
     }));
     this.pictures = pics;
     this.emit('pictures', pics);
+  }
+
+  /** The dock's new order (camera names, 1 first). Cameras not in this scene keep their place in the saved list. */
+  setOrder(names) {
+    const now = names.map(String).filter((n, i, a) => n && a.indexOf(n) === i).slice(0, 50);
+    this.order = [...now, ...this.order.filter(n => !now.includes(n))].slice(0, 50);
+    if (this.orderFile) { try { writeJsonAtomic(this.orderFile, { order: this.order }); } catch (err) { console.warn('[cameras] could not save the order:', err.message); } }
+    if (this.list) this.setList(applyOrder(this.list, this.order));
   }
 
   /** Switch to this camera, with the transition chosen in the dock. Presses during a transition wait their turn. */

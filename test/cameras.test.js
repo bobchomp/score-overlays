@@ -36,7 +36,7 @@ test('cameras: a cut shows the camera and hides the others; pictures only while 
     },
   });
   let open = false;
-  const c = new Cameras({ obs, wanted: () => open });
+  const c = new Cameras({ obs, wanted: () => open, orderFile: null });
   await c.poll();
   assert.ok(calls.some(([t, d]) => t === 'SetSceneItemIndex' && d.sceneItemId === 3), 'graphics moved back on top');
   assert.deepEqual(c.list.map(x => [x.name, x.label, x.delaySec]), [['Camera', 'Camera', null], ['Behind the goal', 'SRT Link', 1.5]]);
@@ -76,7 +76,7 @@ test('switching cameras: cut, crossfade both ways (order kept), swipe, and one a
   assert.equal(FADE_FILTER, 'Camera fade');
   let how = 'cut';
   const obs = switchObs();
-  const cams = new Cameras({ obs, transition: () => how, fadeMs: 120, wipeMs: () => 600 });
+  const cams = new Cameras({ obs, transition: () => how, fadeMs: 120, wipeMs: () => 600, orderFile: null });
 
   await cams.cut('Cam B');
   assert.deepEqual(onAir(obs), ['Cam B']);
@@ -126,4 +126,23 @@ test('switching cameras: cut, crossfade both ways (order kept), swipe, and one a
   obs.log.length = 0;
   await cams.cut('Cam A');
   assert.deepEqual(obs.log, []);
+});
+
+test('cameras: the order chosen in the dock decides the numbers, and is kept', async () => {
+  const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+  const { applyOrder } = await import('../server/cameras.js');
+  const cams = ['Pi', 'Camera', 'Dugout'].map(name => ({ name }));
+  assert.deepEqual(applyOrder(cams, ['Camera']).map(c => c.name), ['Camera', 'Pi', 'Dugout'], 'chosen first, the rest in scene order');
+  assert.deepEqual(applyOrder(cams, ['Gone', 'Dugout', 'Pi']).map(c => c.name), ['Dugout', 'Pi', 'Camera'], 'a camera no longer there is skipped');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cam-order-'));
+  const orderFile = path.join(dir, 'order.json');
+  const obs = Object.assign(new EventEmitter(), { status: { connected: false }, config: {} });
+  const a = new Cameras({ obs, orderFile });
+  a.list = cams.map(c => ({ ...c, on: false }));
+  let sent = null;
+  a.on('list', l => { sent = l.map(c => c.name); });
+  a.setOrder(['Camera', 'Pi']);
+  assert.deepEqual(sent, ['Camera', 'Pi', 'Dugout'], 'the dock gets the new order straight away');
+  assert.deepEqual(new Cameras({ obs, orderFile }).order, ['Camera', 'Pi'], 'and it is still there after a restart');
+  fs.rmSync(dir, { recursive: true, force: true });
 });

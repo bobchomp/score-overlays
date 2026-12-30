@@ -258,6 +258,13 @@ wss.on('connection', (ws, req) => {
         try { await cameras.cut(String(msg.name || '')); send(ws, { type: 'ack', id: msg.id, ok: true }); } catch (err) { send(ws, { type: 'ack', id: msg.id, ok: false, error: err.message }); }
         break;
       }
+      case 'camera-order': {
+        if (!ws.authed) { send(ws, { type: 'ack', id: msg.id, ok: false, error: 'PIN required', auth: false }); break; }
+        if (!Array.isArray(msg.names)) { send(ws, { type: 'ack', id: msg.id, ok: false, error: 'No order given' }); break; }
+        cameras.setOrder(msg.names);
+        send(ws, { type: 'ack', id: msg.id, ok: true });
+        break;
+      }
       case 'info': {
         // What kind of page this is and which version it loaded (for the health check).
         ws.info = {
