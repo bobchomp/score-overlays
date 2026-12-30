@@ -22,6 +22,7 @@ import { runHealth, groupHealth, refreshOverlayInObs, addLiveAudioToReplay } fro
 import { createObsSetup } from './obs-setup.js';
 import { StreamHealth } from './stream-health.js';
 import { Cameras } from './cameras.js';
+import { TestVideo } from './test-video.js';
 import { readVcamScene } from '../scripts/obs-files.js';
 import { offlinePage, serviceWorker } from './offline.js';
 
@@ -46,6 +47,7 @@ const streamHealth = new StreamHealth({ obs }); // live / recording / dropped fr
 // The cameras in the live scene, for the dock's Cameras card (pictures only while a dock is open)
 const isDock = ws => ws.hello && ws.role === 'control' && ws.authed;
 const cameras = new Cameras({ obs, wanted: () => [...wss.clients].some(isDock) });
+const testVideo = new TestVideo({ obs }); // Settings: a looping video in place of the camera, for testing
 
 // Replays are isolated: if the module can't start, graphics carry on and the dock shows why.
 let replays;
@@ -133,6 +135,7 @@ function snapshot() {
     tables: tables.status,
     theme,
     themeRev,
+    testVideo: testVideo.status(),
     serverTime: Date.now(),
   };
 }
@@ -151,7 +154,7 @@ app.get('/theme.css', (req, res) => {
 });
 
 app.use('/api', createApi({
-  store, auth, demo, snapshot, replays, health, commit: COMMIT,
+  store, auth, demo, snapshot, replays, health, commit: COMMIT, testVideo,
   remote: { get: () => ({ token: env.tunnel.token, publicUrl: env.tunnel.publicUrl }), set: r => { setEnvValues({ CLOUDFLARE_TUNNEL_TOKEN: r.token, PUBLIC_URL: r.publicUrl }); restartTunnel(r); } },
   onThemeChange() { theme = loadTheme(); themeRev = Date.now(); broadcastState(); },
 }));
@@ -200,6 +203,7 @@ function sendStream(ws) { if (ws.hello && ws.role === 'control' && ws.authed) se
 streamHealth.on('change', () => { for (const ws of wss.clients) sendStream(ws); });
 function sendCameras(ws) { if (isDock(ws)) send(ws, { type: 'cameras', list: cameras.list, pictures: cameras.pictures }); }
 cameras.on('list', () => { for (const ws of wss.clients) sendCameras(ws); });
+testVideo.on('change', () => broadcastState());
 cameras.on('pictures', pictures => { for (const ws of wss.clients) if (isDock(ws)) send(ws, { type: 'camera-pictures', pictures }); });
 
 wss.on('connection', (ws, req) => {

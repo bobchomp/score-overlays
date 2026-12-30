@@ -7,7 +7,7 @@ import { pinFromRequest, clientIp, viaTunnel } from './auth.js';
 import { exportJson, exportCsv } from './export.js';
 import { exportBackup, importBackup, describeBackup, lockBackup, unlockBackup } from './backup.js';
 
-export function createApi({ store, auth, demo, onThemeChange, snapshot, replays, health, commit = null, remote = null }) {
+export function createApi({ store, auth, demo, onThemeChange, snapshot, replays, health, commit = null, remote = null, testVideo = null }) {
   const api = express.Router();
   // A settings backup carries badge images, so it may be bigger than everything else the API receives.
   const smallJson = express.json({ limit: '1mb' });
@@ -72,6 +72,16 @@ export function createApi({ store, auth, demo, onThemeChange, snapshot, replays,
   api.post('/upload', express.raw({ type: 'image/*', limit: '10mb' }), (req, res) => {
     try { res.json({ ok: true, url: saveLogo(req.query.name, req.get('content-type'), req.body) }); } catch (err) { res.status(400).json({ ok: false, error: err.message }); }
   });
+
+  // ---------- test video (Settings: a looping video in place of the camera, for testing) ----------
+  const tvReply = async (res, fn) => {
+    try { await fn(); res.json({ ok: true, ...testVideo.status() }); } catch (err) { res.status(400).json({ ok: false, error: err.message, ...testVideo.status() }); }
+  };
+  api.get('/test-video', (req, res) => res.json({ ok: true, ...testVideo.status() }));
+  // the video itself is the request body (streamed to disk: it can be big)
+  api.post('/test-video/file', (req, res) => tvReply(res, () => testVideo.upload(req, req.query.name, Number(req.get('content-length')) || 0)));
+  api.post('/test-video', (req, res) => tvReply(res, () => testVideo.set({ on: req.body?.on, sound: req.body?.sound })));
+  api.delete('/test-video', (req, res) => tvReply(res, () => testVideo.remove()));
 
   // ---------- settings backup (export on one device, import on another) ----------
   // The file is locked with a password chosen at export, so a lost or forwarded copy can't be read.

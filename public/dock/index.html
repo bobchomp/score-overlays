@@ -301,6 +301,20 @@
           <button class="btn small" data-act="test-alert-sound">Test sound</button></div>
         <label class="check"><input type="checkbox" id="opt-ge-pops"> Pop up goals from other games</label>
       </section>
+      <!-- Test video: a looping video in place of the camera, for testing without one (dock.js, server/test-video.js) -->
+      <section class="card tv-card">
+        <h2>Test video</h2>
+        <p class="hint tv-hint">For testing without a camera. OBS loops this video over the camera and under the graphics, and in the clean feed, so replays use it too. It stays on this PC.</p>
+        <div class="tv-file" id="tv-file">No video chosen yet.</div>
+        <div class="tv-bar" id="tv-bar" hidden><i id="tv-bar-fill"></i><span id="tv-bar-text"></span></div>
+        <div class="row">
+          <label class="btn grow tv-choose">Choose a video…<input type="file" id="tv-input" accept="video/*,.mkv,.ts,.mts" hidden></label>
+          <button class="btn" id="tv-remove" hidden>Remove</button>
+        </div>
+        <label class="check"><input type="checkbox" id="tv-on"> Show the test video</label>
+        <label class="check"><input type="checkbox" id="tv-sound"> Play its sound</label>
+        <p class="tv-error" id="tv-error" hidden></p>
+      </section>
       <section class="card boards-opts-card" id="boards-opts-home">
         <div id="boards-opts">
           <h2>Scores board</h2>

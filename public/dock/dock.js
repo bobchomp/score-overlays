@@ -899,6 +899,63 @@ document.addEventListener('keydown', e => {
   }
 });
 
+// ------------------------------------------------------------------ test video (Settings)
+// A looping video in place of the camera, for testing on a PC without one (server/test-video.js).
+const tv = { uploading: false, key: '' };
+const mb = n => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n >= 1024 ** 2 ? `${Math.round(n / 1024 ** 2)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+function renderTestVideo(t, err) {
+  if (!t) return;
+  const key = JSON.stringify([t, err, tv.uploading]);
+  if (key === tv.key) return;
+  tv.key = key;
+  $('tv-file').innerHTML = t.video ? `${esc(t.video.name)} <small>· ${mb(t.video.size)}${t.on ? ' · showing in OBS' : ''}</small>` : 'No video chosen yet.';
+  $('tv-file').classList.toggle('on', !!(t.video && t.on));
+  $('tv-remove').hidden = !t.video;
+  $('tv-on').checked = !!t.on;
+  $('tv-on').disabled = !t.video || tv.uploading;
+  $('tv-sound').checked = !!t.sound;
+  const e = err || t.error;
+  $('tv-error').hidden = !e;
+  $('tv-error').textContent = e || '';
+}
+async function tvRequest(method, url, body) {
+  const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json', 'x-pin': getPin() }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({ ok: false, error: `Failed (${r.status})` }));
+  renderTestVideo(j, j.ok ? null : j.error);
+  return j;
+}
+$('tv-input').addEventListener('change', () => {
+  const file = $('tv-input').files[0];
+  $('tv-input').value = '';
+  if (!file) return;
+  // XMLHttpRequest, for the progress bar (a video can take a while)
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', `/api/test-video/file?name=${encodeURIComponent(file.name)}`);
+  xhr.setRequestHeader('Content-Type', file.type || 'video/mp4');
+  xhr.setRequestHeader('x-pin', getPin());
+  tv.uploading = true;
+  $('tv-bar').hidden = false;
+  const bar = pct => { $('tv-bar-fill').style.width = `${pct}%`; $('tv-bar-text').textContent = pct < 100 ? `Uploading ${file.name}… ${pct}%` : 'Loading it into OBS…'; };
+  bar(0);
+  xhr.upload.onprogress = e => { if (e.lengthComputable) bar(Math.round((100 * e.loaded) / e.total)); };
+  xhr.onloadend = () => {
+    tv.uploading = false;
+    $('tv-bar').hidden = true;
+    let j = null;
+    try { j = JSON.parse(xhr.responseText); } catch {}
+    if (!j) j = { ok: false, error: xhr.status ? `Upload failed (${xhr.status})` : 'Upload failed: lost the connection to the app' };
+    tv.key = '';
+    renderTestVideo(j.video !== undefined ? j : snap?.testVideo, j.ok ? null : j.error);
+    if (j.ok) toast(`Test video ready: ${file.name}`);
+  };
+  xhr.send(file);
+});
+$('tv-on').addEventListener('change', e => tvRequest('POST', '/api/test-video', { on: e.target.checked }));
+$('tv-sound').addEventListener('change', e => tvRequest('POST', '/api/test-video', { sound: e.target.checked }));
+$('tv-remove').addEventListener('click', async () => {
+  if (await ask('Remove the test video? It comes out of OBS and is deleted from this PC.', 'Remove', true)) tvRequest('DELETE', '/api/test-video');
+});
+
 // ------------------------------------------------------------------ cameras
 // The cameras in OBS's live scene (from server/cameras.js). Shown when there are two or more. A picture from each
 // comes every 2 seconds; tapping one cuts to it (the others are hidden, the graphics stay on top).
@@ -1155,6 +1212,7 @@ function render() {
   try { renderElsewhere(); } catch (err) { console.warn('goals elsewhere:', err); }
   try { renderTextCard(); } catch (err) { console.warn('text lower third:', err); }
   try { renderCameras(); } catch (err) { console.warn('cameras:', err); }
+  try { renderTestVideo(snap.testVideo); } catch (err) { console.warn('test video:', err); }
 
   // header
   $('top-title').textContent = st.teams.home.short && st.teams.away.short
