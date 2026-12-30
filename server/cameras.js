@@ -45,10 +45,12 @@ export function readScene(items) {
 
 /**
  * The cameras in the order chosen in the dock (dragged): names in the saved order first, then any others in
- * scene order (bottom first). The order only decides the numbers in the dock; nothing moves in OBS.
+ * scene order (bottom first), with the test video always first. The order only decides the numbers in the dock;
+ * nothing moves in OBS.
  */
 export function applyOrder(cams, order = []) {
-  const rank = new Map(order.map((n, i) => [n, i]));
+  // the test video (Settings) is always camera 1 while it's on; the others keep their order after it
+  const rank = new Map([[TEST_NAME, -1], ...order.filter(n => n !== TEST_NAME).map((n, i) => [n, i])]);
   return cams
     .map((c, i) => ({ c, r: rank.has(c.name) ? rank.get(c.name) : order.length + i }))
     .sort((a, b) => a.r - b.r)
@@ -148,7 +150,7 @@ export class Cameras extends EventEmitter {
 
   /** The dock's new order (camera names, 1 first). Cameras not in this scene keep their place in the saved list. */
   setOrder(names) {
-    const now = names.map(String).filter((n, i, a) => n && a.indexOf(n) === i).slice(0, 50);
+    const now = names.map(String).filter((n, i, a) => n && n !== TEST_NAME && a.indexOf(n) === i).slice(0, 50);
     this.order = [...now, ...this.order.filter(n => !now.includes(n))].slice(0, 50);
     if (this.orderFile) { try { writeJsonAtomic(this.orderFile, { order: this.order }); } catch (err) { console.warn('[cameras] could not save the order:', err.message); } }
     if (this.list) this.setList(applyOrder(this.list, this.order));

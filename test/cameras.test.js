@@ -134,6 +134,7 @@ test('cameras: the order chosen in the dock decides the numbers, and is kept', a
   const cams = ['Pi', 'Camera', 'Dugout'].map(name => ({ name }));
   assert.deepEqual(applyOrder(cams, ['Camera']).map(c => c.name), ['Camera', 'Pi', 'Dugout'], 'chosen first, the rest in scene order');
   assert.deepEqual(applyOrder(cams, ['Gone', 'Dugout', 'Pi']).map(c => c.name), ['Dugout', 'Pi', 'Camera'], 'a camera no longer there is skipped');
+  assert.deepEqual(applyOrder([...cams, { name: 'Test video' }], ['Camera', 'Test video']).map(c => c.name), ['Test video', 'Camera', 'Pi', 'Dugout'], 'the test video is always 1');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cam-order-'));
   const orderFile = path.join(dir, 'order.json');
   const obs = Object.assign(new EventEmitter(), { status: { connected: false }, config: {} });

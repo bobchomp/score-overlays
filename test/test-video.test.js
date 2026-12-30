@@ -85,7 +85,7 @@ test('test video: upload, on (a camera, on air, under the graphics, and in the c
   assert.deepEqual(order(obs.scenes['Clean feed']), ['Camera', TEST_NAME]);
   assert.equal(input.muted, true, 'muted unless asked');
   await cameras.poll();
-  assert.deepEqual(cameras.list.map(c => `${c.name}:${c.label}`), ['Camera:Camera', `${TEST_NAME}:Test video`], 'in the Cameras card');
+  assert.deepEqual(cameras.list.map(c => `${c.name}:${c.label}`), [`${TEST_NAME}:Test video`, 'Camera:Camera'], 'in the Cameras card, as camera 1');
 
   await tv.set({ sound: true });
   assert.equal(input.muted, false);
