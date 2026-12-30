@@ -213,21 +213,30 @@
     </div>
     <div class="col col-c">
       <section class="card cards-card">
-        <h2>Cards &amp; subs</h2>
-        <div class="log-grid">
-          <button class="btn log" data-act="card" data-side="home" data-card="yellow"><i class="ci yellow"></i><span class="lbl-home">HOME</span></button>
-          <button class="btn log" data-act="card" data-side="away" data-card="yellow"><i class="ci yellow"></i><span class="lbl-away">AWAY</span></button>
-          <button class="btn log" data-act="card" data-side="home" data-card="red"><i class="ci red"></i><span class="lbl-home">HOME</span></button>
-          <button class="btn log" data-act="card" data-side="away" data-card="red"><i class="ci red"></i><span class="lbl-away">AWAY</span></button>
-          <button class="btn log" data-act="sub" data-side="home"><span class="sub-ico">⇅</span><span class="lbl-home">HOME</span><span>sub</span></button>
-          <button class="btn log" data-act="sub" data-side="away"><span class="sub-ico">⇅</span><span class="lbl-away">AWAY</span><span>sub</span></button>
+        <!-- A block per team (Yellow | Red | Sub), then Show. The list of what's waiting only shows when there is some. -->
+        <div class="cs-teams">
+          <div class="cs-team">
+            <div class="cs-name"><i class="cs-chip" id="cs-chip-home"></i><span class="lbl-home">HOME</span></div>
+            <div class="cs-trio" role="group">
+              <button class="btn" data-act="card" data-side="home" data-card="yellow"><i class="ci yellow"></i>Yellow</button>
+              <button class="btn" data-act="card" data-side="home" data-card="red"><i class="ci red"></i>Red</button>
+              <button class="btn" data-act="sub" data-side="home"><span class="sub-ico">⇅</span>Sub</button>
+            </div>
+          </div>
+          <div class="cs-team">
+            <div class="cs-name"><i class="cs-chip" id="cs-chip-away"></i><span class="lbl-away">AWAY</span></div>
+            <div class="cs-trio" role="group">
+              <button class="btn" data-act="card" data-side="away" data-card="yellow"><i class="ci yellow"></i>Yellow</button>
+              <button class="btn" data-act="card" data-side="away" data-card="red"><i class="ci red"></i>Red</button>
+              <button class="btn" data-act="sub" data-side="away"><span class="sub-ico">⇅</span>Sub</button>
+            </div>
+          </div>
         </div>
-        <!-- Cards and subs waiting for their graphic: shown back to back, swapping in place -->
+        <button class="btn primary subq-show" id="subq-show" data-act="subq-show">▶ Show</button>
         <div class="subq" id="subq">
-          <div class="subq-head"><span>To show <span class="muted" id="subq-count"></span></span>
-            <button class="btn small danger-ghost" id="subq-clear" data-act="subq-clear">Clear</button></div>
           <ol class="subq-list" id="subq-list"></ol>
-          <button class="btn primary subq-show" id="subq-show" data-act="subq-show">▶ Show</button>
+          <div class="subq-foot"><span class="muted" id="subq-count"></span>
+            <button class="btn small danger-ghost" id="subq-clear" data-act="subq-clear">Clear</button></div>
         </div>
         <div class="subq-onair" id="subq-onair" hidden></div>
       </section>

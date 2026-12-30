@@ -1256,6 +1256,7 @@ function render() {
     $(`score-${side}`).textContent = score[side];
     document.querySelectorAll(`.lbl-${side}`).forEach(el => { el.textContent = t.short || side.toUpperCase(); });
     $(`tog-lu-${side}`).querySelector('.lu-name').textContent = t.short || side.toUpperCase();
+    $(`cs-chip-${side}`).style.background = t.colors.primary;
   }
 
   // clock
@@ -1341,9 +1342,10 @@ function render() {
   const q = (g.eventQueue || []).map(id => queueable.get(id)).filter(Boolean);
   // Always visible so it's easy to find; empty until a card or sub is entered.
   const qSubs = st.settings.autoShow.sub, qCards = st.settings.autoShow.card;
-  $('subq').classList.toggle('empty', !q.length);
-  $('subq-count').textContent = q.length ? `(${q.length})` : '';
-  $('subq-show').textContent = q.length > 1 ? `▶ Show all ${q.length}` : '▶ Show';
+  $('subq').hidden = !q.length;
+  $('subq-count').textContent = q.length ? `${q.length} waiting` : '';
+  $('subq-show').innerHTML = q.length ? `▶ ${q.length > 1 ? `Show all ${q.length}` : 'Show'}`
+    : `▶ Show <small>${qSubs || qCards ? 'Nothing waiting' : 'Card and sub graphics are off in Settings'}</small>`;
   $('subq-show').disabled = !q.length;
   $('subq-clear').hidden = !q.length;
   const pname = (side, id) => { const p = findPlayer(st.teams[side], id); return p ? esc(`${p.number ?? ''} ${p.name}`.trim()) : '—'; };

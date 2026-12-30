@@ -447,3 +447,21 @@ body { padding-bottom: 40px; }
 .ge-panel-top { font: 700 12.5px system-ui, sans-serif; color: var(--ui-muted); padding: 8px 0 6px; }
 .ge-panel-top .st.live { color: #ff7b72; }
 @media (max-width: 560px) { .ge-grid { grid-template-columns: 1fr; } }
+
+/* cards & subs: a block per team (Yellow | Red | Sub), then Show */
+.cs-teams { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cs-team { min-width: 0; }
+.cs-name { display: flex; align-items: center; gap: 6px; font: 800 12.5px system-ui, sans-serif; letter-spacing: .06em; color: var(--ui-muted); margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cs-chip { flex: none; width: 10px; height: 10px; border-radius: 2px; border: 1px solid rgba(255,255,255,.25); }
+.cs-trio { display: grid; grid-template-columns: 1fr 1fr 1fr; }
+.cs-trio .btn { border-radius: 0; min-width: 0; min-height: 50px; padding: 4px 2px; flex-direction: column; gap: 3px; font: 700 11.5px system-ui, sans-serif; color: var(--ui-muted); }
+.cs-trio .btn:first-child { border-radius: 8px 0 0 8px; }
+.cs-trio .btn:last-child { border-radius: 0 8px 8px 0; }
+.cs-trio .btn + .btn { border-left-color: transparent; }
+.cs-trio .ci { width: 13px; height: 17px; }
+.cs-trio .sub-ico { font-size: 17px; line-height: 17px; }
+.card > .subq-show { width: 100%; margin-top: 8px; min-height: 44px; display: flex; gap: 8px; align-items: center; justify-content: center; }
+.subq-show small { font-size: 12px; font-weight: 600; opacity: .8; }
+.subq[hidden] { display: none; }
+.subq { border: 0; padding: 0; margin-top: 6px; }
+.subq-foot { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; }
