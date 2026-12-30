@@ -340,6 +340,17 @@ const app = http.createServer((req, res) => {
     req.on('close', () => { clients.delete(res); if (!clients.size) windowGone(); });
     return;
   }
+  if (req.method === 'POST' && url.pathname === '/open-url') {
+    let body = '';
+    req.on('data', c => { body += c; if (body.length > 4096) req.destroy(); });
+    req.on('end', () => {
+      res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"ok":true}');
+      let link = null;
+      try { link = new URL(JSON.parse(body).url); } catch {}
+      if (link && (link.protocol === 'http:' || link.protocol === 'https:')) openInBrowser(link.href);
+    });
+    return;
+  }
   if (req.method === 'POST') {
     const act = url.pathname.slice(1);
     res.writeHead(200, { 'content-type': 'application/json' });
@@ -357,6 +368,12 @@ const app = http.createServer((req, res) => {
   }
   res.writeHead(404); res.end();
 });
+
+/** Open a web address in the usual browser. explorer.exe takes it as one argument (no command line to break out of). */
+function openInBrowser(href) {
+  if (WIN) spawn('explorer.exe', [href], { windowsHide: true, detached: true, stdio: 'ignore' }).unref();
+  else console.log(`Open ${href}`);
+}
 
 // One window at a time: if another is already running, it closes (and stops its server) for this one.
 let started = false;

@@ -28,6 +28,8 @@
   #log { flex: 1; overflow-y: auto; margin: 0; padding: 12px 16px; font: 13px/1.5 Consolas, "Cascadia Mono", ui-monospace, monospace;
     white-space: pre-wrap; word-break: break-word; user-select: text; }
   #log div { min-height: 1.5em; }
+  #log a { color: #79c0ff; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  #log a:hover { color: #a5d6ff; }
   .c-Cyan { color: #58c4dc; } .c-Green { color: #3fb950; } .c-Yellow { color: #f2cc60; } .c-Red { color: #ff7b72; }
   .c-White { color: #fff; } .c-DarkGray, .c-Gray { color: #c9d1d9; } .c-Magenta { color: #d2a8ff; }
   footer { padding: 8px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; background: var(--card); }
@@ -62,7 +64,18 @@
     const stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 30; // follow new lines unless you scrolled up
     const div = document.createElement('div');
     if (line.color) div.className = `c-${line.color}`;
-    div.textContent = line.text;
+    // web addresses are links: they open in your usual browser
+    const text = String(line.text ?? '');
+    let at = 0;
+    for (const m of text.matchAll(/https?:\/\/[^\s<>"']+[^\s<>"'.,;:)]/g)) {
+      div.append(text.slice(at, m.index));
+      const a = document.createElement('a');
+      a.href = a.textContent = m[0];
+      a.onclick = e => { e.preventDefault(); openUrl(m[0]); };
+      div.append(a);
+      at = m.index + m[0].length;
+    }
+    div.append(text.slice(at));
     log.appendChild(div);
     if (stick) log.scrollTop = log.scrollHeight;
   }
@@ -75,7 +88,8 @@
     $('b-dock').hidden = p !== 'running';
     $('b-stop').hidden = p !== 'running';
   }
-  const post = what => fetch(`/${what}`, { method: 'POST', headers: { 'x-token': token } });
+  const post = (what, body) => fetch(`/${what}`, { method: 'POST', headers: { 'x-token': token, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+  const openUrl = url => post('open-url', { url });
   $('b-retry').onclick = () => post('retry-update');
   $('b-start').onclick = () => post('start');
   $('b-restart').onclick = () => post('restart');
