@@ -121,7 +121,7 @@ body { padding-bottom: 40px; }
 .col { display: contents; }
 .score-card { order: 1; } .clock-card { order: 2; } .cam-card { order: 2; } .pens-card { order: 3; }
 .r-actions { order: 4; } .r-notice-card { order: 5; }
-.graphics-card { order: 6; } .cards-card { order: 7; } .text-card { order: 8; }
+.graphics-card { order: 6; } .cards-card { order: 7; } .ge-card { order: 7; } .text-card { order: 8; }
 .events-card { order: 9; } .r-queue-card { order: 10; }
 .replays-off .col-r { display: none !important; }
 .tools-row { gap: 6px; }

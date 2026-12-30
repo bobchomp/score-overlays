@@ -1260,16 +1260,19 @@ function eventRow(ev, st) {
 let lastEventsKey = '';
 
 // ------------------------------------------------------------------ layout
-// Cards & subs gets its own column, above the match events, with four columns (1400px+), or with three when
-// replays are off (their column is free). Otherwise it sits in the graphics column, under the Graphics buttons.
+// Cards & subs and Goals elsewhere get their own column, above the match events, with four columns (1400px+), or
+// with three when replays are off (their column is free). Otherwise Cards & subs sits under the Graphics buttons
+// and Goals elsewhere at the bottom of the graphics column.
 const wideLayout = window.matchMedia('(min-width: 1400px)');
 const threeCols = window.matchMedia('(min-width: 1000px)');
 function placeCards() {
   const cards = document.querySelector('.cards-card');
   const own = wideLayout.matches || (threeCols.matches && document.body.classList.contains('replays-off'));
   const home = own ? document.querySelector('.col-c') : document.querySelector('.col-b');
-  if (cards.parentElement === home) return;
-  if (own) home.append(cards); else document.querySelector('.graphics-card').after(cards);
+  const ge = document.querySelector('.ge-card');
+  if (cards.parentElement === home && ge.parentElement === home) return;
+  if (own) home.append(cards, ge);
+  else { document.querySelector('.graphics-card').after(cards); home.append(ge); }
 }
 placeCards();
 for (const mq of [wideLayout, threeCols]) { if (mq.addEventListener) mq.addEventListener('change', placeCards); else mq.addListener(placeCards); }
