@@ -33,7 +33,7 @@ const WIN = process.platform === 'win32';
 const ARGS = new Set(process.argv.slice(2).map(a => a.toLowerCase()));
 const ASK_ALL = ARGS.has('setup');
 const IN_TERMINAL = ARGS.has('terminal');
-const REPLAY_ARGS = ['--portable', '--multi', '--disable-shutdown-check', '--startreplaybuffer', '--minimize-to-tray'];
+const REPLAY_ARGS = ['--portable', '--multi', '--disable-shutdown-check', '--startreplaybuffer', '--minimize-to-tray', '--disable-updater'];
 // with one camera, the main OBS shares it with the Replay OBS through its Virtual Camera
 const sharedCamera = () => (readJson(SETUP_FILE, {}) || {}).sharedCamera === true;
 const mainArgs = () => (sharedCamera() ? ['--startvirtualcam'] : []);
