@@ -83,6 +83,7 @@ export class Cameras extends EventEmitter {
     this.wanted = wanted;
     this.pollMs = pollMs;
     this.list = null;        // [{name, kind, label, delaySec, on}] or null when OBS or the scene isn't there
+    this.replaced = null;    // the camera 1 the test video stands in for while it's on (left out of the list)
     this.pictures = {};      // camera name → JPEG data URL
     this.delays = new Map(); // SRT Link camera name → its delay buffer in seconds
     this.timer = null;
@@ -129,8 +130,13 @@ export class Cameras extends EventEmitter {
           } catch { this.delays.set(c.name, 1); }
         }
       }
-      this.setList(applyOrder(cams, this.order).map(c => ({ name: c.name, kind: c.kind, label: c.name === TEST_NAME ? 'Test video' : KIND_LABELS[c.kind] || 'Camera', delaySec: this.delays.get(c.name) ?? null, on: c.on })));
-      if (cams.length && this.wanted()) await this.grabPictures(cams);
+      // While the test video is on it stands in for camera 1: that camera is left out of the list (and kept hidden)
+      // until the test video is switched off, then it's camera 1 again.
+      const ordered = applyOrder(cams, this.order);
+      this.replaced = ordered.some(c => c.name === TEST_NAME) ? ordered.find(c => c.name !== TEST_NAME)?.name ?? null : null;
+      const shown = ordered.filter(c => c.name !== this.replaced);
+      this.setList(shown.map(c => ({ name: c.name, kind: c.kind, label: c.name === TEST_NAME ? 'Test video' : KIND_LABELS[c.kind] || 'Camera', delaySec: this.delays.get(c.name) ?? null, on: c.on })));
+      if (shown.length && this.wanted()) await this.grabPictures(shown);
     } finally {
       this.busy = false;
     }
@@ -150,7 +156,8 @@ export class Cameras extends EventEmitter {
 
   /** The dock's new order (camera names, 1 first). Cameras not in this scene keep their place in the saved list. */
   setOrder(names) {
-    const now = names.map(String).filter((n, i, a) => n && n !== TEST_NAME && a.indexOf(n) === i).slice(0, 50);
+    let now = names.map(String).filter((n, i, a) => n && n !== TEST_NAME && a.indexOf(n) === i).slice(0, 50);
+    if (this.replaced) now = [this.replaced, ...now.filter(n => n !== this.replaced)]; // keeps its place as camera 1
     this.order = [...now, ...this.order.filter(n => !now.includes(n))].slice(0, 50);
     if (this.orderFile) { try { writeJsonAtomic(this.orderFile, { order: this.order }); } catch (err) { console.warn('[cameras] could not save the order:', err.message); } }
     if (this.list) this.setList(applyOrder(this.list, this.order));

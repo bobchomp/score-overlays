@@ -30,7 +30,7 @@ test('cameras: the test video counts as a camera, and a browser source not calle
 /** A small stand-in OBS: scenes of items, inputs with settings and mute. */
 function fakeObs() {
   const scenes = {
-    Main: [{ sourceName: 'Camera', sceneItemId: 1, sceneItemIndex: 0, inputKind: 'dshow_input', sceneItemEnabled: true }, { sourceName: 'Browser', sceneItemId: 2, sceneItemIndex: 1, inputKind: 'browser_source', sceneItemEnabled: true }],
+    Main: [{ sourceName: 'Camera', sceneItemId: 1, sceneItemIndex: 0, inputKind: 'dshow_input', sceneItemEnabled: true }, { sourceName: 'Pi', sceneItemId: 3, sceneItemIndex: 1, inputKind: 'srt_link_camera', sceneItemEnabled: false }, { sourceName: 'Browser', sceneItemId: 2, sceneItemIndex: 2, inputKind: 'browser_source', sceneItemEnabled: true }],
     'Clean feed': [{ sourceName: 'Camera', sceneItemId: 1, sceneItemIndex: 0, inputKind: 'dshow_input', sceneItemEnabled: true }],
   };
   const inputs = {};
@@ -80,12 +80,14 @@ test('test video: upload, on (a camera, on air, under the graphics, and in the c
   assert.equal(input.kind, 'ffmpeg_source');
   assert.equal(input.settings.looping, true);
   assert.ok(fs.existsSync(input.settings.local_file), 'OBS reads the uploaded file');
-  assert.deepEqual(order(obs.scenes.Main), ['Camera', TEST_NAME, 'Browser'], 'under the graphics');
+  assert.deepEqual(order(obs.scenes.Main), ['Camera', 'Pi', TEST_NAME, 'Browser'], 'under the graphics');
   assert.deepEqual(onAir(obs.scenes.Main), [TEST_NAME], 'switched to it, the camera hidden');
   assert.deepEqual(order(obs.scenes['Clean feed']), ['Camera', TEST_NAME]);
   assert.equal(input.muted, true, 'muted unless asked');
   await cameras.poll();
-  assert.deepEqual(cameras.list.map(c => `${c.name}:${c.label}`), [`${TEST_NAME}:Test video`, 'Camera:Camera'], 'in the Cameras card, as camera 1');
+  assert.deepEqual(cameras.list.map(c => `${c.name}:${c.label}`), [`${TEST_NAME}:Test video`, 'Pi:SRT Link'], 'in the Cameras card as camera 1, standing in for the camera that was 1');
+  cameras.setOrder(['Pi']); // dragging while it's on
+  assert.deepEqual(cameras.order.slice(0, 2), ['Camera', 'Pi'], 'the camera it stands in for keeps its place as 1');
 
   await tv.set({ sound: true });
   assert.equal(input.muted, false);
@@ -99,7 +101,9 @@ test('test video: upload, on (a camera, on air, under the graphics, and in the c
 
   await tv.set({ on: false });
   assert.equal(obs.inputs[TEST_NAME], undefined, 'off: deleted from OBS, not just hidden');
-  assert.deepEqual(order(obs.scenes.Main), ['Camera', 'Browser']);
+  assert.deepEqual(order(obs.scenes.Main), ['Camera', 'Pi', 'Browser']);
+  await cameras.poll();
+  assert.deepEqual(cameras.list.map(c => c.name), ['Camera', 'Pi'], 'Camera is back as 1');
   assert.deepEqual(onAir(obs.scenes.Main), ['Camera'], 'the camera is back on air');
 
   // the settings are kept for next time
@@ -108,7 +112,7 @@ test('test video: upload, on (a camera, on air, under the graphics, and in the c
 
   // one left in OBS (hidden, by an older version) is deleted when the app connects with it off
   obs.inputs[TEST_NAME] = { kind: 'ffmpeg_source', settings: {}, muted: true };
-  obs.scenes.Main.push({ sourceName: TEST_NAME, sceneItemId: 99, sceneItemIndex: 2, inputKind: 'ffmpeg_source', sceneItemEnabled: false });
+  obs.scenes.Main.push({ sourceName: TEST_NAME, sceneItemId: 99, sceneItemIndex: 3, inputKind: 'ffmpeg_source', sceneItemEnabled: false });
   await tv.apply();
   assert.equal(obs.inputs[TEST_NAME], undefined);
   assert.deepEqual(onAir(obs.scenes.Main), ['Camera'], 'the camera stays on air');

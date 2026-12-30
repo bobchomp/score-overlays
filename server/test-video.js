@@ -106,8 +106,8 @@ export class TestVideo extends EventEmitter {
       const me = items.find(it => it.sourceName === TEST_NAME);
       const others = items.filter(it => !it.isGroup && CAMERA_KINDS.has(it.inputKind));
       if (me?.sceneItemEnabled && others.length && !others.some(o => o.sceneItemEnabled)) {
-        // the first camera in the dock's order, else the bottom one
-        const order = this.cameras?.list?.map(c => c.name).filter(n => n !== TEST_NAME) || [];
+        // camera 1, which the test video stood in for (else the first in the dock's order, else the bottom one)
+        const order = [this.cameras?.replaced, ...(this.cameras?.list?.map(c => c.name) || [])].filter(n => n && n !== TEST_NAME);
         const back = others.find(o => o.sourceName === order[0]) || others.sort((x, y) => x.sceneItemIndex - y.sceneItemIndex)[0];
         await this.obs.call('SetSceneItemEnabled', { sceneName: this.scene, sceneItemId: back.sceneItemId, sceneItemEnabled: true });
       }
