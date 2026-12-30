@@ -224,6 +224,25 @@ function replayInTray(configDir) {
   }
 }
 
+/**
+ * The Replay OBS never updates itself: start.bat copies your main OBS over it whenever that one changes. Its own
+ * update check would pop its window out of the tray and ask for administrator access. OBS keeps this setting in
+ * global.ini (also written to user.ini, which some versions read).
+ */
+function replayNoUpdates(configDir) {
+  let changed = false;
+  for (const f of ['global.ini', 'user.ini']) {
+    const file = path.join(configDir, f);
+    if (f === 'user.ini' && !fs.existsSync(file)) continue;
+    const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+    if (iniGet(text, 'General', 'EnableAutoUpdates') === 'false') continue;
+    fs.mkdirSync(configDir, { recursive: true });
+    fs.writeFileSync(file, iniSet(text, 'General', 'EnableAutoUpdates', 'false'));
+    changed = true;
+  }
+  if (changed) { fixed('Replay OBS: its own update check is off (it is kept up to date from your OBS instead)'); fixes++; }
+}
+
 /** The profile settings file (basic.ini) OBS uses. */
 function profileFile(configDir) {
   const userIni = ['user.ini', 'global.ini'].map(f => path.join(configDir, f)).find(f => fs.existsSync(f));
@@ -504,7 +523,7 @@ async function main() {
         replayExe = exeOf(replayDir);
         const replayConfig = path.join(replayDir, 'config', 'obs-studio');
         await stepWebsocket({ what: 'Replay OBS', configDir: replayConfig, exe: replayExe, portKey: 'REPLAY_OBS_PORT', passwordKey: 'REPLAY_OBS_PASSWORD', defaultPort: 4456 });
-        if (!isRunning(replayExe)) { skipWizard(replayConfig); replayInTray(replayConfig); }
+        if (!isRunning(replayExe)) { skipWizard(replayConfig); replayInTray(replayConfig); replayNoUpdates(replayConfig); }
         await stepReplayProfile(replayConfig, replayExe, defaultReplayFolder(), enc.encoder);
       } else say(' - Replays are turned off (Settings → Replays): skipping the Replay OBS.');
     }
