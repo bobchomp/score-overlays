@@ -40,8 +40,8 @@ The window shows the addresses to use, for example:
 ## The dock
 
 - **Live:** score, clock, graphics, cards & subs, match events and replays.
-- **Cameras** (Live tab, under the clock): shows up once the Main scene in OBS has two or more cameras (webcams,
-  capture cards, SRT Link, NDI). Each one shows a picture from OBS, updated every 2 seconds. Tap one, or press its
+- **Cameras** (Live tab, under the clock): the cameras in OBS's Main scene (webcams, capture cards, SRT Link, NDI).
+  With two or more you can switch between them. Each one shows a picture from OBS, updated every 2 seconds. Tap one, or press its
   number key, to cut to it: the others are hidden and the graphics stay on top. A camera added above the graphics (SRT
   Link adds new cameras at the top) is moved under them. Replays still come from the main camera. SRT Link is kept
   out of the Replay OBS, because only one OBS on a PC can use its network ports.

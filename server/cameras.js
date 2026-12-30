@@ -85,7 +85,7 @@ export class Cameras extends EventEmitter {
         }
       }
       this.setList(cams.map(c => ({ name: c.name, kind: c.kind, label: KIND_LABELS[c.kind] || 'Camera', delaySec: this.delays.get(c.name) ?? null, on: c.on })));
-      if (cams.length > 1 && this.wanted()) await this.grabPictures(cams);
+      if (cams.length && this.wanted()) await this.grabPictures(cams);
     } finally {
       this.busy = false;
     }

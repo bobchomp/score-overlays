@@ -895,7 +895,7 @@ document.addEventListener('keydown', e => {
   }
   if (/^[1-9]$/.test(e.key) && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && $('sheet').hidden && !$('app').hidden) {
     const cam = (cams.list || [])[Number(e.key) - 1];
-    if (cam && !$('cam-card').hidden) { e.preventDefault(); cutTo(cam.name); }
+    if (cam && cams.list.length > 1) { e.preventDefault(); cutTo(cam.name); }
   }
 });
 
@@ -905,17 +905,22 @@ document.addEventListener('keydown', e => {
 const cams = { list: null, pictures: {}, key: '' };
 function renderCameras() {
   const list = cams.list || [];
-  $('cam-card').hidden = list.length < 2;
-  if (list.length < 2) return;
+  if (list.length < 2) {
+    // Nothing to switch between: say why, and show the one camera's picture if there is one
+    const scene = snap?.obs?.mainScene || 'Main';
+    $('cam-hint').textContent = !snap?.obs?.connected ? "The main OBS isn't connected, so the cameras can't be shown."
+      : !cams.list ? `There's no scene called ${scene} in the main OBS.`
+      : list.length ? `Add another camera to the ${scene} scene in OBS to switch between them here.`
+      : `No camera in the ${scene} scene in OBS yet.`;
+  }
   const key = JSON.stringify(list.map(c => [c.name, c.label, c.delaySec]));
   if (key !== cams.key) {
     cams.key = key;
     $('cam-grid').innerHTML = list.map((c, i) => `<button data-cam="${esc(c.name)}" title="${esc(c.name)}${i < 9 ? ` (key ${i + 1})` : ''}">
-      <img alt=""><span class="nopic">No picture</span><span class="onair">● ON AIR</span>${i < 9 ? `<span class="k">${i + 1}</span>` : ''}
+      <img alt=""><span class="nopic">No picture</span><span class="onair">● ON AIR</span>${i < 9 && list.length > 1 ? `<span class="k">${i + 1}</span>` : ''}
       <span class="lbl"><span>${esc(c.name)}</span>${c.delaySec ? `<small>${esc(c.label)} · about ${c.delaySec} s behind</small>` : ''}</span></button>`).join('');
-    const n = Math.min(list.length, 9);
-    $('cam-hint').textContent = `Tap to cut. Graphics stay on top. Keys 1–${n} work too. Pictures update every 2 seconds.`;
   }
+  if (list.length > 1) $('cam-hint').textContent = `Tap to cut. Graphics stay on top. Keys 1–${Math.min(list.length, 9)} work too. Pictures update every 2 seconds.`;
   $('cam-grid').querySelectorAll('[data-cam]').forEach(b => {
     b.classList.toggle('on', !!list.find(c => c.name === b.dataset.cam)?.on);
   });
@@ -1149,6 +1154,7 @@ function render() {
   const g = st.graphics;
   try { renderElsewhere(); } catch (err) { console.warn('goals elsewhere:', err); }
   try { renderTextCard(); } catch (err) { console.warn('text lower third:', err); }
+  try { renderCameras(); } catch (err) { console.warn('cameras:', err); }
 
   // header
   $('top-title').textContent = st.teams.home.short && st.teams.away.short
