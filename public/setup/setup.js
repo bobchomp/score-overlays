@@ -163,6 +163,7 @@ class Autosaver {
 const EMBED = ['match', 'teams', 'theme'].includes(new URLSearchParams(location.search).get('embed'))
   ? new URLSearchParams(location.search).get('embed') : 'match';
 document.querySelectorAll('.tab-panel').forEach(p => { p.hidden = p.id !== `tab-${EMBED}`; });
+document.body.dataset.embed = EMBED;
 
 // ================================================================== MATCH TAB
 let form = null;      // working copy of the match setup
@@ -494,91 +495,258 @@ async function refreshTeams() {
 }
 
 // ================================================================== THEME TAB
-const COLOR_LABELS = {
-  panel: 'Panel background', panelAlt: 'Panel (alternate)', panelText: 'Panel text', muted: 'Secondary text',
-  accent: 'Accent (tags, highlights)', accentText: 'Text on accent', clock: 'Clock text', clockBg: 'Clock background',
-  yellow: 'Yellow card', red: 'Red card / added time', green: 'Sub on arrow',
+// The basics first (club, three main colours, fonts, logos), everything else folded away, and a live preview of the
+// real graphics beside it.
+const COLOR_NAMES = {
+  panel: 'Panels', panelAlt: 'Second panel', panelText: 'Text', muted: 'Smaller text',
+  accent: 'Highlight', accentText: 'Text on highlight', clock: 'Clock text', clockBg: 'Clock background',
+  yellow: 'Yellow card', red: 'Red card, added time', green: 'Sub on arrow',
 };
-const LABEL_NAMES = {
-  goal: 'Goal sting text', ownGoal: 'Own goal', kickOff: 'Kick-off board', halfTime: 'Half-time board', fullTime: 'Full-time board',
-  startingXI: 'Lineup title', substitutes: 'Lineup subs title', manager: 'Lineup manager title', substitution: 'Substitution tag', yellowCard: 'Yellow card tag',
-  redCard: 'Red card tag', secondYellow: 'Second yellow tag', versus: 'Kick-off "VS"', extraTime: 'Extra time period', penalties: 'Penalties period (scorebug)',
-  shootout: 'Shootout title', suddenDeath: 'Shootout sudden death', win: 'Shootout winner (e.g. HIL WIN)',
-  aggregate: 'Aggregate tab (e.g. AGG)', replay: 'Replay bug', slowMo: 'Replay bug slow-motion tag', cameraSwipe: 'Camera swipe (switching cameras)',
-  advertTag: 'Sponsor tag on adverts',
-};
+const MAIN_COLORS = ['panel', 'accent', 'panelText'];
+const MORE_COLORS = ['panelAlt', 'muted', 'accentText', 'clockBg', 'clock', 'yellow', 'red', 'green'];
+// Ready-made colour sets: [panel, panelAlt, panelText, muted, accent, accentText]
+const COLOR_SETS = [
+  ['Navy & gold', '#0f1722', '#1b2636', '#ffffff', '#9fb0c6', '#f5c400', '#0f1722'],
+  ['Navy & red', '#0f1d3d', '#1a2c55', '#ffffff', '#a9b6d3', '#d0202e', '#ffffff'],
+  ['Royal blue & white', '#0b2a6b', '#163a85', '#ffffff', '#b7c6e6', '#ffffff', '#0b2a6b'],
+  ['Black & red', '#111111', '#1e1e1e', '#ffffff', '#a8a8a8', '#e3121b', '#ffffff'],
+  ['Green & yellow', '#10301f', '#1a4530', '#ffffff', '#a9c7b5', '#f1c40f', '#10301f'],
+  ['Claret & sky blue', '#4a0d24', '#621634', '#ffffff', '#d2a9b8', '#8ecdf0', '#4a0d24'],
+];
+const SET_KEYS = ['panel', 'panelAlt', 'panelText', 'muted', 'accent', 'accentText'];
+// The words on screen, grouped by the graphic they're on (scene: what the preview shows while you edit them).
+const WORD_GROUPS = [
+  { title: 'Goals, cards & subs', scene: 'goal', words: { goal: 'Goal', ownGoal: 'Own goal', substitution: 'Substitution', yellowCard: 'Yellow card', redCard: 'Red card', secondYellow: 'Second yellow' } },
+  { title: 'Boards', scene: 'ht', words: { kickOff: 'Kick-off', halfTime: 'Half time', fullTime: 'Full time', versus: 'Kick-off "VS"', aggregate: 'Aggregate (e.g. AGG)' } },
+  { title: 'Lineup', scene: 'lineup', words: { startingXI: 'Title', substitutes: 'Substitutes title', manager: 'Manager title' } },
+  { title: 'Scorebug', scene: 'goal', words: { extraTime: 'Extra time', penalties: 'Penalties' } },
+  { title: 'Penalty shootout', scene: null, words: { shootout: 'Title', suddenDeath: 'Sudden death', win: 'Winner (e.g. HIL WIN)' } },
+  { title: 'Replays & swipes', scene: 'swipe', words: { replay: 'Replay bug', slowMo: 'Slow-motion tag', cameraSwipe: 'Camera swipe (no picture chosen)' } },
+  { title: 'Adverts', scene: null, words: { advertTag: 'Sponsor tag' } },
+];
+const PREVIEWS = [['goal', 'Scorebug & goal'], ['ht', 'HT board'], ['lineup', 'Lineup'], ['swipe', 'Swipe']];
+const CAPITALS = new Set(['Norwester']);
+
+// ---- colour helpers
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const rgbHex = c => `#${c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('')}`;
+const mix = (a, b, t) => rgbHex(hexRgb(a).map((v, i) => v + (hexRgb(b)[i] - v) * t));
+const lum = h => { const [r, g, b] = hexRgb(h).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+function rgbHsl([r, g, b]) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (!d) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, s, l];
+}
+function hslHex([h, s, l]) {
+  const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2;
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return rgbHex([r, g, b].map(v => (v + m) * 255));
+}
+/** The colours that follow a main colour: second panel, smaller text and text on the highlight. */
+function deriveColors(c) {
+  c.panelAlt = mix(c.panel, '#ffffff', 0.07);
+  c.muted = mix(c.panelText, c.panel, 0.35);
+  c.accentText = contrast(c.accent, c.panel) >= 4.5 ? c.panel : contrast(c.accent, '#ffffff') >= contrast(c.accent, '#111111') ? '#ffffff' : '#111111';
+}
+/** Panels and highlight from the badge's own colours (its most common strong colour goes dark for the panels). */
+async function colorsFromImage(url) {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  const cv = document.createElement('canvas'); cv.width = cv.height = 48;
+  const g = cv.getContext('2d'); g.drawImage(img, 0, 0, 48, 48);
+  const px = g.getImageData(0, 0, 48, 48).data, count = new Map();
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i + 3] < 200) continue;
+    const k = [px[i], px[i + 1], px[i + 2]].map(v => v >> 4).join(',');
+    count.set(k, (count.get(k) || 0) + 1);
+  }
+  const cols = [...count].sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ hsl: rgbHsl(k.split(',').map(v => Number(v) * 16 + 8)), n }));
+  const strong = cols.filter(c => c.hsl[1] > 0.3 && c.hsl[2] > 0.12 && c.hsl[2] < 0.85);
+  if (!strong.length) throw new Error('The badge has no strong colours to use');
+  const base = strong[0].hsl;
+  const panel = hslHex([base[0], Math.min(base[1], 0.75), Math.min(base[2], 0.16)]);
+  const hueGap = h => Math.min(Math.abs(h - base[0]), 360 - Math.abs(h - base[0]));
+  const other = strong.find(c => hueGap(c.hsl[0]) > 40 && c.n > strong[0].n * 0.05);
+  const accent = other ? hslHex([other.hsl[0], other.hsl[1], Math.max(0.42, Math.min(0.6, other.hsl[2]))]) : '#ffffff';
+  return { panel, accent };
+}
 
 let themeDraft = null;
+let previewScene = 'goal';
+const openFolds = new Set();
 const themeSaver = new Autosaver({
   get: () => themeDraft,
-  delay: 800,
+  delay: 500,
   save: async th => { const r = await api('PUT', '/api/theme', th); data.theme = r.theme; },
 });
 
+/** A colour: the swatch (tap to pick), its name and its hex code. */
+function swatch(key, c, onChange) {
+  const el = document.createElement('label');
+  el.className = 'swatch';
+  el.innerHTML = `<input type="color"><span class="sw-txt"><b>${esc(COLOR_NAMES[key])}</b><input class="hex" maxlength="7" spellcheck="false"></span>`;
+  const [picker, hex] = el.querySelectorAll('input');
+  const set = v => { picker.value = /^#[0-9a-f]{6}$/i.test(v) ? v : '#000000'; hex.value = v; };
+  set(c[key] || '#000000');
+  picker.oninput = () => { hex.value = picker.value; c[key] = picker.value; onChange(); };
+  hex.oninput = () => { if (/^#[0-9a-f]{6}$/i.test(hex.value)) { picker.value = hex.value; c[key] = hex.value.toLowerCase(); onChange(); } };
+  el.refresh = () => set(c[key]);
+  return el;
+}
+
 function renderTheme() {
-  const th = themeDraft = clone(data.theme);
+  themeDraft = clone(data.theme);
   themeSaver.reset();
+  drawTheme();
+}
+
+function drawTheme() {
+  const th = themeDraft;
   const el = $('theme-editor');
-  el.innerHTML = `<h2>Theme</h2>
-    <div class="grid2">
-      <label class="field">Club name<input class="input" id="th-club" value="${esc(th.clubName)}"></label>
-      <label class="field">Club badge (shown on the scorebug and text lower thirds)<div class="logo-pick" id="th-logo"></div></label>
-    </div>
-    <div class="sec-title">Scorebug</div>
-    <div class="grid2">
-      <label class="field">Team colours (the strip beside each team's name)
-        <select class="input" id="th-sbc">${[['both', 'Both teams'], ['home', 'Home team only'], ['none', 'Neither']].map(([v, l]) => `<option value="${v}" ${th.scorebugColours === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    </div>
-    <div class="sec-title">Corner logo</div>
-    <div class="grid2">
-      <label class="field">Logo in the top-right corner (No badge = no logo)<div class="logo-pick" id="th-cl"></div></label>
-      <div class="cl-sliders">
-        <label class="cl-slider"><span>Size</span><input type="range" min="20" max="200" step="2" id="th-cl-h" value="${esc(th.cornerLogo.height)}"><b id="th-cl-h-v">${esc(th.cornerLogo.height)} px tall</b></label>
-        <label class="cl-slider"><span>Opacity</span><input type="range" min="10" max="100" step="5" id="th-cl-op" value="${esc(th.cornerLogo.opacity)}"><b id="th-cl-op-v">${esc(th.cornerLogo.opacity)}%</b></label>
+  const oldFrame = $('th-frame'); // kept across redraws, so the preview doesn't reload
+  const words = WORD_GROUPS.flatMap(g => Object.keys(g.words));
+  const extra = Object.keys(th.labels).filter(k => !words.includes(k));
+  const groups = extra.length ? [...WORD_GROUPS, { title: 'Other', scene: null, words: Object.fromEntries(extra.map(k => [k, k])) }] : WORD_GROUPS;
+  const fold = (id, title, body) => `<details class="card th-fold" data-fold="${id}" ${openFolds.has(id) ? 'open' : ''}><summary><b>${title}</b><small data-sum="${id}"></small></summary><div class="th-fold-body">${body}</div></details>`;
+  const setChip = (set, i) => `<button type="button" class="th-set" data-set="${i}" title="${esc(set[0])}"><i style="background:${set[1]}"></i><i style="background:${set[5]}"></i></button>`;
+  el.innerHTML = `<div class="th-main">
+    <section class="card" data-scene="goal"><h2>Club</h2>
+      <div class="th-club"><label class="field">Club name<input class="input" id="th-club" value="${esc(th.clubName)}"></label>
+        <label class="field">Badge (on the scorebug and lower thirds)<div class="logo-pick" id="th-logo"></div></label></div>
+    </section>
+    <section class="card" data-scene="goal"><h2>Look</h2>
+      <div class="th-swatches" id="th-main-colors"></div>
+      <div class="th-sets"><span class="muted">Or start from:</span>${COLOR_SETS.map(setChip).join('')}
+        <button type="button" class="btn small" id="th-from-badge" ${th.clubLogo ? '' : 'disabled'}>Take colours from the badge</button></div>
+      <p class="hint">Second panel, smaller text and text on the highlight follow these. Change them under More colours.</p>
+      <div class="sec-title">Fonts</div>
+      <div class="th-fonts">${data.fonts.map(f => `<button type="button" class="th-font ${f === th.fonts.heading ? 'on' : ''}" data-hfont="${esc(f)}">
+        <span class="fh" style="font-family:'${esc(f)}';${CAPITALS.has(f) ? 'text-transform:uppercase' : ''}">GOAL! 23' Dan Kerr</span><small>${esc(f)}</small></button>`).join('')}</div>
+      <label class="field th-body-font">Text (names under headings, subtitles)
+        <span class="row"><select class="input" id="th-body">${data.fonts.map(f => `<option ${f === th.fonts.body ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select>
+        <span class="font-sample" id="th-body-sample" style="font-family:'${esc(th.fonts.body)}'">Riverside FC · 23 minutes</span></span></label>
+      <p class="hint">To add a font, put its files in <code>public/assets/fonts/&lt;Font Name&gt;/</code> named by weight (<code>400.woff2</code>, <code>700.woff2</code>…) and restart.</p>
+    </section>
+    <section class="card"><h2>Logos</h2>
+      <div class="th-logos">
+        <div class="th-logo" data-scene="goal"><b>Corner logo</b><small>Top-right corner, always on screen once chosen. It moves aside for replays and full-screen boards.</small>
+          <div class="logo-pick" id="th-cl"></div>
+          <label class="cl-slider"><span>Size</span><input type="range" min="20" max="200" step="2" id="th-cl-h" value="${esc(th.cornerLogo.height)}"><b id="th-cl-h-v">${esc(th.cornerLogo.height)} px</b></label>
+          <label class="cl-slider"><span>Opacity</span><input type="range" min="10" max="100" step="5" id="th-cl-op" value="${esc(th.cornerLogo.opacity)}"><b id="th-cl-op-v">${esc(th.cornerLogo.opacity)}%</b></label></div>
+        <div class="th-logo" data-scene="swipe"><b>Swipe picture</b><small>In the swipe between cameras and into the adverts. No badge = the club badge and the camera swipe words.</small>
+          <div class="logo-pick" id="th-csi"></div>
+          <label class="cl-slider"><span>Size</span><input type="range" min="60" max="800" step="10" id="th-csi-h" value="${esc(th.cameraSwipeImage.height)}"><b id="th-csi-h-v">${esc(th.cameraSwipeImage.height)} px</b></label></div>
       </div>
-    </div>
-    <p class="hint">It lines up with the middle of the scorebug at any size (58 px is the scorebug's height). Always on screen once chosen. It moves aside while a replay plays (the REPLAY bug goes there) and while a full-screen board is up.</p>
-    <div class="sec-title">Camera swipe</div>
-    <div class="grid2">
-      <label class="field">Picture for the swipe between cameras and into adverts (No badge = the club badge and the words under Titles &amp; labels)<div class="logo-pick" id="th-csi"></div></label>
-      <div class="cl-sliders">
-        <label class="cl-slider"><span>Size</span><input type="range" min="60" max="800" step="10" id="th-csi-h" value="${esc(th.cameraSwipeImage.height)}"><b id="th-csi-h-v">${esc(th.cameraSwipeImage.height)} px tall</b></label>
-      </div>
-    </div>
-    <p class="hint">Shown on its own in the middle of the swipe (a PNG with a see-through background looks best). Adverts use it too; replays keep their REPLAY swipe.</p>
-    <div class="sec-title">Colours</div><div class="colors" id="th-colors"></div>
-    <div class="sec-title">Fonts</div>
-    <div class="grid2">
-      ${['heading', 'body'].map(k => `<label class="field">${k === 'heading' ? 'Headings, names, numbers' : 'Body text'}
-        <select class="input" data-font="${k}">${data.fonts.map(f => `<option ${f === th.fonts[k] ? 'selected' : ''}>${esc(f)}</option>`).join('')}</select>
-        <span class="font-sample" data-sample="${k}" style="font-family:'${esc(th.fonts[k])}'">GOAL! 23' Dan Kerr</span></label>`).join('')}
-    </div>
-    <p class="hint">To add a font, put its files in <code>public/assets/fonts/&lt;Font Name&gt;/</code> named by weight (<code>400.woff2</code>, <code>700.woff2</code>…) and restart.</p>
-    <div class="sec-title">Titles &amp; labels</div>
-    <div class="grid4">${Object.keys(LABEL_NAMES).map(k => `<label class="field">${esc(LABEL_NAMES[k])}<input class="input" data-label="${k}" value="${esc(th.labels[k] ?? '')}" maxlength="40"></label>`).join('')}</div>
-    <div class="sec-title">Timings</div>
-    <div class="grid4">
+    </section>
+    ${fold('words', 'Words on screen', `<input class="input th-filter" id="th-filter" placeholder="Find a word…">
+      ${groups.map(g => `<div class="th-group" data-scene="${g.scene || ''}"><div class="sec-title">${esc(g.title)}</div><div class="grid4">${Object.entries(g.words).map(([k, n]) => `<label class="field" data-word="${esc(`${n} ${th.labels[k] ?? ''} ${g.title}`.toLowerCase())}">${esc(n)}<input class="input" data-label="${k}" value="${esc(th.labels[k] ?? '')}" maxlength="40"></label>`).join('')}</div></div>`).join('')}`)}
+    ${fold('colors', 'More colours', `<div class="th-swatches" id="th-more-colors" data-scene="goal"></div>`)}
+    ${fold('scorebug', 'Scorebug', `<label class="field" data-scene="goal">Team colours (the strip beside each team's name)
+        <select class="input" id="th-sbc">${[['both', 'Both teams'], ['home', 'Home team only'], ['none', 'Neither']].map(([v, l]) => `<option value="${v}" ${th.scorebugColours === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`)}
+    ${fold('timings', 'Timings', `<div class="grid2" data-scene="goal">
       <label class="field">Lower third on screen (seconds, 0 = until hidden)<input class="input" type="number" min="0" max="120" id="th-lt" value="${esc(th.timings.lowerThirdSec)}"></label>
-      <label class="field">Goal sting length (ms, 0 = off)<input class="input" type="number" min="0" max="10000" step="100" id="th-sting" value="${esc(th.timings.stingMs)}"></label>
-    </div>
-    <p class="hint">Changes save by themselves and the overlay updates straight away.</p>`;
+      <label class="field">Goal sting length (ms, 0 = off)<input class="input" type="number" min="0" max="10000" step="100" id="th-sting" value="${esc(th.timings.stingMs)}"></label></div>`)}
+    <p class="hint">Changes save by themselves and the overlay updates straight away.</p>
+  </div>
+  <aside class="card th-preview"><h2>Preview</h2>
+    <div class="th-ptabs">${PREVIEWS.map(([k, l]) => `<button type="button" data-preview="${k}">${l}</button>`).join('')}</div>
+    <div class="th-screen" id="th-screen"><iframe id="th-frame" title="Preview" tabindex="-1"></iframe></div>
+    <p class="hint">The real graphics with your theme, using this match's teams. Nothing here goes on air.</p>
+  </aside>`;
+
+  const sums = () => {
+    const sum = (id, t) => { const x = el.querySelector(`[data-sum="${id}"]`); if (x) x.textContent = t; };
+    sum('words', `${words.length + extra.length} words: ${['goal', 'halfTime', 'startingXI', 'replay'].map(k => th.labels[k]).filter(Boolean).join(', ')}…`);
+    sum('colors', `Second panel, smaller text, clock, cards and subs (${MORE_COLORS.length})`);
+    sum('scorebug', `Team colour strips: ${{ both: 'both teams', home: 'home team only', none: 'neither' }[th.scorebugColours] || th.scorebugColours}`);
+    sum('timings', `Lower third ${th.timings.lowerThirdSec ? `${th.timings.lowerThirdSec} s` : 'until hidden'} · goal sting ${th.timings.stingMs ? `${th.timings.stingMs / 1000} s` : 'off'}`);
+  };
+  sums();
+  el.oninput = sums; el.onchange = sums;
+  el.querySelectorAll('details[data-fold]').forEach(d => d.ontoggle = () => { if (d.open) openFolds.add(d.dataset.fold); else openFolds.delete(d.dataset.fold); });
+
+  // ---- club
   $('th-club').oninput = e => { th.clubName = e.target.value; };
-  logoPicker($('th-logo'), th.clubLogo, v => { th.clubLogo = v; }, () => th.clubName || 'club');
-  $('th-sbc').onchange = e => { th.scorebugColours = e.target.value; };
-  logoPicker($('th-cl'), th.cornerLogo.url, v => { th.cornerLogo.url = v; }, () => `${th.clubName || 'club'}-corner`);
-  $('th-cl-h').oninput = e => { th.cornerLogo.height = Number(e.target.value) || 90; $('th-cl-h-v').textContent = `${th.cornerLogo.height} px tall`; };
-  logoPicker($('th-csi'), th.cameraSwipeImage.url, v => { th.cameraSwipeImage.url = v; }, () => `${th.clubName || 'club'}-swipe`);
-  $('th-csi-h').oninput = e => { th.cameraSwipeImage.height = Number(e.target.value) || 300; $('th-csi-h-v').textContent = `${th.cameraSwipeImage.height} px tall`; };
-  $('th-cl-op').oninput = e => { th.cornerLogo.opacity = Number(e.target.value) || 100; $('th-cl-op-v').textContent = `${th.cornerLogo.opacity}%`; };
-  for (const k of Object.keys(COLOR_LABELS)) $('th-colors').append(colorField(COLOR_LABELS[k], th.colors[k], v => { th.colors[k] = v; }));
-  el.querySelectorAll('[data-font]').forEach(s => s.onchange = () => {
-    th.fonts[s.dataset.font] = s.value;
-    el.querySelector(`[data-sample="${s.dataset.font}"]`).style.fontFamily = `'${s.value}'`;
+  logoPicker($('th-logo'), th.clubLogo, v => { th.clubLogo = v; $('th-from-badge').disabled = !v; }, () => th.clubName || 'club');
+
+  // ---- colours
+  const more = [];
+  const refreshMore = () => more.forEach(s => s.refresh());
+  for (const k of MAIN_COLORS) $('th-main-colors').append(swatch(k, th.colors, () => { deriveColors(th.colors); refreshMore(); }));
+  for (const k of MORE_COLORS) { const s = swatch(k, th.colors, () => {}); more.push(s); $('th-more-colors').append(s); }
+  el.querySelectorAll('[data-set]').forEach(b => b.onclick = () => {
+    const set = COLOR_SETS[Number(b.dataset.set)];
+    SET_KEYS.forEach((k, i) => { th.colors[k] = set[i + 1]; });
+    drawTheme();
+    toast(`Colours: ${set[0]}`);
   });
+  $('th-from-badge').onclick = async () => {
+    try {
+      const { panel, accent } = await colorsFromImage(th.clubLogo);
+      Object.assign(th.colors, { panel, accent, panelText: '#ffffff' });
+      deriveColors(th.colors);
+      drawTheme();
+      toast('Colours taken from the badge');
+    } catch (err) { toast(err.message || "Couldn't read the badge", true); }
+  };
+
+  // ---- fonts
+  el.querySelectorAll('[data-hfont]').forEach(b => b.onclick = () => {
+    th.fonts.heading = b.dataset.hfont;
+    el.querySelectorAll('[data-hfont]').forEach(x => x.classList.toggle('on', x === b));
+  });
+  $('th-body').onchange = e => { th.fonts.body = e.target.value; $('th-body-sample').style.fontFamily = `'${e.target.value}'`; };
+
+  // ---- logos
+  logoPicker($('th-cl'), th.cornerLogo.url, v => { th.cornerLogo.url = v; }, () => `${th.clubName || 'club'}-corner`);
+  $('th-cl-h').oninput = e => { th.cornerLogo.height = Number(e.target.value) || 90; $('th-cl-h-v').textContent = `${th.cornerLogo.height} px`; };
+  $('th-cl-op').oninput = e => { th.cornerLogo.opacity = Number(e.target.value) || 100; $('th-cl-op-v').textContent = `${th.cornerLogo.opacity}%`; };
+  logoPicker($('th-csi'), th.cameraSwipeImage.url, v => { th.cameraSwipeImage.url = v; }, () => `${th.clubName || 'club'}-swipe`);
+  $('th-csi-h').oninput = e => { th.cameraSwipeImage.height = Number(e.target.value) || 300; $('th-csi-h-v').textContent = `${th.cameraSwipeImage.height} px`; };
+
+  // ---- words, scorebug, timings
   el.querySelectorAll('[data-label]').forEach(i => i.oninput = () => { th.labels[i.dataset.label] = i.value; });
+  $('th-filter').oninput = e => {
+    const q = e.target.value.trim().toLowerCase();
+    el.querySelectorAll('[data-word]').forEach(f => { f.hidden = !!q && !f.dataset.word.includes(q); });
+    el.querySelectorAll('.th-group').forEach(g => { g.hidden = !g.querySelector('[data-word]:not([hidden])'); });
+  };
+  $('th-sbc').onchange = e => { th.scorebugColours = e.target.value; };
   $('th-lt').oninput = e => { th.timings.lowerThirdSec = Number(e.target.value) || 0; };
   $('th-sting').oninput = e => { th.timings.stingMs = Number(e.target.value) || 0; };
+
+  // ---- preview: it follows what you're changing
+  el.querySelectorAll('[data-preview]').forEach(b => b.onclick = () => showPreview(b.dataset.preview));
+  el.querySelector('.th-main').addEventListener('focusin', e => {
+    const scene = e.target.closest('[data-scene]')?.dataset.scene;
+    if (scene) showPreview(scene);
+  });
+  if (oldFrame) { $('th-frame').replaceWith(oldFrame); showPreview(previewScene); }
+  else showPreview(previewScene, true);
+  document.querySelectorAll('[data-preview]').forEach(b => b.classList.toggle('on', b.dataset.preview === previewScene));
+  fitPreview();
 }
+
+function showPreview(scene, force = false) {
+  if (scene === previewScene && !force) return;
+  previewScene = scene;
+  document.querySelectorAll('[data-preview]').forEach(b => b.classList.toggle('on', b.dataset.preview === scene));
+  const f = $('th-frame');
+  if (f) f.src = `/overlay/?preview=1&sample=${scene}`;
+}
+function fitPreview() {
+  const box = $('th-screen');
+  if (!box) return;
+  const k = box.clientWidth / 1920;
+  box.style.height = `${Math.round(1080 * k)}px`;
+  $('th-frame').style.transform = `scale(${k})`;
+}
+if (window.ResizeObserver) new ResizeObserver(fitPreview).observe(document.body); else addEventListener('resize', fitPreview);
 
 // ================================================================== boot
 new MatchSocket({

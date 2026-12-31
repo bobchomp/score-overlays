@@ -1,7 +1,8 @@
 import { MatchSocket, syncThemeCss, esc } from '/shared/socket.js';
+import { getPin } from '/shared/pin.js';
 import { updateReplayBug } from '/overlay/replay-bug.js';
 import {
-  displayMs, formatClock, findPlayer, otherSide, scorers, shootoutSummary, aggregate, POSITION_ORDER, POSITION_NAMES, PLAYING_PERIODS,
+  displayMs, formatClock, score as scoreOf, findPlayer, otherSide, scorers, shootoutSummary, aggregate, POSITION_ORDER, POSITION_NAMES, PLAYING_PERIODS,
 } from '/shared/match.js';
 import { slotPositions, lines as formationLines, currentSlots } from '/shared/formations.js';
 import { tablePages, tickedLeagues, rowIsTeam } from '/shared/tables.js';
@@ -810,10 +811,34 @@ function render() {
 }
 
 
+// ?sample=goal|ht|lineup|swipe: the Theme tab's live preview. Sample graphics on a copy of the match, with the
+// theme as it is now; nothing live (replays, adverts, camera swipes) shows here.
+const SAMPLE = params.get('sample');
+let sampleState = null, sampleKey = '', sampleWipe = null;
+async function loadSample(key) {
+  try {
+    const r = await fetch(`/api/preview-state?scene=${encodeURIComponent(SAMPLE)}`, { headers: { 'x-pin': getPin() } });
+    const j = await r.json();
+    if (j.ok && key === sampleKey) { sampleState = j.state; if (snap) { snap = { ...snap, state: sampleState, score: scoreOf(sampleState.events) }; render(); } }
+  } catch {}
+}
+function sampled(msg) {
+  const key = `${msg.themeRev}|${msg.state.rev}`;
+  if (key !== sampleKey) { sampleKey = key; loadSample(key); }
+  const st = sampleState || msg.state;
+  return { ...msg, state: st, score: scoreOf(st.events), replay: null, adverts: null, cameraWipe: sampleWipe };
+}
+if (SAMPLE === 'swipe') {
+  // the camera swipe, every 3.5 seconds
+  const wipe = () => { sampleWipe = { id: String(Date.now()), at: sock.now(), totalMs: 1300 }; if (snap) updateReplayBug(snap = { ...snap, cameraWipe: sampleWipe }, sock.now()); };
+  setTimeout(wipe, 600); setInterval(wipe, 3500);
+}
+
 const sock = new MatchSocket({
   role: 'overlay',
-  page: params.has('preview') ? 'overlay-preview' : 'overlay',
+  page: SAMPLE ? 'overlay-sample' : params.has('preview') ? 'overlay-preview' : 'overlay',
   onState(msg) {
+    if (SAMPLE) msg = sampled(msg);
     snap = msg;
     syncThemeCss(msg.themeRev);
     render();

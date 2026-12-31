@@ -4,6 +4,7 @@ import {
   listTeams, saveTeam, deleteTeam, loadTheme, saveTheme, listFonts, saveLogo, listLogos, loadTeam,
 } from './config.js';
 import { pinFromRequest, clientIp, viaTunnel } from './auth.js';
+import { sampleState, PREVIEW_SCENES } from './preview.js';
 import { exportJson, exportCsv } from './export.js';
 import { exportBackup, importBackup, describeBackup, lockBackup, unlockBackup } from './backup.js';
 
@@ -30,6 +31,12 @@ export function createApi({ store, auth, demo, onThemeChange, snapshot, replays,
   api.get('/state', (req, res) => res.json(snapshot()));
   api.get('/teams', (req, res) => res.json(listTeams()));
   api.get('/theme', (req, res) => res.json(loadTheme()));
+  // the Theme tab's live preview: sample graphics on a copy of the match (the real one is never touched)
+  api.get('/preview-state', (req, res) => {
+    const scene = PREVIEW_SCENES.includes(req.query.scene) ? req.query.scene : 'goal';
+    try { res.json({ ok: true, state: sampleState({ state: store.state, theme: loadTheme(), scene }) }); }
+    catch (err) { res.status(500).json({ ok: false, error: err.message }); }
+  });
   api.get('/fonts', (req, res) => res.json(listFonts().map(f => f.family)));
   api.get('/logos', (req, res) => res.json(listLogos()));
 

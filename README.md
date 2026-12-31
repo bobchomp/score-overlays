@@ -97,7 +97,10 @@ The window shows the addresses to use, for example:
     video is kept in the `data` folder on that PC.
   - **Replays**, **Teams** and **Theme** (colours, badge, a corner logo, fonts, on-screen words, timings). The corner logo sits in the
     top-right of the picture all the time; it moves aside while a replay plays (the REPLAY bug goes there) and while a
-    full-screen board is up.
+    full-screen board is up. The Theme tab shows the basics first (club, three main colours with ready-made sets or
+    colours taken from the badge, fonts as samples, logos); the words on screen, more colours, scorebug and timings
+    are folded away. A live preview beside it shows the real graphics (scorebug and goal, HT board, lineup, swipe)
+    with this match's teams, and follows what you're changing. Nothing in the preview goes on air.
 
 Pages save by themselves. **⟲ Undo** (or **Ctrl+Z**) takes back the last 30 changes. **Settings → General → Run demo
 match** plays a 3-minute pretend match through every graphic, then puts your real match back.
