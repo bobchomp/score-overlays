@@ -7,7 +7,7 @@ import { pinFromRequest, clientIp, viaTunnel } from './auth.js';
 import { exportJson, exportCsv } from './export.js';
 import { exportBackup, importBackup, describeBackup, lockBackup, unlockBackup } from './backup.js';
 
-export function createApi({ store, auth, demo, onThemeChange, snapshot, replays, health, commit = null, remote = null, testVideo = null }) {
+export function createApi({ store, auth, demo, onThemeChange, snapshot, replays, health, commit = null, remote = null, testVideo = null, adverts = null }) {
   const api = express.Router();
   // A settings backup carries badge images, so it may be bigger than everything else the API receives.
   const smallJson = express.json({ limit: '1mb' });
@@ -82,6 +82,29 @@ export function createApi({ store, auth, demo, onThemeChange, snapshot, replays,
   api.post('/test-video/file', (req, res) => tvReply(res, () => testVideo.upload(req, req.query.name, Number(req.get('content-length')) || 0)));
   api.post('/test-video', (req, res) => tvReply(res, () => testVideo.set({ on: req.body?.on, sound: req.body?.sound })));
   api.delete('/test-video', (req, res) => tvReply(res, () => testVideo.remove()));
+
+  // ---------- adverts (the Adverts tab): videos streamed to disk, a picture for each, and the buttons ----------
+  const adReply = async (res, fn) => {
+    try { const r = await fn(); res.json({ ok: true, ...adverts.status(), ...(r && typeof r === 'object' && !Buffer.isBuffer(r) ? { added: r.id } : {}) }); } catch (err) { res.status(400).json({ ok: false, error: err.message, ...adverts.status() }); }
+  };
+  api.post('/adverts/file', (req, res) => adReply(res, () => adverts.upload(req, req.query.name, Number(req.get('content-length')) || 0, req.query.durationMs)));
+  api.post('/adverts/:id/thumb', express.raw({ type: 'image/*', limit: '2mb' }), (req, res) => adReply(res, () => { adverts.setThumb(req.params.id, req.body); }));
+  api.get('/adverts/:id/thumb', (req, res) => {
+    try { res.set('Cache-Control', 'max-age=86400').sendFile(adverts.thumbPath(req.params.id), err => { if (err && !res.headersSent) res.status(404).end(); }); } catch { res.status(404).end(); }
+  });
+  api.post('/adverts', (req, res) => adReply(res, async () => {
+    const b = req.body || {};
+    switch (b.op) {
+      case 'play': return void adverts.play(b.id || null);
+      case 'skip': return void adverts.skip();
+      case 'stop': return void adverts.stop();
+      case 'update': return void adverts.update(b.id, { name: b.name, on: b.on });
+      case 'remove': return void await adverts.remove(b.id);
+      case 'order': return void adverts.order(b.ids);
+      case 'options': return void adverts.options(b.options || {});
+      default: throw new Error('Unknown adverts request');
+    }
+  }));
 
   // ---------- settings backup (export on one device, import on another) ----------
   // The file is locked with a password chosen at export, so a lost or forwarded copy can't be read.

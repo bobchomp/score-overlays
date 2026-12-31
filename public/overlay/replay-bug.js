@@ -66,6 +66,7 @@ export function updateReplayBug(snap, now = Date.now()) {
   // for switching cameras (snap.cameraWipe), with the camera word in place of REPLAY.
   playWipe(snap, snap?.replay?.wipe, labels.replay || 'REPLAY', now);
   playWipe(snap, snap?.cameraWipe, labels.cameraSwipe || 'Ross County TV', now);
+  playWipe(snap, snap?.adverts?.wipe, labels.adverts || 'ADVERTS', now);
 }
 
 function playWipe(snap, w, word, now) {

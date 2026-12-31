@@ -46,6 +46,7 @@
     <nav class="dock-tabs" role="tablist">
       <button class="dock-tab active" data-dock-tab="live" role="tab">Live</button>
       <button class="dock-tab" data-dock-tab="sound" role="tab">Sound</button>
+      <button class="dock-tab" data-dock-tab="adverts" role="tab">Adverts</button>
       <button class="dock-tab" data-dock-tab="setup" role="tab">Lineups</button>
       <button class="dock-tab" data-dock-tab="settings" role="tab">Settings</button>
     </nav>
@@ -133,6 +134,11 @@
         <div class="snd-head"><h2>Sound</h2><button class="snd-open" data-sn="open">Open Sound tab ▸</button></div>
         <div id="snd-sum"></div>
         <div id="snd-sum-warn"></div>
+      </section>
+      <!-- Adverts: play / skip / stop and what's on (adverts.js); the list and options are on the Adverts tab -->
+      <section class="card ad-box snd-card" id="ad-box">
+        <div class="snd-head"><h2>Adverts</h2><button class="snd-open" data-ad="open">Open Adverts tab ▸</button></div>
+        <div id="ad-box-body"></div>
       </section>
       <section class="card pens-card" id="pens-card" hidden>
         <h2>Penalty shootout <span class="pens-status" id="pens-status"></span></h2>
@@ -326,6 +332,58 @@
           <button class="seg" data-camtrans="swipe">Swipe</button>
         </div>
         <p class="sn-note">Fade is a one-second crossfade; Swipe is the replay swipe with your own word. The same as on the Live tab.</p>
+      </section>
+    </div>
+  </main>
+
+  <!-- ================= ADVERTS TAB: sponsor videos before the match and at half time (adverts.js, server/adverts.js) ================= -->
+  <main id="ads-app" hidden>
+    <div class="sn-main">
+      <p class="ad-error" id="ad-error" hidden></p>
+      <section class="card">
+        <h2>Now playing <small class="muted" id="ad-now-sub"></small></h2>
+        <div class="ad-now">
+          <div class="ad-frame" id="ad-frame"><img alt="" id="ad-frame-img"><span class="ad-frame-none" id="ad-frame-none">Nothing playing</span><span class="air" id="ad-air" hidden>● ON AIR</span></div>
+          <div class="ad-info">
+            <h3 id="ad-now-name">Not playing</h3>
+            <div class="muted" id="ad-now-file"></div>
+            <div class="ad-prog"><i id="ad-prog"></i></div>
+            <div class="ad-times"><span id="ad-t-in"></span><span id="ad-t-left"></span></div>
+            <div class="ad-next" id="ad-next"></div>
+            <div class="ad-btns">
+              <button class="btn ok big" data-ad="play">▶ Play adverts</button>
+              <button class="btn big" data-ad="skip">⏭ Skip</button>
+              <button class="btn danger big" data-ad="stop">■ Stop</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="card">
+        <h2>Adverts <small class="muted">· drag to change the order · untick to skip one</small></h2>
+        <div class="ad-list" id="ad-list"></div>
+        <div class="tv-bar" id="ad-bar" hidden><i id="ad-bar-fill"></i><span id="ad-bar-text"></span></div>
+        <div class="row" style="margin-top:10px"><label class="btn grow">＋ Add adverts…<input type="file" id="ad-input" accept="video/*,.mkv,.ts,.mts" multiple hidden></label></div>
+        <p class="hint">The videos stay on this PC (in data/adverts). They play in their own OBS scene, "Adverts", so they're never in a replay.</p>
+      </section>
+    </div>
+    <div class="sn-side">
+      <section class="card">
+        <h2>How it plays</h2>
+        <div class="sn-extra ad-mode">Play <span class="sn-seg"><button data-ad-loop="0">Once through</button><button data-ad-loop="1">Loop until stopped</button></span></div>
+        <p class="sn-note">Once through: back to the live camera after the last advert. Loop: round and round (e.g. before kick-off) until you press Stop.</p>
+        <label class="sn-opt">Swipe in and out<small>the replay swipe, with "ADVERTS" in place of REPLAY</small><input type="checkbox" class="sn-sw" data-ad-opt="swipe"></label>
+        <label class="sn-opt">Silence the live mics<small>Mic/Aux and Desktop Audio, back on after (the cameras' sound stops anyway)</small><input type="checkbox" class="sn-sw" data-ad-opt="quietLive"></label>
+        <label class="sn-slider">Advert sound <input type="range" min="0" max="100" step="5" id="ad-volume"><em id="ad-volume-val"></em></label>
+      </section>
+      <section class="card">
+        <h2>Sponsor tag</h2>
+        <label class="sn-opt">Show the sponsor's name<small>a small tag in the corner of each advert</small><input type="checkbox" class="sn-sw" data-ad-opt="tag"></label>
+        <div class="ad-tag-prev" id="ad-tag-prev"><div class="ad-tag-pic" id="ad-tag-pic"></div><div class="tag"><span id="ad-tag-t1">In partnership with</span><span id="ad-tag-t2">Sponsor</span></div></div>
+        <p class="sn-note">Off unless you need it (e.g. an advert that doesn't show the company's name). It uses the name in the list; the first words can be changed in Theme.</p>
+      </section>
+      <section class="card">
+        <h2>Half time</h2>
+        <label class="sn-opt">Offer adverts when you press HT<small>at half time (the clock's HT or the HT board) the Adverts box on the Live tab lights up with Play adverts. They never start by themselves.</small><input type="checkbox" class="sn-sw" data-ad-opt="offerAtHt"></label>
       </section>
     </div>
   </main>

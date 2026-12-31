@@ -765,6 +765,19 @@ function updateCornerLogo(full) {
   el.classList.toggle('show', !!cl.url && !full && !replay);
 }
 
+/** Adverts on screen: the match graphics hide (body.ad-on), and the sponsor tag shows if it's turned on. */
+function updateAdverts() {
+  const ad = snap.adverts || {};
+  document.body.classList.toggle('ad-on', !!ad.onAir);
+  const el = $('ad-tag');
+  const show = !!(ad.onAir && ad.tag && ad.playing?.name);
+  if (show) {
+    const html = `<span class="t1">${esc(snap.theme.labels.advertTag || 'In partnership with')}</span><span class="t2">${esc(ad.playing.name)}</span>`;
+    if (el.dataset.k !== html) { el.dataset.k = html; el.innerHTML = html; }
+  }
+  el.classList.toggle('show', show);
+}
+
 function render() {
   if (!snap) return;
   const { state, themeRev } = snap;
@@ -792,6 +805,7 @@ function render() {
   gfx.table.set(!!g.table?.visible, `${themeRev}`, renderTableFrame);
   updateTable();
   updateCornerLogo(full);
+  updateAdverts();
   gfx.lineup.set(g.lineup.visible, `${g.lineup.team}|${themeRev}|${teamsKey(state)}|${JSON.stringify(state.teams[g.lineup.team].lineup)}|${lineupEventsKey(state, g.lineup.team)}`, renderLineup);
 }
 

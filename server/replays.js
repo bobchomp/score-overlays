@@ -176,7 +176,7 @@ export class Replays extends EventEmitter {
   playBlockedReason() {
     if (this.settings.enabled === false) return 'Replays are turned off (Settings → Replays)';
     if (!this.mainObs.status.connected) return `Main OBS not connected (${this.mainObs.status.error || 'connecting…'})`;
-    return null;
+    return this.otherBusy?.() || null; // e.g. the adverts are playing
   }
 
   publicStatus() {

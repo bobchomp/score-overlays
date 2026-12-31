@@ -24,6 +24,7 @@ import { StreamHealth } from './stream-health.js';
 import { Cameras } from './cameras.js';
 import { Sound } from './sound.js';
 import { TestVideo } from './test-video.js';
+import { Adverts } from './adverts.js';
 import { readVcamScene } from '../scripts/obs-files.js';
 import { offlinePage, serviceWorker } from './offline.js';
 
@@ -72,6 +73,10 @@ try {
 // The Sound tab: every source with sound in the main OBS, warnings, Always-on camera sound, quieter live sound in replays
 const sound = new Sound({ obs, cameras, replays: () => replays, streamLive: () => !!streamHealth.status?.stream?.active });
 replays.on?.('change', () => { sound.replayPlaying(!!replays.status?.playing).catch?.(() => {}); });
+
+// The Adverts tab: sponsor videos in their own OBS scene. No replay starts while they play (and the other way round).
+const adverts = new Adverts({ obs, replays: () => replays });
+replays.otherBusy = () => (adverts.playing || adverts.session ? 'The adverts are playing: stop them first' : null);
 
 // "Set up OBS" (pre-match check): adds whatever's missing in the main OBS and the Replay OBS.
 const obsSetup = createObsSetup({
@@ -145,6 +150,7 @@ function snapshot() {
     theme,
     themeRev,
     testVideo: testVideo.status(),
+    adverts: adverts.status(),
     cameraWipe: cameras.wipe,
     serverTime: Date.now(),
   };
@@ -164,7 +170,7 @@ app.get('/theme.css', (req, res) => {
 });
 
 app.use('/api', createApi({
-  store, auth, demo, snapshot, replays, health, commit: COMMIT, testVideo,
+  store, auth, demo, snapshot, replays, health, commit: COMMIT, testVideo, adverts,
   remote: { get: () => ({ token: env.tunnel.token, publicUrl: env.tunnel.publicUrl }), set: r => { setEnvValues({ CLOUDFLARE_TUNNEL_TOKEN: r.token, PUBLIC_URL: r.publicUrl }); restartTunnel(r); } },
   onThemeChange() { theme = loadTheme(); themeRev = Date.now(); broadcastState(); },
 }));
@@ -214,6 +220,7 @@ streamHealth.on('change', () => { for (const ws of wss.clients) sendStream(ws); 
 function sendCameras(ws) { if (isDock(ws)) send(ws, { type: 'cameras', list: cameras.list, pictures: cameras.pictures }); }
 cameras.on('list', () => { for (const ws of wss.clients) sendCameras(ws); });
 testVideo.on('change', () => broadcastState());
+adverts.on('change', () => broadcastState());
 cameras.on('wipe', () => broadcastState());
 function sendSound(ws) { if (isDock(ws)) send(ws, { type: 'sound', sound: sound.status() }); }
 sound.on('change', () => { for (const ws of wss.clients) sendSound(ws); });
