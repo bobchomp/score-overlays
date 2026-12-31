@@ -98,6 +98,8 @@ export const DEFAULT_THEME = {
   clubLogo: '',
   // a logo in the top-right corner of the picture, always on (it steps aside for replays and full-screen boards)
   cornerLogo: { url: '', height: 90, opacity: 100 },
+  // camera swipe: a picture (e.g. a channel logo) in place of the badge and the words; none = badge and words
+  cameraSwipeImage: { url: '', height: 300 },
   // the team colour strips beside the names on the scorebug: 'both', 'home' or 'none'
   scorebugColours: 'home',
   colors: {

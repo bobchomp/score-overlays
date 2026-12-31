@@ -65,11 +65,13 @@ export function updateReplayBug(snap, now = Date.now()) {
   // ---- wipe (plays once per id; joins mid-way if the overlay was refreshed during it). The same swipe is used
   // for switching cameras (snap.cameraWipe), with the camera word in place of REPLAY.
   playWipe(snap, snap?.replay?.wipe, labels.replay || 'REPLAY', now);
-  playWipe(snap, snap?.cameraWipe, labels.cameraSwipe || 'Ross County TV', now);
+  const csi = snap?.theme?.cameraSwipeImage;
+  playWipe(snap, snap?.cameraWipe, labels.cameraSwipe || 'Ross County TV', now, csi?.url ? csi : null);
   playWipe(snap, snap?.adverts?.wipe, labels.adverts || 'ADVERTS', now);
 }
 
-function playWipe(snap, w, word, now) {
+/** image: {url, height} shown on its own in place of the badge and the word (the camera swipe's picture). */
+function playWipe(snap, w, word, now, image = null) {
   if (!w || w.id === wipeId) return;
   wipeId = w.id;
   const age = now - w.at;
@@ -78,8 +80,11 @@ function playWipe(snap, w, word, now) {
   const c = team.colors || {};
   const badge = team.logo || snap.theme?.clubLogo || '';
   wipeEl.style.cssText = `--tp:${esc(c.primary || '#333')};--ts:${esc(c.secondary || '#fff')};--tt:${esc(c.text || '#fff')};--wipe-ms:${w.totalMs}ms;--wipe-delay:${-Math.max(0, age)}ms`;
+  const mark = image
+    ? `<img class="rw-pic" src="${esc(image.url)}" alt="" style="height:${Math.max(40, Math.min(900, Number(image.height) || 300))}px">`
+    : `${badge ? `<img src="${esc(badge)}" alt="">` : ''}<span>${esc(word)}</span>`;
   wipeEl.innerHTML = `<div class="rw-panel rw-accent"></div><div class="rw-panel rw-second"></div><div class="rw-panel rw-main"></div>
-    <div class="rw-mark">${badge ? `<img src="${esc(badge)}" alt="">` : ''}<span>${esc(word)}</span></div>`;
+    <div class="rw-mark">${mark}</div>`;
   wipeEl.classList.remove('play');
   void wipeEl.offsetWidth;
   wipeEl.classList.add('play');

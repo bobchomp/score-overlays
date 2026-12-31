@@ -538,6 +538,14 @@ function renderTheme() {
       </div>
     </div>
     <p class="hint">It lines up with the middle of the scorebug at any size (58 px is the scorebug's height). Always on screen once chosen. It moves aside while a replay plays (the REPLAY bug goes there) and while a full-screen board is up.</p>
+    <div class="sec-title">Camera swipe</div>
+    <div class="grid2">
+      <label class="field">Picture for the swipe between cameras (No badge = the club badge and the words under Titles &amp; labels)<div class="logo-pick" id="th-csi"></div></label>
+      <div class="cl-sliders">
+        <label class="cl-slider"><span>Size</span><input type="range" min="60" max="800" step="10" id="th-csi-h" value="${esc(th.cameraSwipeImage.height)}"><b id="th-csi-h-v">${esc(th.cameraSwipeImage.height)} px tall</b></label>
+      </div>
+    </div>
+    <p class="hint">Shown on its own in the middle of the swipe (a PNG with a see-through background looks best). Replays and adverts keep their words.</p>
     <div class="sec-title">Colours</div><div class="colors" id="th-colors"></div>
     <div class="sec-title">Fonts</div>
     <div class="grid2">
@@ -559,6 +567,8 @@ function renderTheme() {
   $('th-sbc').onchange = e => { th.scorebugColours = e.target.value; };
   logoPicker($('th-cl'), th.cornerLogo.url, v => { th.cornerLogo.url = v; }, () => `${th.clubName || 'club'}-corner`);
   $('th-cl-h').oninput = e => { th.cornerLogo.height = Number(e.target.value) || 90; $('th-cl-h-v').textContent = `${th.cornerLogo.height} px tall`; };
+  logoPicker($('th-csi'), th.cameraSwipeImage.url, v => { th.cameraSwipeImage.url = v; }, () => `${th.clubName || 'club'}-swipe`);
+  $('th-csi-h').oninput = e => { th.cameraSwipeImage.height = Number(e.target.value) || 300; $('th-csi-h-v').textContent = `${th.cameraSwipeImage.height} px tall`; };
   $('th-cl-op').oninput = e => { th.cornerLogo.opacity = Number(e.target.value) || 100; $('th-cl-op-v').textContent = `${th.cornerLogo.opacity}%`; };
   for (const k of Object.keys(COLOR_LABELS)) $('th-colors').append(colorField(COLOR_LABELS[k], th.colors[k], v => { th.colors[k] = v; }));
   el.querySelectorAll('[data-font]').forEach(s => s.onchange = () => {

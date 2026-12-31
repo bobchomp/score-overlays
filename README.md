@@ -45,7 +45,7 @@ The window shows the addresses to use, for example:
   number key, to switch to it (drag a camera onto another to change the numbers: press and hold first on a phone;
   the order is kept by the app and nothing moves in OBS): the others are hidden and the graphics stay on top. **Switch with** picks Cut, Fade
   (a one-second crossfade) or Swipe (the replay swipe, with "Ross County TV" in place of REPLAY: change the word in
-  Theme → on-screen words, "Camera swipe"). A camera added above the graphics (SRT
+  Theme → on-screen words, "Camera swipe", or choose a picture in Theme → Camera swipe to show instead of the badge and words). A camera added above the graphics (SRT
   Link adds new cameras at the top) is moved under them. Replays still come from the main camera. SRT Link is kept
   out of the Replay OBS, because only one OBS on a PC can use its network ports.
 - **Sound** (its own tab, and a Sound box on the Live tab under Cameras): every source with sound in OBS's Main scene,

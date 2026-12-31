@@ -345,6 +345,7 @@ body.has-full #scorebug { opacity: 0; transform: translateY(-24px); }
   animation: rw-mark var(--wipe-ms) ease both; animation-delay: var(--wipe-delay);
 }
 .rw-mark img { height: 190px; width: auto; filter: drop-shadow(0 8px 20px rgba(0,0,0,.4)); }
+.rw-mark img.rw-pic { max-width: 1700px; object-fit: contain; }
 @keyframes rw-mark { 0%, 30% { opacity: 0; transform: scale(1.25); } 40% { opacity: 1; transform: scale(1); } 52% { opacity: 1; transform: scale(1.03); } 60%, 100% { opacity: 0; transform: scale(.92) translateX(-120px); } }
 
 /* Dip to black between Play-all clips (sits underneath all other graphics) */
