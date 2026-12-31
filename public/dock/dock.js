@@ -1006,7 +1006,7 @@ function renderCameras() {
   if (list.length > 1) $('cam-hint').textContent = `Tap to switch. Drag one onto another to change the numbers (keys 1–${Math.min(list.length, 9)} work too). Graphics stay on top. Pictures update every 2 seconds.`;
   $('cam-trans').hidden = list.length < 2;
   const how = snap?.state?.settings?.camTransition || 'cut';
-  $('cam-trans').querySelectorAll('[data-camtrans]').forEach(b => b.classList.toggle('active', b.dataset.camtrans === how));
+  document.querySelectorAll('#cam-trans [data-camtrans], #sn-trans [data-camtrans]').forEach(b => b.classList.toggle('active', b.dataset.camtrans === how));
   $('cam-grid').querySelectorAll('[data-cam]').forEach(b => {
     b.classList.toggle('on', !!list.find(c => c.name === b.dataset.cam)?.on);
   });
@@ -1022,7 +1022,7 @@ async function cutTo(name) {
   const r = await sock.camera(name);
   if (!r.ok) toast(r.error || 'Could not switch camera', true);
 }
-$('cam-trans').addEventListener('click', e => {
+for (const id of ['cam-trans', 'sn-trans']) $(id).addEventListener('click', e => {
   const b = e.target.closest('[data-camtrans]');
   if (b) act('settings.set', { camTransition: b.dataset.camtrans });
 });

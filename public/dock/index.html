@@ -316,6 +316,17 @@
         <label class="sn-opt">All live sound muted<small>while live</small><input type="checkbox" class="sn-sw" id="sn-w-muted"></label>
         <p class="sn-note">Shown at the top of this tab and in the Sound box on the Live tab.</p>
       </section>
+      <!-- the same setting as "Switch with" in the Live tab's Cameras box (dock.js) -->
+      <section class="card">
+        <h2>Camera switching</h2>
+        <div class="cam-trans sn-trans" id="sn-trans">
+          <span class="cam-trans-lbl">Switch with</span>
+          <button class="seg" data-camtrans="cut">Cut</button>
+          <button class="seg" data-camtrans="fade">Fade</button>
+          <button class="seg" data-camtrans="swipe">Swipe</button>
+        </div>
+        <p class="sn-note">Fade is a one-second crossfade; Swipe is the replay swipe with your own word. The same as on the Live tab.</p>
+      </section>
     </div>
   </main>
 
