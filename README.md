@@ -63,8 +63,7 @@ The window shows the addresses to use, for example:
   order (or use the arrows), rename them, untick one to skip it, or ✕ to delete it. **Play adverts** plays the ticked
   ones in order in their own OBS scene, "Adverts" (made by the app), so they're never in the Clean feed or a replay.
   **Once through** goes back to the scene that was on after the last one; **Loop until stopped** keeps going until
-  you press Stop. Skip moves to the next one. Options: in and out with the replay swipe (with "ADVERTS" in place of
-  REPLAY), silence Mic/Aux and Desktop Audio while they play (unmuted again afterwards; the cameras' sound stops
+  you press Stop. Skip moves to the next one. Options: in and out with the camera swipe (the same picture or words as switching cameras), silence Mic/Aux and Desktop Audio while they play (unmuted again afterwards; the cameras' sound stops
   anyway, as their scene isn't on), and the advert sound level. The match graphics hide while an advert is on. A
   **sponsor tag** ("In partnership with" and the advert's name, bottom left) is off unless you turn it on; change the
   first words in Theme → on-screen words. At half time (the clock's HT, or the HT board) the Live tab's Adverts box

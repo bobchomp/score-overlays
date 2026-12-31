@@ -114,7 +114,7 @@ export const DEFAULT_THEME = {
     yellowCard: 'YELLOW CARD', redCard: 'RED CARD', secondYellow: 'SECOND YELLOW', versus: 'VS',
     extraTime: 'ET', penalties: 'PENS', shootout: 'PENALTIES', suddenDeath: 'SUDDEN DEATH', win: 'WIN',
     aggregate: 'AGG', replay: 'REPLAY', slowMo: 'SLOW MO', cameraSwipe: 'Ross County TV',
-    adverts: 'ADVERTS', advertTag: 'In partnership with',
+    advertTag: 'In partnership with',
   },
   timings: { lowerThirdSec: 6, stingMs: 2600 },
 };

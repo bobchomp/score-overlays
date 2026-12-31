@@ -65,9 +65,11 @@ export function updateReplayBug(snap, now = Date.now()) {
   // ---- wipe (plays once per id; joins mid-way if the overlay was refreshed during it). The same swipe is used
   // for switching cameras (snap.cameraWipe), with the camera word in place of REPLAY.
   playWipe(snap, snap?.replay?.wipe, labels.replay || 'REPLAY', now);
+  // The adverts swipe in and out with the camera swipe (its picture, or the badge and its words).
   const csi = snap?.theme?.cameraSwipeImage;
-  playWipe(snap, snap?.cameraWipe, labels.cameraSwipe || 'Ross County TV', now, csi?.url ? csi : null);
-  playWipe(snap, snap?.adverts?.wipe, labels.adverts || 'ADVERTS', now);
+  const camWord = labels.cameraSwipe || 'Ross County TV', camPic = csi?.url ? csi : null;
+  playWipe(snap, snap?.cameraWipe, camWord, now, camPic);
+  playWipe(snap, snap?.adverts?.wipe, camWord, now, camPic);
 }
 
 /** image: {url, height} shown on its own in place of the badge and the word (the camera swipe's picture). */

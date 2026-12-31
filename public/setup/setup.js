@@ -505,7 +505,7 @@ const LABEL_NAMES = {
   redCard: 'Red card tag', secondYellow: 'Second yellow tag', versus: 'Kick-off "VS"', extraTime: 'Extra time period', penalties: 'Penalties period (scorebug)',
   shootout: 'Shootout title', suddenDeath: 'Shootout sudden death', win: 'Shootout winner (e.g. HIL WIN)',
   aggregate: 'Aggregate tab (e.g. AGG)', replay: 'Replay bug', slowMo: 'Replay bug slow-motion tag', cameraSwipe: 'Camera swipe (switching cameras)',
-  adverts: 'Adverts swipe', advertTag: 'Sponsor tag on adverts',
+  advertTag: 'Sponsor tag on adverts',
 };
 
 let themeDraft = null;
@@ -540,12 +540,12 @@ function renderTheme() {
     <p class="hint">It lines up with the middle of the scorebug at any size (58 px is the scorebug's height). Always on screen once chosen. It moves aside while a replay plays (the REPLAY bug goes there) and while a full-screen board is up.</p>
     <div class="sec-title">Camera swipe</div>
     <div class="grid2">
-      <label class="field">Picture for the swipe between cameras (No badge = the club badge and the words under Titles &amp; labels)<div class="logo-pick" id="th-csi"></div></label>
+      <label class="field">Picture for the swipe between cameras and into adverts (No badge = the club badge and the words under Titles &amp; labels)<div class="logo-pick" id="th-csi"></div></label>
       <div class="cl-sliders">
         <label class="cl-slider"><span>Size</span><input type="range" min="60" max="800" step="10" id="th-csi-h" value="${esc(th.cameraSwipeImage.height)}"><b id="th-csi-h-v">${esc(th.cameraSwipeImage.height)} px tall</b></label>
       </div>
     </div>
-    <p class="hint">Shown on its own in the middle of the swipe (a PNG with a see-through background looks best). Replays and adverts keep their words.</p>
+    <p class="hint">Shown on its own in the middle of the swipe (a PNG with a see-through background looks best). Adverts use it too; replays keep their REPLAY swipe.</p>
     <div class="sec-title">Colours</div><div class="colors" id="th-colors"></div>
     <div class="sec-title">Fonts</div>
     <div class="grid2">
