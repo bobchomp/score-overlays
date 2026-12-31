@@ -96,6 +96,8 @@ export function writeJsonAtomic(file, data) {
 export const DEFAULT_THEME = {
   clubName: 'My Club',
   clubLogo: '',
+  // a logo in the top-right corner of the picture, always on (it steps aside for replays and full-screen boards)
+  cornerLogo: { url: '', height: 90, opacity: 100 },
   colors: {
     panel: '#0f1722', panelAlt: '#1b2636', panelText: '#ffffff', muted: '#9fb0c6',
     accent: '#f5c400', accentText: '#0f1722', clock: '#ffffff', clockBg: '#000000',

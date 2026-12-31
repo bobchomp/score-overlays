@@ -751,6 +751,18 @@ function teamsKey(state) {
   return `${t(state.teams.home)}#${t(state.teams.away)}`;
 }
 
+/** The logo in the top-right corner (Theme). Hidden while a full-screen board is up, and while the REPLAY bug
+ *  (same corner) shows. */
+function updateCornerLogo(full) {
+  const el = $('corner-logo'), cl = snap.theme.cornerLogo || {};
+  const img = el.firstElementChild;
+  if (cl.url && img.getAttribute('src') !== cl.url) img.src = cl.url;
+  el.style.setProperty('--cl-h', `${Math.max(20, Math.min(300, Number(cl.height) || 90))}px`);
+  el.style.setProperty('--cl-op', String(Math.max(10, Math.min(100, Number(cl.opacity ?? 100))) / 100));
+  const replay = document.getElementById('replay-bug')?.classList.contains('show');
+  el.classList.toggle('show', !!cl.url && !full && !replay);
+}
+
 function render() {
   if (!snap) return;
   const { state, themeRev } = snap;
@@ -777,6 +789,7 @@ function render() {
   updateScores();
   gfx.table.set(!!g.table?.visible, `${themeRev}`, renderTableFrame);
   updateTable();
+  updateCornerLogo(full);
   gfx.lineup.set(g.lineup.visible, `${g.lineup.team}|${themeRev}|${teamsKey(state)}|${JSON.stringify(state.teams[g.lineup.team].lineup)}|${lineupEventsKey(state, g.lineup.team)}`, renderLineup);
 }
 

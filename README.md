@@ -81,7 +81,9 @@ The window shows the addresses to use, for example:
     goes on air and shows in the Cameras box, and it's in the Clean feed so replays use it too. Switched off, the
     first camera goes back on air and the source is deleted from OBS. Muted unless you tick Play its sound. The
     video is kept in the `data` folder on that PC.
-  - **Replays**, **Teams** and **Theme** (colours, badge, fonts, on-screen words, timings).
+  - **Replays**, **Teams** and **Theme** (colours, badge, a corner logo, fonts, on-screen words, timings). The corner logo sits in the
+    top-right of the picture all the time; it moves aside while a replay plays (the REPLAY bug goes there) and while a
+    full-screen board is up.
 
 Pages save by themselves. **⟲ Undo** (or **Ctrl+Z**) takes back the last 30 changes. **Settings → General → Run demo
 match** plays a 3-minute pretend match through every graphic, then puts your real match back.

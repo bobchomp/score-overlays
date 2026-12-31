@@ -304,6 +304,10 @@ body.has-full #scorebug { opacity: 0; transform: translateY(-24px); }
 
 /* =========================== REPLAY BUG =========================== */
 #replay-bug { top: 54px; right: 72px; }
+/* corner logo (Theme): same corner as the REPLAY bug, which takes its place while a replay plays */
+#corner-logo { top: 54px; right: 72px; opacity: 0; transition: opacity .45s ease; }
+#corner-logo.show { opacity: var(--cl-op, 1); }
+#corner-logo img { height: var(--cl-h, 90px); width: auto; max-width: 480px; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(0,0,0,.35)); }
 .rb {
   display: flex; align-items: stretch; height: 58px; filter: drop-shadow(0 6px 14px rgba(0,0,0,.35));
   font-family: var(--font-heading); text-transform: uppercase;
