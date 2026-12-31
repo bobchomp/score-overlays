@@ -163,21 +163,24 @@ export class Cameras extends EventEmitter {
     if (this.list) this.setList(applyOrder(this.list, this.order));
   }
 
-  /** Switch to this camera, with the transition chosen in the dock. Presses during a transition wait their turn. */
-  cut(name) {
-    const run = this.queue.then(() => this.switchTo(name));
+  /**
+   * Switch to this camera, with the transition chosen in the dock (or `how`: 'cut' when it isn't on screen, e.g.
+   * behind the adverts). Presses during a transition wait their turn.
+   */
+  cut(name, { how = null } = {}) {
+    const run = this.queue.then(() => this.switchTo(name, how));
     this.queue = run.catch(() => {});
     return run;
   }
 
-  async switchTo(name) {
+  async switchTo(name, forced = null) {
     if (!this.obs.status.connected) throw new Error('OBS is not connected');
     const { cams } = readScene(await this.items());
     const target = cams.find(c => c.name === name);
     if (!target) throw new Error(`"${name}" isn't in the ${this.scene} scene any more`);
     const others = cams.filter(c => c !== target && c.on);
     if (target.on && !others.length) return; // already on air
-    const how = target.on ? 'cut' : this.transition();
+    const how = target.on ? 'cut' : forced || this.transition();
     if (how === 'swipe') {
       // the replay swipe (drawn by the graphics overlay): cut while it covers the screen
       const t = wipeTiming(this.wipeMs());

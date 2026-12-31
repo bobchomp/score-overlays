@@ -44,10 +44,11 @@ export function nextIndex(list, i, loop) {
 
 export class Adverts extends EventEmitter {
   /** @param {{obs: import('./obs.js').ObsLink, replays?: () => any, dir?: string, thumbDelayMs?: number}} o */
-  constructor({ obs, replays = () => null, dir = path.join(DATA_DIR, 'adverts'), thumbDelayMs = 1500 }) {
+  constructor({ obs, replays = () => null, cameras = null, dir = path.join(DATA_DIR, 'adverts'), thumbDelayMs = 1500 }) {
     super();
     this.obs = obs;
     this.replays = replays;
+    this.cameras = cameras; // a camera tapped while the adverts play: they stop and that camera comes back on
     this.thumbDelayMs = thumbDelayMs; // a picture is taken this long into an advert that has none
     this.dir = dir;
     this.file = path.join(dir, 'settings.json');
@@ -265,6 +266,14 @@ export class Adverts extends EventEmitter {
   skip() { this.session?.next?.('skip'); }
   stop() { if (this.session) { this.session.stopped = true; this.session.next?.('stop'); } }
 
+  /** A camera tapped while the adverts play: stop them and come back on that camera (in the live scene). */
+  stopTo(camera) {
+    if (!this.session) return false;
+    this.session.backCamera = camera;
+    this.stop();
+    return true;
+  }
+
   async swipe(whileCovered) {
     const t = wipeTiming(this.replays()?.settings?.stinger?.durationMs ?? 1300);
     this.wipe = { id: crypto.randomBytes(4).toString('hex'), at: Date.now(), ...t };
@@ -351,6 +360,10 @@ export class Adverts extends EventEmitter {
       this.playing = null;
       this.changed();
       try {
+        if (session.backCamera && this.cameras) {
+          // that camera on in the live scene first (it isn't on screen, so a plain cut), then back to the live scene
+          try { await this.cameras.cut(session.backCamera, { how: 'cut' }); prevScene = this.mainScene; } catch (err) { console.warn('[adverts]', err.message); }
+        }
         if (onAdverts && prevScene) {
           if (this.settings.swipe) {
             await obs.call('SetCurrentSceneTransition', { transitionName: cut }).catch(() => {});

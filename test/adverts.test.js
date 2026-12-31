@@ -147,3 +147,17 @@ test('mics muted for adverts are put back on the next connect if the app stopped
   await until(() => !ads.settings.muted.length);
   assert.equal(obs.muted['Mic/Aux'], false);
 });
+
+test('a camera tapped while the adverts play stops them and comes back on that camera, in the live scene', async () => {
+  const cuts = [];
+  const cameras = { cut: async (name, o) => { cuts.push([name, o?.how]); } };
+  const { obs, ads } = await withAds(['one', 'two'], { cameras });
+  ads.options({ loop: true });
+  assert.equal(ads.stopTo('Camera 2'), false, 'not playing: nothing to stop');
+  ads.play();
+  await until(() => ads.playing?.index === 1);
+  assert.equal(ads.stopTo('Camera 2'), true);
+  await until(() => !ads.session);
+  assert.deepEqual(cuts, [['Camera 2', 'cut']], 'switched behind the adverts, so a plain cut');
+  assert.equal(obs.program, 'Main');
+});

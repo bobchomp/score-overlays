@@ -75,7 +75,7 @@ const sound = new Sound({ obs, cameras, replays: () => replays, streamLive: () =
 replays.on?.('change', () => { sound.replayPlaying(!!replays.status?.playing).catch?.(() => {}); });
 
 // The Adverts tab: sponsor videos in their own OBS scene. No replay starts while they play (and the other way round).
-const adverts = new Adverts({ obs, replays: () => replays });
+const adverts = new Adverts({ obs, replays: () => replays, cameras });
 replays.otherBusy = () => (adverts.playing || adverts.session ? 'The adverts are playing: stop them first' : null);
 
 // "Set up OBS" (pre-match check): adds whatever's missing in the main OBS and the Replay OBS.
@@ -274,7 +274,8 @@ wss.on('connection', (ws, req) => {
       }
       case 'camera': {
         if (!ws.authed) { send(ws, { type: 'ack', id: msg.id, ok: false, error: 'PIN required', auth: false }); break; }
-        try { await cameras.cut(String(msg.name || '')); send(ws, { type: 'ack', id: msg.id, ok: true }); } catch (err) { send(ws, { type: 'ack', id: msg.id, ok: false, error: err.message }); }
+        // while the adverts play, a camera tapped stops them and comes back on that camera
+        try { if (!adverts.stopTo(String(msg.name || ''))) await cameras.cut(String(msg.name || '')); send(ws, { type: 'ack', id: msg.id, ok: true }); } catch (err) { send(ws, { type: 'ack', id: msg.id, ok: false, error: err.message }); }
         break;
       }
       case 'sound': {

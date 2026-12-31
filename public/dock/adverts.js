@@ -31,7 +31,7 @@ function readVideo(file) {
   });
 }
 
-export function initAdverts({ sock, toast, setTab, ask, getPin }) {
+export function initAdverts({ sock, toast, setTab, ask, getPin, onPicture = () => {} }) {
   let ad = null;          // snap.adverts
   let listKey = '';
   let uploading = false;
@@ -52,6 +52,7 @@ export function initAdverts({ sock, toast, setTab, ask, getPin }) {
       pics.set(url, URL.createObjectURL(b));
       listKey = '';
       draw();
+      onPicture();
     }).catch(() => {});
     return '';
   };
@@ -227,6 +228,8 @@ export function initAdverts({ sock, toast, setTab, ask, getPin }) {
   });
 
   return {
+    /** A picture of this advert for the Cameras card (a blob URL; '' until it has loaded). */
+    thumb: id => thumbOf(id),
     render(snap) {
       ad = snap?.adverts || null;
       draw();

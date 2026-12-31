@@ -28,7 +28,7 @@ let snap = null;
 let streamHealth = null; // from the main OBS, every 2 s (server/stream-health.js); null when OBS isn't connected
 let replaysUi = null; // Replays tab (isolated: errors there never stop match control)
 let soundUi = null;   // Sound tab and the Live tab's Sound box (isolated the same way)
-let advertsUi = null; // Adverts tab and the Live tab's Adverts box (isolated the same way)
+let advertsUi = null; // Adverts tab (isolated the same way)
 
 // ------------------------------------------------------------------ socket + PIN
 const sock = new MatchSocket({
@@ -85,6 +85,15 @@ function showFrame(id, show) {
   if (!f.src) f.src = f.dataset.src;
   else { try { f.contentWindow.postMessage({ type: 'refresh' }, location.origin); } catch {} } // pick up teams saved elsewhere
 }
+/** The Cameras card is the same one on the Live and Adverts tabs: it moves into the Adverts tab while that's open. */
+let camCardHome = null;
+function moveCamCard(toAdverts) {
+  const card = $('cam-card');
+  if (!camCardHome) { camCardHome = document.createComment('cam-card'); card.before(camCardHome); }
+  if (toAdverts && card.parentElement !== $('ads-cam-slot')) $('ads-cam-slot').append(card);
+  else if (!toAdverts && card.previousSibling !== camCardHome) camCardHome.after(card);
+}
+
 function setTab(tab, sub) {
   if (!['live', 'sound', 'adverts', 'setup', 'settings'].includes(tab)) tab = 'live';
   if (sub) subTab = sub;
@@ -95,6 +104,7 @@ function setTab(tab, sub) {
   $('app').hidden = tab !== 'live';
   $('sound-app').hidden = tab !== 'sound';
   $('ads-app').hidden = tab !== 'adverts';
+  moveCamCard(tab === 'adverts');
   showFrame('setup-app', tab === 'setup');
   $('settings-tabs').hidden = !settings;
   $('settings-app').hidden = !(settings && subTab === 'general');
@@ -114,7 +124,7 @@ if (urlTab) {
   try { setTab(localStorage.getItem('dock-tab') || 'live'); } catch { setTab('live'); }
 }
 try { soundUi = initSound({ sock, toast, setTab, getSnap: () => snap, cutTo: name => cutTo(name), getPin }); } catch (err) { console.warn('sound tab failed to start:', err); }
-try { advertsUi = initAdverts({ sock, toast, setTab, ask, getPin }); } catch (err) { console.warn('adverts tab failed to start:', err); }
+try { advertsUi = initAdverts({ sock, toast, setTab, ask, getPin, onPicture: () => showCameraPictures() }); } catch (err) { console.warn('adverts tab failed to start:', err); }
 let obsSetup = null, healthCheck = null;
 try { obsSetup = initObsSetup({ sock, toast, openSheet, closeSheet, onDone: () => healthCheck?.run() }); } catch (err) { console.warn('OBS setup failed to start:', err); }
 try { healthCheck = initHealth({ sock, toast, setTab, afterRun: () => obsSetup?.refreshBanner() }); } catch (err) { console.warn('health check failed to start:', err); }
@@ -924,9 +934,11 @@ document.addEventListener('keydown', e => {
     return;
   }
   const typingText = typing && !/^(range|checkbox|radio|button)$/.test(e.target.type || ''); // a fader or switch in focus still lets 1–9 work
-  if (/^[1-9]$/.test(e.key) && !typingText && !e.ctrlKey && !e.metaKey && !e.altKey && $('sheet').hidden && (!$('app').hidden || !$('sound-app').hidden)) {
-    const cam = (cams.list || [])[Number(e.key) - 1];
-    if (cam && cams.list.length > 1) { e.preventDefault(); cutTo(cam.name); }
+  if (/^[1-9]$/.test(e.key) && !typingText && !e.ctrlKey && !e.metaKey && !e.altKey && $('sheet').hidden && (!$('app').hidden || !$('sound-app').hidden || !$('ads-app').hidden)) {
+    const n = Number(e.key), list = cams.list || [];
+    if (tileCount() < 2) return;
+    if (n <= list.length) { e.preventDefault(); cutTo(list[n - 1].name); }
+    else if (n === list.length + 1 && advertTile()) { e.preventDefault(); playAdverts(); }
   }
 });
 
@@ -1001,27 +1013,67 @@ function renderCameras() {
       : list.length ? `Add another camera to the ${scene} scene in OBS to switch between them here.`
       : `No camera in the ${scene} scene in OBS yet.`;
   }
-  const key = JSON.stringify(list.map(c => [c.name, c.label, c.delaySec]));
+  const ad = advertTile();
+  const many = tileCount() > 1;
+  const key = JSON.stringify([list.map(c => [c.name, c.label, c.delaySec]), !!ad, many]);
   if (key !== cams.key && !camDrag.active) {
     cams.key = key;
     $('cam-grid').innerHTML = list.map((c, i) => `<button data-cam="${esc(c.name)}" title="${esc(c.name)}${i < 9 ? ` (key ${i + 1})` : ''}">
-      <img alt=""><span class="nopic">No picture</span><span class="onair">● ON AIR</span>${i < 9 && list.length > 1 ? `<span class="k">${i + 1}</span>` : ''}
-      <span class="lbl"><span>${esc(c.name)}</span>${c.delaySec ? `<small>${esc(c.label)} · about ${c.delaySec} s behind</small>` : ''}</span></button>`).join('');
+      <img alt=""><span class="nopic">No picture</span><span class="onair">● ON AIR</span><span class="after">AFTER ADVERTS</span>${i < 9 && many ? `<span class="k">${i + 1}</span>` : ''}
+      <span class="lbl"><span>${esc(c.name)}</span>${c.delaySec ? `<small>${esc(c.label)} · about ${c.delaySec} s behind</small>` : ''}</span></button>`).join('')
+      + (ad ? `<button class="ad-tile" data-adtile title="Adverts${list.length < 9 ? ` (key ${list.length + 1})` : ''}">
+      <img alt=""><span class="nopic">▶</span><span class="onair">● ON AIR</span>${list.length < 9 && many ? `<span class="k">${list.length + 1}</span>` : ''}
+      <span class="lbl"><span>Adverts</span><small data-adsub></small></span></button>` : '');
   }
-  if (list.length > 1) $('cam-hint').textContent = `Tap to switch. Drag one onto another to change the numbers (keys 1–${Math.min(list.length, 9)} work too). Graphics stay on top. Pictures update every 2 seconds.`;
+  const keys = Math.min(list.length + (ad ? 1 : 0), 9);
+  if (many) $('cam-hint').textContent = `Tap to switch${ad ? ' (Adverts plays the adverts; tap a camera to come back on it)' : ''}. Drag one camera onto another to change the numbers (keys 1–${keys} work too). Graphics stay on top. Pictures update every 2 seconds.`;
   $('cam-trans').hidden = list.length < 2;
   const how = snap?.state?.settings?.camTransition || 'cut';
   document.querySelectorAll('#cam-trans [data-camtrans], #sn-trans [data-camtrans]').forEach(b => b.classList.toggle('active', b.dataset.camtrans === how));
+  // while the adverts are on air the cameras aren't: the one that's on in the live scene comes back after them
+  const adOn = !!snap?.adverts?.onAir;
   $('cam-grid').querySelectorAll('[data-cam]').forEach(b => {
-    b.classList.toggle('on', !!list.find(c => c.name === b.dataset.cam)?.on);
+    const on = !!list.find(c => c.name === b.dataset.cam)?.on;
+    b.classList.toggle('on', on && !adOn);
+    b.classList.toggle('next', on && adOn);
   });
+  const tile = $('cam-grid').querySelector('[data-adtile]');
+  if (tile && ad) {
+    tile.classList.toggle('on', adOn || !!snap.adverts.active);
+    const p = snap.adverts.playing, ready = ad.ticked;
+    tile.querySelector('[data-adsub]').textContent = p ? `${p.index} of ${p.total} · ${p.name}` : snap.adverts.active ? 'Starting…' : ready ? `${ready} ready${snap.adverts.loop ? ' · loop' : ''}` : 'None ticked';
+    tile.classList.toggle('none', !ready);
+  }
   showCameraPictures();
+}
+/** The Adverts tile: there when any adverts have been added. */
+function advertTile() {
+  const a = snap?.adverts;
+  if (!a?.list?.length) return null;
+  return { ticked: a.list.filter(x => x.on).length };
+}
+const tileCount = () => (cams.list || []).length + (advertTile() ? 1 : 0);
+async function playAdverts() {
+  const a = snap?.adverts;
+  if (!a || a.active) return;
+  if (!a.list.some(x => x.on)) { toast('Every advert is unticked (Adverts tab)', true); return; }
+  const r = await fetch('/api/adverts', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-pin': getPin() }, body: JSON.stringify({ op: 'play' }) });
+  const j = await r.json().catch(() => ({ ok: false, error: `Failed (${r.status})` }));
+  if (!j.ok) toast(j.error || 'Could not play the adverts', true);
 }
 function showCameraPictures() {
   $('cam-grid').querySelectorAll('[data-cam]').forEach(b => {
     const img = b.querySelector('img'), src = cams.pictures[b.dataset.cam];
     if (src) { if (img.getAttribute('src') !== src) img.src = src; } else img.removeAttribute('src');
   });
+  // the Adverts tile: the picture of the one playing, else the first ticked one
+  const tile = $('cam-grid').querySelector('[data-adtile]');
+  if (tile) {
+    const a = snap?.adverts, id = a?.playing?.id || a?.list?.find(x => x.on)?.id;
+    const src = id ? advertsUi?.thumb(id) : '';
+    const img = tile.querySelector('img');
+    if (src) { if (img.getAttribute('src') !== src) img.src = src; } else img.removeAttribute('src');
+  }
 }
 async function cutTo(name) {
   const r = await sock.camera(name);
@@ -1035,6 +1087,7 @@ $('cam-grid').addEventListener('click', e => {
   const b = e.target.closest('[data-cam]');
   if (camDrag.justDropped) { camDrag.justDropped = false; return; } // the end of a drag isn't a tap
   if (b) cutTo(b.dataset.cam);
+  else if (e.target.closest('[data-adtile]')) playAdverts();
 });
 
 // Drag a camera onto another's place to renumber them (1 is the first). Mouse: just drag. Touch: press and hold

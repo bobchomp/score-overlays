@@ -418,6 +418,13 @@ body { padding-bottom: 40px; }
 .cam-grid .onair { position: absolute; top: 6px; left: 6px; font: 800 10.5px system-ui, sans-serif; letter-spacing: .08em; color: #fff; background: #e5484d; border-radius: 4px; padding: 2px 6px; display: none; }
 .cam-grid button.on { border-color: #e5484d; box-shadow: 0 0 0 1px #e5484d; }
 .cam-grid button.on .onair { display: block; }
+.cam-grid .after { position: absolute; top: 6px; left: 6px; font: 800 10px system-ui, sans-serif; letter-spacing: .06em; color: #111; background: #e8b923; border-radius: 4px; padding: 2px 6px; display: none; }
+.cam-grid button.next { border-color: #e8b923; }
+.cam-grid button.next .after { display: block; }
+.cam-grid .ad-tile { border-style: dashed; }
+.cam-grid .ad-tile.on { border-style: solid; }
+.cam-grid .ad-tile.none { opacity: .55; }
+#ads-cam-slot .cam-card { margin: 0; }
 .cam-hint { font-size: 12px; color: var(--ui-muted); margin-top: 8px; }
 
 /* test video (Settings) */
