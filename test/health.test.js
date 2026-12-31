@@ -146,6 +146,20 @@ test('live sound: only global audio -> green with the reason', async t => {
   assert.match(it.detail, /Heard during replays: Mic\/Aux \(global\)/);
 });
 
+test('live sound: only the test video can be heard (testing, no mic) -> green, saying so', async t => {
+  const r = await rig(good, { sceneExtras: { Main: [
+    { name: 'Test video', kind: 'ffmpeg_source' },
+    { name: 'Pitch mic', kind: 'wasapi_input_capture', muted: true },
+  ] } });
+  t.after(r.close);
+  r.main.st.mutes.Camera = true; // the camera's own sound muted too
+  const rep = await runHealth({ env, obs: r.obs, replays: r.replays, clients: () => overlayPage(), build: 'B1', startedAt: Date.now() });
+  const it = byId(rep, 'live-audio');
+  assert.equal(it.status, 'ok');
+  assert.match(it.detail, /Only the test video can be heard, which is fine for testing/);
+  assert.doesNotMatch(it.detail, /No live sound found/);
+});
+
 test('pre-match check: lineups and kit colours', async () => {
   const { lineupChecks } = await import('../server/health.js');
   const team = (name, primary, lineup) => ({ id: name.toLowerCase(), name, colors: { primary }, lineup });

@@ -2,6 +2,7 @@
 // each with a plain-English fix. Read-only (except the explicit "refresh overlay" action),
 // and every check is isolated so one failing check never stops the rest.
 import fs from 'node:fs';
+import { TEST_NAME } from './cameras.js';
 
 const OK = 'ok', WARN = 'warn', BAD = 'bad', SKIP = 'skip';
 const GB = 1024 ** 3;
@@ -240,9 +241,12 @@ export async function runHealth({ env, obs, replays, clients, build, commit, sta
         `Stops during replays: ${a.missing.length ? a.missing.map(label).join(', ') : 'none'}.`,
       ];
       if (a.media.length) parts.push(`Video files in "${obs.status.currentScene}" also go quiet (usually fine): ${a.media.map(label).join(', ')}.`);
-      if (!heard.length && !a.missing.length) parts.push('No live sound found at all: is your live audio muted or not added to OBS yet?');
+      // Testing with the test video and no microphone: nothing to fix (its sound going quiet during replays is fine).
+      const testOnly = !heard.length && !a.missing.length && a.media.some(m => m.name === TEST_NAME);
+      if (testOnly) parts.push('Only the test video can be heard, which is fine for testing. On match day, add (or unmute) your live sound, such as a pitch mic.');
+      else if (!heard.length && !a.missing.length) parts.push('No live sound found at all: is your live audio muted or not added to OBS yet?');
       const detail = parts.join(' ');
-      items.push(a.missing.length
+      items.push(testOnly ? item('live-audio', 'Live sound during replays', OK, detail) : a.missing.length
         ? item('live-audio', 'Live sound during replays', WARN, detail,
           `Press the button to add ${a.missing.length === 1 ? 'it' : 'them'} to the bottom of "${replaySceneName}" (hidden behind the replay, sound keeps playing).`, 'addLiveAudio')
         : item('live-audio', 'Live sound during replays', !heard.length ? WARN : OK, detail,
