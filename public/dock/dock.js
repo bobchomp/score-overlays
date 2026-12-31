@@ -49,8 +49,8 @@ const sock = new MatchSocket({
   },
   onMessage(msg) {
     if (msg.type === 'stream') { streamHealth = msg.health; renderStream(); checkStreamAlert(streamHealth); }
-    else if (msg.type === 'cameras') { cams.list = msg.list; cams.pictures = msg.pictures || {}; renderCameras(); }
-    else if (msg.type === 'camera-pictures') { cams.pictures = msg.pictures || {}; showCameraPictures(); }
+    else if (msg.type === 'cameras') { cams.list = msg.list; cams.pictures = msg.pictures || {}; renderCameras(); soundUi?.pictures(cams.pictures); }
+    else if (msg.type === 'camera-pictures') { cams.pictures = msg.pictures || {}; showCameraPictures(); soundUi?.pictures(cams.pictures); }
     else if (msg.type === 'sound') { try { soundUi?.status(msg.sound); } catch (err) { console.warn('sound tab:', err); } }
     else if (msg.type === 'sound-meters') { try { soundUi?.meters(msg.levels); } catch {} }
   },
@@ -109,7 +109,7 @@ if (urlTab) {
 } else {
   try { setTab(localStorage.getItem('dock-tab') || 'live'); } catch { setTab('live'); }
 }
-try { soundUi = initSound({ sock, toast, setTab, getSnap: () => snap }); } catch (err) { console.warn('sound tab failed to start:', err); }
+try { soundUi = initSound({ sock, toast, setTab, getSnap: () => snap, cutTo: name => cutTo(name) }); } catch (err) { console.warn('sound tab failed to start:', err); }
 let obsSetup = null, healthCheck = null;
 try { obsSetup = initObsSetup({ sock, toast, openSheet, closeSheet, onDone: () => healthCheck?.run() }); } catch (err) { console.warn('OBS setup failed to start:', err); }
 try { healthCheck = initHealth({ sock, toast, setTab, afterRun: () => obsSetup?.refreshBanner() }); } catch (err) { console.warn('health check failed to start:', err); }

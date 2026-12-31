@@ -16,9 +16,10 @@ const MODES = [['picture', 'With picture'], ['always', 'Always on'], ['off', 'Of
 const pct = db => Math.max(0, Math.min(100, ((db - MIN_DB) / -MIN_DB) * 100));
 const dbText = db => (db <= -99 ? '-∞' : db.toFixed(1));
 
-export function initSound({ sock, toast, setTab, getSnap }) {
+export function initSound({ sock, toast, setTab, getSnap, cutTo }) {
   let st = null;          // the last 'sound' status
   let levels = {};        // name → [peak dB, level dB]
+  let pictures = {};      // camera name → picture from OBS (the same ones as the Live tab's Cameras box)
   const holds = {};       // name → {db, at}: the peak tick holds for a moment
   let mixKey = '';
   const timers = {};
@@ -33,7 +34,6 @@ export function initSound({ sock, toast, setTab, getSnap }) {
 
   function row(s) {
     const tags = [];
-    if (s.camera) tags.push(`<span class="sn-tag num">${s.number}</span>`);
     if (s.onAir) tags.push('<span class="sn-tag air">ON AIR</span>');
     else if (s.heard) tags.push(`<span class="sn-tag hear">HEARD${s.camera && s.mode === 'always' ? ' · always on' : ''}</span>`);
     const sub = [s.label, s.delaySec ? `about ${s.delaySec} s behind` : '', s.camera && !s.heard && !s.muted ? 'not heard now' : ''].filter(Boolean).join(' · ');
@@ -54,7 +54,8 @@ export function initSound({ sock, toast, setTab, getSnap }) {
     const clip = (st?.warnings || []).find(w => w.id === 'clip' && w.source === s.name);
     if (clip && extra) extra = extra.replace(/<\/div>$/, `<span class="sn-cliptag">Clipping ${clip.count}× in the last minute: turn it down a little</span></div>`);
     else if (clip) extra = `<div class="sn-extra"><span class="sn-cliptag">Clipping ${clip.count}× in the last minute: turn it down a little</span></div>`;
-    return `<div class="sn-row${s.heard ? ' heard' : ''}${s.muted ? ' muted' : ''}${!s.heard ? ' quiet' : ''}" data-row="${esc(s.name)}">
+    const pic = s.camera ? `<button class="sn-pic${s.onAir ? ' air' : ''}" data-sn="cut" data-name="${esc(s.name)}" title="${s.onAir ? 'On air' : `Switch to camera ${s.number}`}"><img alt=""><span class="nopic">No picture</span><span class="n">${s.number}</span></button>` : '';
+    return `<div class="sn-row${s.camera ? ' has-pic' : ''}${s.heard ? ' heard' : ''}${s.muted ? ' muted' : ''}${!s.heard ? ' quiet' : ''}" data-row="${esc(s.name)}">${pic}
       <div class="sn-who"><b title="${esc(s.name)}">${esc(s.name)}</b><small>${tags.join('')}${esc(sub)}</small></div>
       <div class="sn-fbox">${meter(s.name)}${fader}<div class="sn-scale"><span>-60</span><span>-40</span><span>-20</span><span>-9</span><span>0 dB</span></div></div>
       <div class="sn-db" data-dbtext="${esc(s.name)}">${value}</div>
@@ -80,6 +81,7 @@ export function initSound({ sock, toast, setTab, getSnap }) {
       $('sn-mix').innerHTML = !st?.connected
         ? '<p class="sn-empty">The main OBS isn\'t connected, so its sound can\'t be shown.</p>'
         : sources.length ? sources.map(row).join('') : '<p class="sn-empty">No sources with sound in the live scene yet.</p>';
+      showPictures();
     }
     // warnings: at the top of the tab, and in the Live box
     const warns = st?.warnings || [];
@@ -104,6 +106,13 @@ export function initSound({ sock, toast, setTab, getSnap }) {
     const rv = getSnap()?.replay?.settings?.volume;
     if (rv != null && document.activeElement !== $('sn-rvol')) { $('sn-rvol').value = rv; $('sn-rvol-val').textContent = `${rv}%`; }
     paintMeters();
+  }
+
+  function showPictures() {
+    for (const b of document.querySelectorAll('#sn-mix .sn-pic')) {
+      const img = b.querySelector('img'), src = pictures[b.dataset.name];
+      if (src) { if (img.getAttribute('src') !== src) img.src = src; } else img.removeAttribute('src');
+    }
   }
 
   function paintMeters() {
@@ -136,6 +145,7 @@ export function initSound({ sock, toast, setTab, getSnap }) {
       case 'mode': req({ op: 'mode', name, mode: b.dataset.mode }); break;
       case 'match': req({ op: 'sync', name, ms: Number(b.dataset.ms) }); break;
       case 'open': setTab('sound'); break;
+      case 'cut': if (!b.classList.contains('air')) cutTo(name); break;
       default:
     }
   }
@@ -174,5 +184,6 @@ export function initSound({ sock, toast, setTab, getSnap }) {
     status(next) { st = next; render(); },
     meters(next) { levels = next || {}; paintMeters(); },
     snap() { render(); },
+    pictures(next) { pictures = next || {}; showPictures(); },
   };
 }
