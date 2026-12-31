@@ -82,3 +82,9 @@ summary { cursor: pointer; color: var(--ui-muted); font-weight: 600; }
 .autosave.warn { color: #f2cc60; border-color: #c99a14; background: #3d2e05; }
 .autosave.bad { color: #ffb3ae; border-color: var(--ui-bad); background: #4a1416; }
 .role button:disabled { opacity: .35; cursor: not-allowed; }
+/* Theme › Corner logo: size and opacity sliders */
+.cl-sliders { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; }
+.cl-slider { display: flex; align-items: center; gap: 10px; font-size: 13.5px; }
+.cl-slider input { flex: 1; accent-color: var(--ui-ok, #2ea043); }
+.cl-slider b { width: 92px; text-align: right; font-weight: 700; }
+.cl-slider > span { width: 60px; }

@@ -526,12 +526,12 @@ function renderTheme() {
     <div class="sec-title">Corner logo</div>
     <div class="grid2">
       <label class="field">Logo in the top-right corner (No badge = no logo)<div class="logo-pick" id="th-cl"></div></label>
-      <div class="grid2">
-        <label class="field">Height (pixels)<input class="input" type="number" min="20" max="300" step="5" id="th-cl-h" value="${esc(th.cornerLogo.height)}"></label>
-        <label class="field">Opacity (100 = solid)<input class="input" type="number" min="10" max="100" step="5" id="th-cl-op" value="${esc(th.cornerLogo.opacity)}"></label>
+      <div class="cl-sliders">
+        <label class="cl-slider"><span>Size</span><input type="range" min="20" max="200" step="2" id="th-cl-h" value="${esc(th.cornerLogo.height)}"><b id="th-cl-h-v">${esc(th.cornerLogo.height)} px tall</b></label>
+        <label class="cl-slider"><span>Opacity</span><input type="range" min="10" max="100" step="5" id="th-cl-op" value="${esc(th.cornerLogo.opacity)}"><b id="th-cl-op-v">${esc(th.cornerLogo.opacity)}%</b></label>
       </div>
     </div>
-    <p class="hint">Always on screen once chosen. It moves aside while a replay plays (the REPLAY bug goes there) and while a full-screen board is up.</p>
+    <p class="hint">The scorebug is 58 px tall, so about 58 lines the logo up with it. Always on screen once chosen. It moves aside while a replay plays (the REPLAY bug goes there) and while a full-screen board is up.</p>
     <div class="sec-title">Colours</div><div class="colors" id="th-colors"></div>
     <div class="sec-title">Fonts</div>
     <div class="grid2">
@@ -551,8 +551,8 @@ function renderTheme() {
   $('th-club').oninput = e => { th.clubName = e.target.value; };
   logoPicker($('th-logo'), th.clubLogo, v => { th.clubLogo = v; }, () => th.clubName || 'club');
   logoPicker($('th-cl'), th.cornerLogo.url, v => { th.cornerLogo.url = v; }, () => `${th.clubName || 'club'}-corner`);
-  $('th-cl-h').oninput = e => { th.cornerLogo.height = Number(e.target.value) || 90; };
-  $('th-cl-op').oninput = e => { th.cornerLogo.opacity = Number(e.target.value) || 100; };
+  $('th-cl-h').oninput = e => { th.cornerLogo.height = Number(e.target.value) || 90; $('th-cl-h-v').textContent = `${th.cornerLogo.height} px tall`; };
+  $('th-cl-op').oninput = e => { th.cornerLogo.opacity = Number(e.target.value) || 100; $('th-cl-op-v').textContent = `${th.cornerLogo.opacity}%`; };
   for (const k of Object.keys(COLOR_LABELS)) $('th-colors').append(colorField(COLOR_LABELS[k], th.colors[k], v => { th.colors[k] = v; }));
   el.querySelectorAll('[data-font]').forEach(s => s.onchange = () => {
     th.fonts[s.dataset.font] = s.value;
