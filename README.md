@@ -58,7 +58,8 @@ The window shows the addresses to use, for example:
   that's about a second behind. **During replays** sets the replay sound and can lower the live sound while a replay
   plays (a "Replay dip" gain filter, turned off again afterwards). **Warnings** (each can be turned off): no sound
   going out for 10 seconds while live, a source clipping (hitting 0 dB), and all the live sound muted while live.
-  The Live tab's box shows what can be heard now, with mute buttons and any warning.
+  The Live tab's box shows what can be heard now, with mute buttons and any warning. The Advert Player (in its own
+  "Adverts" scene) is listed too once the adverts have played once: its slider is the Adverts tab's Advert sound.
 - **Adverts** (its own tab): sponsors' videos for before the match
   and half time. **＋ Add adverts…** uploads them (kept in `data/adverts` on that PC). Drag the list to change the
   order (or use the arrows), rename them, untick one to skip it, or ✕ to delete it. **Play adverts** plays the ticked

@@ -9,6 +9,7 @@
 import { EventEmitter } from 'node:events';
 import path from 'node:path';
 import { DATA_DIR, readJson, writeJsonAtomic } from './config.js';
+import { ADVERT_PLAYER } from './adverts.js';
 
 export const ALWAYS_SCENE = 'Always-on sound';
 export const DIP_FILTER = 'Replay dip'; // a Gain filter on the live sound, on while a replay plays
@@ -53,7 +54,7 @@ export function soundWarnings({ live, liveSince, lastLoud, now, sources, clips, 
     if (quietFor > SILENCE_MS) out.push({ id: 'silence', text: `No sound going out for ${Math.round(quietFor / 1000)} seconds` });
   }
   if (w.muted !== false && live) {
-    const live_ = sources.filter(s => !s.replay);
+    const live_ = sources.filter(s => !s.replay && !s.advert);
     if (live_.length && live_.every(s => s.muted)) out.push({ id: 'muted', text: 'All your live sound is muted' });
   }
   if (w.clipping !== false) {
@@ -171,8 +172,8 @@ export class Sound extends EventEmitter {
     for (const i of inputs) {
       const name = i.inputName;
       if (NO_SOUND_KINDS.has(i.inputKind) || name === hiddenCam) continue;
-      const isCam = camIndex.has(name), isSpecial = specials.has(name), isReplay = players.has(name);
-      if (!isCam && !isSpecial && !isReplay && !inMain.has(name)) continue; // not used in the live scene
+      const isCam = camIndex.has(name), isSpecial = specials.has(name), isReplay = players.has(name), isAdvert = name === ADVERT_PLAYER;
+      if (!isCam && !isSpecial && !isReplay && !isAdvert && !inMain.has(name)) continue; // not used in the live scene
       let vol;
       try { vol = await call('GetInputVolume', { inputName: name }); } catch { continue; } // no sound at all
       const [mute, mon, sync, act] = await Promise.all([
@@ -186,17 +187,17 @@ export class Sound extends EventEmitter {
       out.push({
         name,
         kind: i.inputKind,
-        label: isReplay ? 'Replays' : isSpecial ? 'OBS Settings › Audio' : cam ? cam.label : KIND_LABELS[i.inputKind] || 'Sound',
+        label: isReplay ? 'Replays' : isAdvert ? 'Adverts (heard while they play)' : isSpecial ? 'OBS Settings › Audio' : cam ? cam.label : KIND_LABELS[i.inputKind] || 'Sound',
         camera: isCam, number: isCam ? camIndex.get(name) + 1 : null, onAir: !!cam?.on, delaySec: cam?.delaySec ?? null,
         mode: isCam ? (MODES.includes(this.settings.modes[name]) ? this.settings.modes[name] : 'picture') : null,
-        special: isSpecial, replay: isReplay,
+        special: isSpecial, replay: isReplay, advert: isAdvert,
         muted, db: round1(Number(vol.inputVolumeDb ?? toDb(vol.inputVolumeMul ?? 1))),
         monitor: mon.monitorType && mon.monitorType !== 'OBS_MONITORING_TYPE_NONE',
         syncMs: Number(sync.inputAudioSyncOffset) || 0,
         heard: !muted && !!act.videoActive,
       });
     }
-    const rank = s => (s.camera ? s.number : s.special ? 1000 : s.replay ? 2000 : 500);
+    const rank = s => (s.camera ? s.number : s.special ? 1000 : s.replay ? 2000 : s.advert ? 2500 : 500);
     return out.sort((a, b) => rank(a) - rank(b));
   }
 

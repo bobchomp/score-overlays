@@ -76,6 +76,16 @@ test('sound: the sources with sound in the live scene, cameras first in their or
   assert.equal(s[4].replay, true);
 });
 
+test('sound: the advert player is listed last (it lives in the Adverts scene), and never counts as live sound', async () => {
+  const { obs, sound } = rig();
+  obs.inputs['Advert Player'] = { kind: 'ffmpeg_source', db: -2, muted: false, monitor: 'OBS_MONITORING_TYPE_NONE', sync: 0, active: false };
+  await sound.refresh();
+  const s = sound.status().sources;
+  assert.equal(s.at(-1).name, 'Advert Player');
+  assert.equal(s.at(-1).advert, true);
+  assert.match(s.at(-1).label, /Adverts/);
+});
+
 test('sound: volume, mute, headphones and delay go to OBS', async () => {
   const { obs, sound } = rig();
   await sound.refresh();

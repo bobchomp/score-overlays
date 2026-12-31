@@ -113,7 +113,7 @@ if (urlTab) {
 } else {
   try { setTab(localStorage.getItem('dock-tab') || 'live'); } catch { setTab('live'); }
 }
-try { soundUi = initSound({ sock, toast, setTab, getSnap: () => snap, cutTo: name => cutTo(name) }); } catch (err) { console.warn('sound tab failed to start:', err); }
+try { soundUi = initSound({ sock, toast, setTab, getSnap: () => snap, cutTo: name => cutTo(name), getPin }); } catch (err) { console.warn('sound tab failed to start:', err); }
 try { advertsUi = initAdverts({ sock, toast, setTab, ask, getPin }); } catch (err) { console.warn('adverts tab failed to start:', err); }
 let obsSetup = null, healthCheck = null;
 try { obsSetup = initObsSetup({ sock, toast, openSheet, closeSheet, onDone: () => healthCheck?.run() }); } catch (err) { console.warn('OBS setup failed to start:', err); }

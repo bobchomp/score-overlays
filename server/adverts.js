@@ -60,6 +60,11 @@ export class Adverts extends EventEmitter {
     this.error = null;
     obs.on('connected', () => this.restoreMics().catch(() => {}));
     // (an end straight after loading is the last video's, as the file changed)
+    obs.obs?.on?.('InputVolumeChanged', d => {
+      if (d?.inputName !== ADVERT_PLAYER || d.inputVolumeMul == null) return;
+      const v = Math.max(0, Math.min(100, Math.round(d.inputVolumeMul * 100)));
+      if (v !== this.settings.volume) { this.settings.volume = v; this.save(); }
+    });
     obs.obs?.on?.('MediaInputPlaybackEnded', d => { if (d?.inputName === ADVERT_PLAYER && Date.now() - (this.loadedAt || 0) > 500) this.session?.ended?.(); });
   }
 

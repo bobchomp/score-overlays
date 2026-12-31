@@ -16,7 +16,7 @@ const MODES = [['picture', 'With picture'], ['always', 'Always on'], ['off', 'Of
 const pct = db => Math.max(0, Math.min(100, ((db - MIN_DB) / -MIN_DB) * 100));
 const dbText = db => (db <= -99 ? '-∞' : db.toFixed(1));
 
-export function initSound({ sock, toast, setTab, getSnap, cutTo }) {
+export function initSound({ sock, toast, setTab, getSnap, cutTo, getPin = () => '' }) {
   let st = null;          // the last 'sound' status
   let levels = {};        // name → [peak dB, level dB]
   let pictures = {};      // camera name → picture from OBS (the same ones as the Live tab's Cameras box)
@@ -42,15 +42,19 @@ export function initSound({ sock, toast, setTab, getSnap, cutTo }) {
     else if (s.heard) tags.push(`<span class="sn-tag hear">HEARD${s.camera && s.mode === 'always' ? ' · always on' : ''}</span>`);
     const sub = [s.label, s.delaySec ? `about ${s.delaySec} s behind` : '', s.camera && !s.heard && !s.muted ? 'not heard now' : ''].filter(Boolean).join(' · ');
     const replayVol = getSnap()?.replay?.settings?.volume;
+    const advertVol = getSnap()?.adverts?.volume;
+    // the replay and advert players: a % slider, the same setting as on the Replays settings / Adverts tab
     const fader = s.replay
       ? `<input type="range" class="sn-fader" min="0" max="100" step="1" value="${Number(replayVol ?? 50)}" data-sn="replayvol" aria-label="Replay sound">`
+      : s.advert
+      ? `<input type="range" class="sn-fader" min="0" max="100" step="5" value="${Number(advertVol ?? 80)}" data-sn="advertvol" aria-label="Advert sound">`
       : `<input type="range" class="sn-fader" min="${MIN_DB}" max="0" step="0.5" value="${Math.max(MIN_DB, s.db)}" data-sn="volume" data-name="${esc(s.name)}" aria-label="Volume of ${esc(s.name)}">`;
-    const value = s.muted ? 'MUTED' : s.replay ? `${Number(replayVol ?? 50)}%` : dbText(s.db);
+    const value = s.muted ? 'MUTED' : s.replay ? `${Number(replayVol ?? 50)}%` : s.advert ? `${Number(advertVol ?? 80)}%` : dbText(s.db);
     let extra = '';
     if (s.camera) {
       extra = `<div class="sn-extra">Sound <span class="sn-seg">${MODES.map(([m, l]) => `<button class="${s.mode === m ? 'act' : ''}" data-sn="mode" data-mode="${m}" data-name="${esc(s.name)}">${l}</button>`).join('')}</span>
         ${syncBox(s)}${s.mode === 'always' ? exceptBox(s) : ''}</div>`;
-    } else if (!s.replay) {
+    } else if (!s.replay && !s.advert) {
       const srt = (st?.sources || []).filter(c => c.camera && c.delaySec);
       extra = `<div class="sn-extra">${s.special ? 'Plays in every scene' : 'Plays with every camera'} ${syncBox(s)}
         ${srt.map(c => `<button class="sn-mini" data-sn="match" data-name="${esc(s.name)}" data-ms="${Math.round(c.delaySec * 1000)}">Match camera ${c.number} (+${Math.round(c.delaySec * 1000)} ms)</button>`).join('')}</div>`;
@@ -88,7 +92,7 @@ export function initSound({ sock, toast, setTab, getSnap, cutTo }) {
     if (!app || !box) return;
     const sources = st?.sources || [];
     // the mixer is redrawn only when something in it changed, and never while a fader or delay box is in use
-    const key = JSON.stringify([st?.connected, sources, st?.settings?.except, st?.warnings?.filter(w => w.id === 'clip').map(w => [w.source, w.count]), getSnap()?.replay?.settings?.volume]);
+    const key = JSON.stringify([st?.connected, sources, st?.settings?.except, st?.warnings?.filter(w => w.id === 'clip').map(w => [w.source, w.count]), getSnap()?.replay?.settings?.volume, getSnap()?.adverts?.volume]);
     const el = document.activeElement;
     const busy = dragging || (el?.closest?.('#sn-mix') && el.tagName === 'INPUT' && el.type !== 'range'); // dragging a fader or typing a delay
     if (key !== mixKey && !busy) {
@@ -105,7 +109,7 @@ export function initSound({ sock, toast, setTab, getSnap, cutTo }) {
     $('sn-alerts').innerHTML = warns.map(w => `<div class="sn-alert"><b>${esc(w.text.split(':')[0])}</b>${w.text.includes(':') ? `: ${esc(w.text.split(':').slice(1).join(':').trim())}` : ''}</div>`).join('');
     $('snd-sum-warn').innerHTML = warns.map(w => `<div class="snd-warn">${esc(w.text)}</div>`).join('');
     // the Live box: what can be heard now
-    const heard = sources.filter(s => s.heard || (s.muted && !s.replay && (s.onAir || s.special || s.mode === 'always')));
+    const heard = sources.filter(s => s.heard || (s.muted && !s.replay && !s.advert && (s.onAir || s.special || s.mode === 'always')));
     $('snd-sum').innerHTML = !st?.connected ? '<p class="snd-empty">The main OBS isn\'t connected.</p>'
       : heard.length ? heard.map(s => `<div class="snd-row${s.muted ? ' muted' : ''}"><b title="${esc(s.name)}">${esc(s.camera ? (s.onAir ? s.name : `Camera ${s.number}${s.mode === 'always' ? ' (always on)' : ''}`) : s.name)}</b>${meter(s.name, true)}
           <button class="sn-ib${s.muted ? ' mute-on' : ''}" data-sn="mute" data-name="${esc(s.name)}" data-on="${s.muted ? 0 : 1}" title="${s.muted ? 'Unmute' : 'Mute'}" aria-label="${s.muted ? 'Unmute' : 'Mute'} ${esc(s.name)}">${s.muted ? ICON.muted : ICON.on}</button></div>`).join('')
@@ -184,6 +188,10 @@ export function initSound({ sock, toast, setTab, getSnap, cutTo }) {
       if (el.id === 'sn-rvol') $('sn-rvol-val').textContent = `${v}%`;
       else { const t = el.closest('.sn-row')?.querySelector('[data-dbtext]'); if (t) t.textContent = `${v}%`; }
       later('rvol', () => sock.request({ type: 'replay', op: 'volume', args: { volume: v } }));
+    } else if (el.dataset.sn === 'advertvol') {
+      const v = Number(el.value);
+      const t = el.closest('.sn-row')?.querySelector('[data-dbtext]'); if (t) t.textContent = `${v}%`;
+      later('avol', () => fetch('/api/adverts', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-pin': getPin() }, body: JSON.stringify({ op: 'options', options: { volume: v } }) }).catch(() => {}));
     } else if (el.id === 'sn-duck-level') {
       $('sn-duck-val').textContent = `${el.value}%`;
       later('duck', () => req({ op: 'settings', duck: { level: Number(el.value) } }), 250);
@@ -194,7 +202,7 @@ export function initSound({ sock, toast, setTab, getSnap, cutTo }) {
     if (el.dataset.sn === 'sync') req({ op: 'sync', name: el.dataset.name, ms: Number(el.value) || 0 });
     else if (el.id === 'sn-duck') req({ op: 'settings', duck: { on: el.checked } });
     else if (el.id?.startsWith('sn-w-')) req({ op: 'settings', warnings: { [el.id.slice(5)]: el.checked } });
-    else if (el.dataset.sn === 'volume' || el.dataset.sn === 'replayvol' || el.id === 'sn-rvol') { mixKey = ''; setTimeout(render, 400); } // let go: redraw
+    else if (el.dataset.sn === 'volume' || el.dataset.sn === 'replayvol' || el.dataset.sn === 'advertvol' || el.id === 'sn-rvol') { mixKey = ''; setTimeout(render, 400); } // let go: redraw
   }
   for (const root of [$('sound-app'), $('snd-card')]) {
     root.addEventListener('click', onClick);
