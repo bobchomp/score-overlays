@@ -110,8 +110,7 @@ img { display: block; }
   position: absolute; left: 0; right: 0; top: 400px; height: 280px; display: flex; align-items: center; justify-content: center; gap: 48px;
   font-family: var(--font-heading); font-weight: 800; font-size: 230px; line-height: 1; letter-spacing: .02em; color: var(--tt);
   text-shadow: 0 10px 30px rgba(0,0,0,.35); transform: skewY(-4deg);
-  animation: word var(--sting-ms) cubic-bezier(.2,.9,.25,1) forwards; animation-delay: var(--sting-delay); opacity: 0;
-}
+  animation: word var(--sting-ms) cubic-bezier(.2,.9,.25,1) forwards; animation-delay: var(--sting-delay); opacity: 0; text-transform: var(--heading-case, none); }
 #sting .word img { height: 200px; width: auto; filter: drop-shadow(0 8px 20px rgba(0,0,0,.4)); }
 @keyframes band {
   0% { transform: skewY(-4deg) scaleX(0); }
@@ -141,7 +140,7 @@ img { display: block; }
   box-shadow: inset -6px 0 0 var(--ts);
 }
 .lt-badge img { max-width: 96px; max-height: 96px; }
-.lt-badge .lt-num { font-family: var(--font-heading); font-weight: 800; font-size: 72px; color: var(--tt); }
+.lt-badge .lt-num { font-family: var(--font-heading); font-weight: 800; font-size: 72px; color: var(--tt); text-transform: var(--heading-case, none); }
 .lt-body { flex: 1; background: var(--c-panel); display: flex; flex-direction: column; min-width: 0; }
 .lt-tag {
   align-self: flex-start; font-family: var(--font-heading); font-weight: 700; font-size: 26px; letter-spacing: .08em; text-transform: uppercase;
@@ -157,7 +156,7 @@ img { display: block; }
 
 /* "Goals elsewhere": a goal or the latest score from another game */
 .ga-comp { width: 140px; flex: 0 0 140px; background: var(--c-panel-alt); display: grid; place-items: center; box-shadow: inset -6px 0 0 var(--c-accent); }
-.ga-abbr { font-family: var(--font-heading); font-weight: 800; font-size: 48px; color: var(--c-accent); }
+.ga-abbr { font-family: var(--font-heading); font-weight: 800; font-size: 48px; color: var(--c-accent); text-transform: var(--heading-case, none); }
 .ga-score { display: inline-flex; align-items: baseline; gap: 18px; }
 .ga-score .n { font-variant-numeric: tabular-nums; }
 .ga-score .hit { color: var(--c-accent); }
@@ -227,7 +226,7 @@ body.has-full #scorebug { opacity: 0; transform: translateY(-24px); }
 .board-team.away { flex-direction: row-reverse; text-align: right; background: linear-gradient(270deg, rgba(0,0,0,0), rgba(0,0,0,.38)), var(--tp); }
 .board-team img { height: 140px; width: 140px; object-fit: contain; filter: drop-shadow(0 6px 12px rgba(0,0,0,.35)); }
 .board-team .name { font-family: var(--font-heading); font-weight: 700; font-size: 64px; line-height: 1; text-transform: uppercase; }
-.board-score { display: flex; align-items: center; gap: 22px; padding: 0 50px; font-family: var(--font-heading); font-weight: 800; font-size: 150px; font-variant-numeric: tabular-nums; background: var(--c-panel); }
+.board-score { display: flex; align-items: center; gap: 22px; padding: 0 50px; font-family: var(--font-heading); font-weight: 800; font-size: 150px; font-variant-numeric: tabular-nums; background: var(--c-panel); text-transform: var(--heading-case, none); }
 .board-score .dash { color: var(--c-muted); font-size: 90px; }
 .board-score .vs { font-size: 80px; color: var(--c-accent); }
 .board-scorers { display: grid; grid-template-columns: 1fr 1fr; background: var(--c-panel-alt); font-size: 28px; }
@@ -249,7 +248,7 @@ body.has-full #scorebug { opacity: 0; transform: translateY(-24px); }
 .lu-side { background: linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.45)), var(--tp); color: var(--tt); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 40px; text-align: center; box-shadow: inset -8px 0 0 var(--ts); }
 .lu-side img { width: 240px; height: 240px; object-fit: contain; filter: drop-shadow(0 10px 20px rgba(0,0,0,.35)); }
 .lu-side .name { font-family: var(--font-heading); font-weight: 800; font-size: 64px; line-height: 1; text-transform: uppercase; }
-.lu-side .label { font-family: var(--font-heading); font-weight: 700; font-size: 34px; letter-spacing: .12em; background: var(--c-accent); color: var(--c-accent-text); padding: 4px 18px 2px; }
+.lu-side .label { font-family: var(--font-heading); font-weight: 700; font-size: 34px; letter-spacing: .12em; background: var(--c-accent); color: var(--c-accent-text); padding: 4px 18px 2px; text-transform: var(--heading-case, none); }
 .lu-side .comp { font-size: 24px; opacity: .85; }
 .lu-xi { padding: 44px 50px; display: flex; flex-direction: column; justify-content: center; gap: 18px; }
 .lu-group h3 { margin: 0 0 4px; font-family: var(--font-heading); font-weight: 600; font-size: 22px; letter-spacing: .14em; text-transform: uppercase; color: var(--c-muted); }
@@ -280,7 +279,7 @@ body.has-full #scorebug { opacity: 0; transform: translateY(-24px); }
 .so-row + .so-row { border-top: 1px solid rgba(255,255,255,.08); }
 .so-badge { width: 96px; height: 100%; background: var(--tp); display: grid; place-items: center; box-shadow: inset -5px 0 0 var(--ts); flex: 0 0 96px; }
 .so-badge img { max-width: 62px; max-height: 62px; }
-.so-badge span { font-family: var(--font-heading); font-weight: 800; font-size: 30px; color: var(--tt); }
+.so-badge span { font-family: var(--font-heading); font-weight: 800; font-size: 30px; color: var(--tt); text-transform: var(--heading-case, none); }
 .so-name { font-family: var(--font-heading); font-weight: 700; font-size: 44px; letter-spacing: .04em; padding: 0 24px; min-width: 150px; text-transform: uppercase; }
 .so-row.next .so-name { color: var(--c-accent); }
 .so-row.lose { opacity: .55; }
@@ -294,8 +293,7 @@ body.has-full #scorebug { opacity: 0; transform: translateY(-24px); }
 @keyframes dot-in { 0% { transform: scale(.2); opacity: 0; } 60% { transform: scale(1.18); opacity: 1; } 100% { transform: scale(1); } }
 .so-total {
   margin-left: auto; align-self: stretch; width: 96px; display: grid; place-items: center; background: var(--c-panel-alt);
-  font-family: var(--font-heading); font-weight: 800; font-size: 54px; font-variant-numeric: tabular-nums;
-}
+  font-family: var(--font-heading); font-weight: 800; font-size: 54px; font-variant-numeric: tabular-nums; text-transform: var(--heading-case, none); }
 .so-row.win .so-total { background: var(--c-green); color: #fff; }
 
 /* FT board: shootout result line */
@@ -357,7 +355,7 @@ body.has-full #scorebug { opacity: 0; transform: translateY(-24px); }
 
 /* Queued subs: the card swaps in place (names lift out, the next ones rise in); the panel itself never closes */
 .lt-body { position: relative; }
-.lt-step { position: absolute; right: 0; bottom: 0; padding: 4px 12px; font-family: var(--font-heading); font-weight: 700; font-size: 22px; letter-spacing: .06em; color: var(--c-accent-text); background: var(--c-accent); }
+.lt-step { position: absolute; right: 0; bottom: 0; padding: 4px 12px; font-family: var(--font-heading); font-weight: 700; font-size: 22px; letter-spacing: .06em; color: var(--c-accent-text); background: var(--c-accent); text-transform: var(--heading-case, none); }
 #lower-third .lt.swap-out .lt-body > *, #lower-third .lt.swap-out .lt-badge > *, #lower-third .lt.swap-out .lt-step {
   transition: opacity .24s ease, transform .24s ease !important; opacity: 0 !important; transform: translateY(-14px) !important; }
 #lower-third .lt.swap-in { transition: none !important; }
@@ -368,7 +366,7 @@ body.has-full #scorebug { opacity: 0; transform: translateY(-24px); }
 
 /* --------- lineup on a pitch, broadcast style (a team with a formation) --------- */
 .lu2 { width: 1720px; height: 940px; display: flex; border-radius: 42px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.45);
-  font-family: var(--font-heading); opacity: 0; transform: translateY(24px); transition: opacity .45s ease, transform .55s cubic-bezier(.2,.8,.2,1); }
+  font-family: var(--font-heading); opacity: 0; transform: translateY(24px); transition: opacity .45s ease, transform .55s cubic-bezier(.2,.8,.2,1); text-transform: var(--heading-case, none); }
 .lu2.home { flex-direction: row-reverse; }   /* home: panel on the left; away: panel on the right */
 #lineup.show .lu2 { opacity: 1; transform: none; }
 .lu2-main { flex: 1; position: relative; background: rgba(8,12,20,.88); }
@@ -410,7 +408,7 @@ body.has-full #scorebug { opacity: 0; transform: translateY(-24px); }
 /* --------- other scores (full-screen board, BBC Sport feed) --------- */
 .sc-board { width: 1600px; height: 900px; display: flex; flex-direction: column; border-radius: 42px; overflow: hidden;
   background: rgba(8,12,20,.88); box-shadow: 0 20px 60px rgba(0,0,0,.45); font-family: var(--font-heading); color: #fff;
-  opacity: 0; transform: translateY(24px); transition: opacity .45s ease, transform .55s cubic-bezier(.2,.8,.2,1); }
+  opacity: 0; transform: translateY(24px); transition: opacity .45s ease, transform .55s cubic-bezier(.2,.8,.2,1); text-transform: var(--heading-case, none); }
 #scores.show .sc-board { opacity: 1; transform: none; }
 .sc-head { display: flex; align-items: center; gap: 24px; padding: 0 56px; height: 120px; flex: 0 0 120px; background: var(--c-accent); color: var(--c-accent-text); }
 .sc-comp { flex: 1; font-weight: 800; font-size: 56px; text-transform: uppercase; letter-spacing: .02em; white-space: pre; }
@@ -442,7 +440,7 @@ body.has-full #scorebug { opacity: 0; transform: translateY(-24px); }
 /* ---------------- league table (full-screen board) ---------------- */
 .tb-board { width: 1600px; height: 900px; display: flex; flex-direction: column; border-radius: 42px; overflow: hidden;
   background: rgba(8,12,20,.88); box-shadow: 0 20px 60px rgba(0,0,0,.45); font-family: var(--font-heading); color: #fff;
-  opacity: 0; transform: translateY(24px); transition: opacity .45s ease, transform .55s cubic-bezier(.2,.8,.2,1); --rh: 68.8px; }
+  opacity: 0; transform: translateY(24px); transition: opacity .45s ease, transform .55s cubic-bezier(.2,.8,.2,1); --rh: 68.8px; text-transform: var(--heading-case, none); }
 #table.show .tb-board { opacity: 1; transform: none; }
 .tb-head { display: flex; align-items: center; gap: 24px; padding: 0 56px; height: 120px; flex: 0 0 120px; background: var(--c-accent); color: var(--c-accent-text); }
 .tb-comp { flex: 1; font-weight: 800; font-size: 56px; text-transform: uppercase; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

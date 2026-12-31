@@ -107,7 +107,7 @@ export const DEFAULT_THEME = {
     accent: '#f5c400', accentText: '#0f1722', clock: '#ffffff', clockBg: '#000000',
     yellow: '#ffd200', red: '#e3121b', green: '#20c060',
   },
-  fonts: { heading: 'Barlow Condensed', body: 'Barlow' },
+  fonts: { heading: 'Norwester', body: 'Barlow' },
   labels: {
     goal: 'GOAL!', ownGoal: 'OWN GOAL', kickOff: 'KICK OFF', halfTime: 'HALF TIME', fullTime: 'FULL TIME',
     startingXI: 'STARTING XI', substitutes: 'SUBSTITUTES', manager: 'MANAGER', substitution: 'SUBSTITUTION',
@@ -142,6 +142,13 @@ export function loadTheme() {
     saved.migratedLt6 = true;
     try { writeJsonAtomic(USER_THEME, saved); } catch {}
   }
+  // One-off: the house fonts became Norwester (headings, big numbers) and Barlow (everything else). A saved theme
+  // still on the old heading default moves over (once; choosing another font later sticks).
+  if (saved && !saved.migratedNorwester) {
+    if (!saved.fonts || saved.fonts.heading === 'Barlow Condensed') saved.fonts = { ...(saved.fonts || {}), heading: 'Norwester', body: saved.fonts?.body || 'Barlow' };
+    saved.migratedNorwester = true;
+    try { writeJsonAtomic(USER_THEME, saved); } catch {}
+  }
   return mergeDeep(DEFAULT_THEME, saved || readJson(DEFAULT_THEME_FILE, {}));
 }
 
@@ -169,20 +176,27 @@ export function listFonts() {
 
 const cssStr = s => String(s).replace(/[^\w #.,()%-]/g, '');
 
+// Fonts drawn in capitals only (their lowercase is small capitals): headings in them are always shown in capitals.
+export const CAPITALS_FONTS = new Set(['Norwester']);
+
 /** Generated stylesheet: @font-face for local fonts + CSS variables from the theme. */
 export function themeCss(theme) {
   const fmt = f => ({ woff2: 'woff2', woff: 'woff', ttf: 'truetype', otf: 'opentype' })[f.split('.').pop().toLowerCase()];
   let css = '/* generated from config/theme.json */\n';
   for (const font of listFonts()) {
+    // A font with one weight (e.g. Norwester) is used at every weight, so the browser never fakes a bold of it.
+    const oneWeight = font.faces.filter(f => !f.italic).length === 1;
     for (const face of font.faces) {
+      const weight = oneWeight && !face.italic ? '100 900' : face.weight;
       const url = `/assets/fonts/${encodeURIComponent(font.family)}/${encodeURIComponent(face.file)}`;
-      css += `@font-face{font-family:"${cssStr(font.family)}";src:url("${url}") format("${fmt(face.file)}");font-weight:${face.weight};font-style:${face.italic ? 'italic' : 'normal'};font-display:block}\n`;
+      css += `@font-face{font-family:"${cssStr(font.family)}";src:url("${url}") format("${fmt(face.file)}");font-weight:${weight};font-style:${face.italic ? 'italic' : 'normal'};font-display:block}\n`;
     }
   }
   css += ':root{\n';
   for (const [k, v] of Object.entries(theme.colors)) css += `  --c-${k.replace(/[A-Z]/g, m => '-' + m.toLowerCase())}:${cssStr(v)};\n`;
   css += `  --font-heading:"${cssStr(theme.fonts.heading)}", "Arial Narrow", sans-serif;\n`;
   css += `  --font-body:"${cssStr(theme.fonts.body)}", Arial, sans-serif;\n`;
+  css += `  --heading-case:${CAPITALS_FONTS.has(theme.fonts.heading) ? 'uppercase' : 'none'};\n`;
   css += '}\n';
   return css;
 }
