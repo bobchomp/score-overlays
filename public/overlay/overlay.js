@@ -78,15 +78,17 @@ function renderScorebug() {
   const a = state.teams.away;
   // One badge: the home team's crest, or the club badge from the theme if the home team has none.
   const badge = h.logo || theme.clubLogo;
+  const strips = theme.scorebugColours || 'home'; // Theme: both / home / none
+  const chip = side => (strips === 'both' || (strips === 'home' && side === 'home') ? '<span class="sb-chip"></span>' : '');
   return `<div class="sb-row">
     ${badge ? `<div class="sb-logo">${logo(badge)}</div>` : ''}
-    <div class="sb-team home" style="${teamVars(h)}"><div class="sb-reds" id="sb-reds-home"></div><span class="sb-chip"></span><span class="sb-name">${esc(h.short || 'HOM')}</span></div>
+    <div class="sb-team home" style="${teamVars(h)}"><div class="sb-reds" id="sb-reds-home"></div>${chip('home')}<span class="sb-name">${esc(h.short || 'HOM')}</span></div>
     <div class="sb-scores">
       <div class="sb-score" id="sb-home">${snap.score.home}</div>
       <div class="sb-score" id="sb-away">${snap.score.away}</div>
       <div class="sb-agg" id="sb-agg"><span class="lbl" id="sb-agg-lbl"></span><span class="val" id="sb-agg-val"></span></div>
     </div>
-    <div class="sb-team away" style="${teamVars(a)}"><div class="sb-reds" id="sb-reds-away"></div><span class="sb-name">${esc(a.short || 'AWY')}</span><span class="sb-chip"></span></div>
+    <div class="sb-team away" style="${teamVars(a)}"><div class="sb-reds" id="sb-reds-away"></div><span class="sb-name">${esc(a.short || 'AWY')}</span>${chip('away')}</div>
     <div class="sb-clockgroup">
       <div class="sb-clockbox"><span class="sb-time" id="sb-time">00:00</span></div>
       <div class="sb-period" id="sb-period"></div>

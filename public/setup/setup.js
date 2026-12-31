@@ -523,6 +523,11 @@ function renderTheme() {
       <label class="field">Club name<input class="input" id="th-club" value="${esc(th.clubName)}"></label>
       <label class="field">Club badge (shown on the scorebug and text lower thirds)<div class="logo-pick" id="th-logo"></div></label>
     </div>
+    <div class="sec-title">Scorebug</div>
+    <div class="grid2">
+      <label class="field">Team colours (the strip beside each team's name)
+        <select class="input" id="th-sbc">${[['both', 'Both teams'], ['home', 'Home team only'], ['none', 'Neither']].map(([v, l]) => `<option value="${v}" ${th.scorebugColours === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    </div>
     <div class="sec-title">Corner logo</div>
     <div class="grid2">
       <label class="field">Logo in the top-right corner (No badge = no logo)<div class="logo-pick" id="th-cl"></div></label>
@@ -550,6 +555,7 @@ function renderTheme() {
     <p class="hint">Changes save by themselves and the overlay updates straight away.</p>`;
   $('th-club').oninput = e => { th.clubName = e.target.value; };
   logoPicker($('th-logo'), th.clubLogo, v => { th.clubLogo = v; }, () => th.clubName || 'club');
+  $('th-sbc').onchange = e => { th.scorebugColours = e.target.value; };
   logoPicker($('th-cl'), th.cornerLogo.url, v => { th.cornerLogo.url = v; }, () => `${th.clubName || 'club'}-corner`);
   $('th-cl-h').oninput = e => { th.cornerLogo.height = Number(e.target.value) || 90; $('th-cl-h-v').textContent = `${th.cornerLogo.height} px tall`; };
   $('th-cl-op').oninput = e => { th.cornerLogo.opacity = Number(e.target.value) || 100; $('th-cl-op-v').textContent = `${th.cornerLogo.opacity}%`; };
