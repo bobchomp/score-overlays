@@ -1,5 +1,5 @@
 // Test video: for testing on a PC with no camera. A video uploaded in the dock (Settings) is looped by the main OBS
-// as a Media Source called "Test video". Switched on in Settings, it's a camera in the live scene (just above the
+// as a Media Source called "Test video" (or a picture, shown as an Image source of the same name). Switched on in Settings, it's a camera in the live scene (just above the
 // other cameras, so always under the graphics; listed in the dock's Cameras card) and goes on air; it's also in
 // the "Clean feed" scene, so replays use it. Switched off, the first other camera goes back on air and it's
 // taken out of OBS. With or without its sound.
@@ -16,6 +16,9 @@ export { TEST_NAME };
 
 export const MAX_BYTES = 2 * 1024 ** 3; // 2 GB
 const VIDEO_EXT = /^\.(mp4|m4v|mov|mkv|webm|avi|ts|mts|m2ts|flv|wmv|mpg|mpeg)$/i;
+const IMAGE_EXT = /^\.(png|jpe?g|gif|bmp|webp|tga)$/i;
+/** 'image' for a picture, else 'video'. */
+export const fileKind = name => (IMAGE_EXT.test(path.extname(String(name || ''))) ? 'image' : 'video');
 
 /**
  * Where to put the test video in a scene's items: just above the other cameras (so it's never over the graphics,
@@ -51,7 +54,7 @@ export class TestVideo extends EventEmitter {
 
   status() {
     const v = this.settings.video;
-    return { video: v ? { name: v.name, size: v.size } : null, on: this.settings.on, sound: this.settings.sound, error: this.error };
+    return { video: v ? { name: v.name, size: v.size, kind: fileKind(v.path) } : null, on: this.settings.on, sound: this.settings.sound, error: this.error };
   }
 
   save() {
@@ -63,7 +66,7 @@ export class TestVideo extends EventEmitter {
   /** A new video, streamed to disk (videos can be big). Replaces the old one. */
   async upload(stream, name, length) {
     const ext = path.extname(String(name || '')).toLowerCase();
-    if (!VIDEO_EXT.test(ext)) throw new Error('That doesn\'t look like a video file (try an .mp4).');
+    if (!VIDEO_EXT.test(ext) && !IMAGE_EXT.test(ext)) throw new Error('That doesn\'t look like a video or a picture (try an .mp4, .png or .jpg).');
     if (length > MAX_BYTES) throw new Error('That video is over 2 GB. Pick a shorter one.');
     fs.mkdirSync(this.dir, { recursive: true });
     const tmp = path.join(this.dir, `upload${ext}.part`);
@@ -89,7 +92,7 @@ export class TestVideo extends EventEmitter {
   async set({ on, sound }) {
     const was = this.settings.on;
     if (on !== undefined) {
-      if (on && !this.settings.video) throw new Error('Choose a video first.');
+      if (on && !this.settings.video) throw new Error('Choose a video or a picture first.');
       this.settings.on = !!on;
     }
     if (sound !== undefined) this.settings.sound = !!sound;
@@ -155,10 +158,22 @@ export class TestVideo extends EventEmitter {
     if (!names.includes(this.scene)) throw new Error(`There's no "${this.scene}" scene in OBS. Run the OBS setup first.`);
     const scenes = [this.scene, ...(names.includes(SHARED_SCENE) ? [SHARED_SCENE] : [])];
 
-    const exists = await obs.call('GetInputSettings', { inputName: TEST_NAME }).then(() => true, () => false);
-    const settings = { is_local_file: true, local_file: video.path, looping: true, restart_on_activate: false, close_when_inactive: false };
+    const image = fileKind(video.path) === 'image';
+    const inputKind = image ? 'image_source' : 'ffmpeg_source';
+    const had = await obs.call('GetInputSettings', { inputName: TEST_NAME }).catch(() => null);
+    // a video swapped for a picture (or back) needs a new source of the other kind; it stays on air if it was
+    let wasOn = false;
+    if (had && had.inputKind && had.inputKind !== inputKind) {
+      wasOn = await obs.call('GetSceneItemId', { sceneName: this.scene, sourceName: TEST_NAME })
+        .then(r => obs.call('GetSceneItemEnabled', { sceneName: this.scene, sceneItemId: r.sceneItemId })).then(r => !!r.sceneItemEnabled, () => false);
+      await obs.call('RemoveInput', { inputName: TEST_NAME });
+    }
+    const exists = !!had && !(had.inputKind && had.inputKind !== inputKind);
+    if (wasOn) goLive = true;
+    const settings = image ? { file: video.path, unload: false }
+      : { is_local_file: true, local_file: video.path, looping: true, restart_on_activate: false, close_when_inactive: false };
     if (exists) await obs.call('SetInputSettings', { inputName: TEST_NAME, inputSettings: settings, overlay: true });
-    else await obs.call('CreateInput', { sceneName: this.scene, inputName: TEST_NAME, inputKind: 'ffmpeg_source', inputSettings: settings, sceneItemEnabled: false });
+    else await obs.call('CreateInput', { sceneName: this.scene, inputName: TEST_NAME, inputKind, inputSettings: settings, sceneItemEnabled: false });
     const v = await obs.call('GetVideoSettings');
     for (const sceneName of scenes) {
       let id = await obs.call('GetSceneItemId', { sceneName, sourceName: TEST_NAME }).then(r => r.sceneItemId, () => null);
@@ -177,8 +192,8 @@ export class TestVideo extends EventEmitter {
       if (index != null && me && me.sceneItemIndex !== index) await obs.call('SetSceneItemIndex', { sceneName, sceneItemId: id, sceneItemIndex: index });
       if (sceneName !== this.scene) await obs.call('SetSceneItemEnabled', { sceneName, sceneItemId: id, sceneItemEnabled: true });
     }
-    await obs.call('SetInputMute', { inputName: TEST_NAME, inputMuted: !sound });
-    // just switched on (or just made): on air, like tapping it in the Cameras card
+    if (!image) await obs.call('SetInputMute', { inputName: TEST_NAME, inputMuted: !sound }); // a picture has no sound
+    // just switched on (or just made, or remade as the other kind): on air, like tapping it in the Cameras card
     if (goLive || !exists) {
       if (this.cameras) await this.cameras.cut(TEST_NAME);
       else {

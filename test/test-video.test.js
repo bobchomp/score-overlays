@@ -43,7 +43,7 @@ function fakeObs() {
       const item = list?.find(x => x.sceneItemId === d.sceneItemId || x.sourceName === d.sourceName);
       switch (type) {
         case 'GetSceneList': return { scenes: Object.keys(scenes).map(sceneName => ({ sceneName })) };
-        case 'GetInputSettings': if (!inputs[d.inputName]) throw new Error('no such input'); return { inputSettings: inputs[d.inputName].settings };
+        case 'GetInputSettings': if (!inputs[d.inputName]) throw new Error('no such input'); return { inputSettings: inputs[d.inputName].settings, inputKind: inputs[d.inputName].kind };
         case 'CreateInput': inputs[d.inputName] = { kind: d.inputKind, settings: d.inputSettings, muted: false }; add(list, d.inputName, d.sceneItemEnabled !== false); return {};
         case 'SetInputSettings': Object.assign(inputs[d.inputName].settings, d.inputSettings); return {};
         case 'RemoveInput': delete inputs[d.inputName]; for (const k of Object.keys(scenes)) scenes[k] = scenes[k].filter(x => x.sourceName !== d.inputName).map((x, i) => ({ ...x, sceneItemIndex: i })); return {};
@@ -51,6 +51,7 @@ function fakeObs() {
         case 'CreateSceneItem': return { sceneItemId: add(list, d.sourceName, d.sceneItemEnabled !== false) };
         case 'GetSceneItemList': return { sceneItems: list.map(x => ({ ...x })) };
         case 'SetSceneItemIndex': { const rest = list.filter(x => x !== item).sort((a, b) => a.sceneItemIndex - b.sceneItemIndex); rest.splice(d.sceneItemIndex, 0, item); rest.forEach((x, i) => { x.sceneItemIndex = i; }); return {}; }
+        case 'GetSceneItemEnabled': return { sceneItemEnabled: !!item?.sceneItemEnabled };
         case 'SetSceneItemEnabled': item.sceneItemEnabled = d.sceneItemEnabled; return {};
         case 'SetSceneItemTransform': item.transform = d.sceneItemTransform; return {};
         case 'SetInputMute': inputs[d.inputName].muted = d.inputMuted; return {};
@@ -69,8 +70,8 @@ test('test video: upload, on (a camera, on air, under the graphics, and in the c
   const obs = fakeObs();
   const cameras = new Cameras({ obs, orderFile: null });
   const tv = new TestVideo({ obs, cameras, dir });
-  await assert.rejects(tv.set({ on: true }), /Choose a video first/);
-  await assert.rejects(tv.upload(Readable.from([Buffer.from('x')]), 'notes.txt', 1), /doesn't look like a video/);
+  await assert.rejects(tv.set({ on: true }), /Choose a video or a picture first/);
+  await assert.rejects(tv.upload(Readable.from([Buffer.from('x')]), 'notes.txt', 1), /doesn't look like a video or a picture/);
   await tv.upload(Readable.from([Buffer.from('fake video bytes')]), 'match.mp4', 16);
   assert.equal(tv.status().video.name, 'match.mp4');
   assert.equal(obs.inputs[TEST_NAME], undefined, 'not in OBS until it is switched on');
@@ -99,6 +100,19 @@ test('test video: upload, on (a camera, on air, under the graphics, and in the c
   assert.notEqual(obs.inputs[TEST_NAME].settings.local_file, first);
   assert.ok(!fs.existsSync(first), 'the old file is deleted');
 
+  // a picture in its place: an Image source of the same name, still on air and under the graphics
+  await tv.upload(Readable.from([Buffer.from('fake png')]), 'card.png', 8);
+  assert.equal(obs.inputs[TEST_NAME].kind, 'image_source');
+  assert.ok(fs.existsSync(obs.inputs[TEST_NAME].settings.file), 'OBS reads the picture');
+  assert.equal(tv.status().video.kind, 'image');
+  assert.deepEqual(onAir(obs.scenes.Main), [TEST_NAME], 'stays on air');
+  assert.deepEqual(order(obs.scenes.Main), ['Camera', 'Pi', TEST_NAME, 'Browser']);
+  assert.deepEqual(order(obs.scenes['Clean feed']), ['Camera', TEST_NAME]);
+  // and back to a video
+  await tv.upload(Readable.from([Buffer.from('another video')]), 'other.mov', 13);
+  assert.equal(obs.inputs[TEST_NAME].kind, 'ffmpeg_source');
+  assert.deepEqual(onAir(obs.scenes.Main), [TEST_NAME]);
+
   await tv.set({ on: false });
   assert.equal(obs.inputs[TEST_NAME], undefined, 'off: deleted from OBS, not just hidden');
   assert.deepEqual(order(obs.scenes.Main), ['Camera', 'Pi', 'Browser']);
@@ -108,7 +122,7 @@ test('test video: upload, on (a camera, on air, under the graphics, and in the c
 
   // the settings are kept for next time
   const again = new TestVideo({ obs, dir });
-  assert.deepEqual({ ...again.status(), error: null }, { video: { name: 'other.mov', size: 13 }, on: false, sound: true, error: null });
+  assert.deepEqual({ ...again.status(), error: null }, { video: { name: 'other.mov', size: 13, kind: 'video' }, on: false, sound: true, error: null });
 
   // one left in OBS (hidden, by an older version) is deleted when the app connects with it off
   obs.inputs[TEST_NAME] = { kind: 'ffmpeg_source', settings: {}, muted: true };

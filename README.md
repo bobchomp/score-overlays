@@ -90,8 +90,8 @@ The window shows the addresses to use, for example:
 - **Settings:**
   - **General:** pre-match check, options, scores board & league table, and **Match & data** (reset, demo, match
     reports, backup).
-  - **Test video** (in General): for testing on a PC without a camera. Choose a video and switch it on: OBS loops
-    it as a camera called "Test video" in the Main scene (just above the other cameras, so under the graphics), it
+  - **Test video** (in General): for testing on a PC without a camera. Choose a video (or a picture, shown as an
+    Image source; it has no sound) and switch it on: OBS loops it as a camera called "Test video" in the Main scene (just above the other cameras, so under the graphics), it
     goes on air and shows in the Cameras box, and it's in the Clean feed so replays use it too. Switched off, the
     first camera goes back on air and the source is deleted from OBS. Muted unless you tick Play its sound. The
     video is kept in the `data` folder on that PC.

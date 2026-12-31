@@ -951,7 +951,9 @@ function renderTestVideo(t, err) {
   const key = JSON.stringify([t, err, tv.uploading]);
   if (key === tv.key) return;
   tv.key = key;
-  $('tv-file').innerHTML = t.video ? `${esc(t.video.name)} <small>· ${mb(t.video.size)}${t.on ? ' · showing in OBS' : ''}</small>` : 'No video chosen yet.';
+  const pic = t.video?.kind === 'image';
+  $('tv-file').innerHTML = t.video ? `${esc(t.video.name)} <small>· ${pic ? 'picture' : 'video'} · ${mb(t.video.size)}${t.on ? ' · showing in OBS' : ''}</small>` : 'Nothing chosen yet.';
+  $('tv-sound-row').hidden = pic; // a picture has no sound
   $('tv-file').classList.toggle('on', !!(t.video && t.on));
   $('tv-remove').hidden = !t.video;
   $('tv-on').checked = !!t.on;
@@ -989,14 +991,14 @@ $('tv-input').addEventListener('change', () => {
     if (!j) j = { ok: false, error: xhr.status ? `Upload failed (${xhr.status})` : 'Upload failed: lost the connection to the app' };
     tv.key = '';
     renderTestVideo(j.video !== undefined ? j : snap?.testVideo, j.ok ? null : j.error);
-    if (j.ok) toast(`Test video ready: ${file.name}`);
+    if (j.ok) toast(`Ready: ${file.name}`);
   };
   xhr.send(file);
 });
 $('tv-on').addEventListener('change', e => tvRequest('POST', '/api/test-video', { on: e.target.checked }));
 $('tv-sound').addEventListener('change', e => tvRequest('POST', '/api/test-video', { sound: e.target.checked }));
 $('tv-remove').addEventListener('click', async () => {
-  if (await ask('Remove the test video? It comes out of OBS and is deleted from this PC.', 'Remove', true)) tvRequest('DELETE', '/api/test-video');
+  if (await ask(`Remove the test ${snap?.testVideo?.video?.kind === 'image' ? 'picture' : 'video'}? It comes out of OBS and is deleted from this PC.`, 'Remove', true)) tvRequest('DELETE', '/api/test-video');
 });
 
 // ------------------------------------------------------------------ cameras
