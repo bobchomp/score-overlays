@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { websocketPlan, iniGet, iniSet, replayProfile, pickEncoder, mainProfilePlan, applyProfileChanges } from '../scripts/obs-files.js';
+import { websocketPlan, iniGet, iniSet, replayProfile, pickEncoder, mainProfilePlan, applyProfileChanges, pointMissingClips } from '../scripts/obs-files.js';
 
 test('WebSocket: an OBS that already has it on is left alone, and .env follows OBS', () => {
   const p = websocketPlan({ server_enabled: true, server_port: 4460, auth_required: true, server_password: 'fromObs' }, { port: 4455, password: 'old' });
@@ -128,4 +128,25 @@ test('Replay OBS copy: SRT Link is left out of a new copy and taken out of an ol
   assert.ok(fs.existsSync(path.join(main, 'obs-plugins/64bit/srt-link.dll')), 'the main OBS keeps it');
   assert.deepEqual(removeReplaySkips(replay).removed, [], 'nothing to do the second time');
   fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('missing clips: the Replay Player (and Recordings clips) that are gone point at placeholder.mp4; others are left', () => {
+  const col = JSON.stringify({ name: 'Untitled', sources: [
+    { id: 'ffmpeg_source', name: 'Replay Player', settings: { is_local_file: true, local_file: 'C:/Users/me/score-overlays/Recordings/Replay 2026-12-30 21-10-04.mp4' } },
+    { id: 'ffmpeg_source', name: 'Old clip', settings: { local_file: 'c:/users/me/score-overlays/recordings/old.mp4' } },
+    { id: 'ffmpeg_source', name: 'Intro', settings: { local_file: 'D:/Videos/intro.mp4' } },
+    { id: 'ffmpeg_source', name: 'Here', settings: { local_file: 'C:/Users/me/score-overlays/Recordings/kept.mp4' } },
+    { id: 'browser_source', name: 'Match Graphics', settings: { url: 'http://localhost:3000/overlay' } },
+  ] });
+  const o = { players: ['Replay Player'], folder: 'C:\\Users\\me\\score-overlays\\Recordings', placeholder: 'C:\\Users\\me\\score-overlays\\Recordings\\placeholder.mp4', exists: f => f.endsWith('kept.mp4') };
+  const r = pointMissingClips(col, o);
+  assert.deepEqual(r.changed, ['Replay Player', 'Old clip'], 'a missing video elsewhere (Intro) is not ours to change');
+  const src = JSON.parse(r.text).sources;
+  assert.equal(src[0].settings.local_file, 'C:/Users/me/score-overlays/Recordings/placeholder.mp4');
+  assert.equal(src[2].settings.local_file, 'D:/Videos/intro.mp4');
+  assert.equal(src[3].settings.local_file, 'C:/Users/me/score-overlays/Recordings/kept.mp4');
+  // nothing missing: left exactly as it was
+  const again = pointMissingClips(r.text, { ...o, exists: f => /placeholder|kept/.test(f) });
+  assert.deepEqual(again.changed, []);
+  assert.equal(again.text, r.text);
 });

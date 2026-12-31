@@ -213,6 +213,44 @@ export function writeVcamScene(configDir, scene) {
   return true;
 }
 
+// ---------------------------------------------------------------- missing replay clips
+// The Replay Player keeps the last clip it played. Once that clip is deleted, OBS asks about the missing file
+// every time it opens, so before it opens the player (and any video source whose clip in the Recordings folder has
+// gone) is pointed at placeholder.mp4, which is always there.
+
+/** OBS writes Windows paths with forward slashes, in any case. */
+const normPath = p => String(p || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+
+/**
+ * The scene collection's text with missing clips pointed at the placeholder.
+ * @param {string} collectionText
+ * @param {{ players: string[], folder: string, placeholder: string, exists: (file: string) => boolean }} o
+ * @returns {{ text: string, changed: string[] }} changed: the sources' names (text unchanged if none)
+ */
+export function pointMissingClips(collectionText, { players, folder, placeholder, exists }) {
+  const data = JSON.parse(String(collectionText).replace(BOM, ''));
+  const dir = `${normPath(folder)}/`;
+  const changed = [];
+  for (const src of data.sources || []) {
+    if (src?.id !== 'ffmpeg_source' || !src.settings || src.settings.is_local_file === false) continue;
+    const file = String(src.settings.local_file || '');
+    if (!file || exists(file) || normPath(file) === normPath(placeholder)) continue;
+    if (!players.includes(src.name) && !normPath(file).startsWith(dir)) continue;
+    src.settings.local_file = placeholder.replace(/\\/g, '/');
+    changed.push(src.name);
+  }
+  return { text: changed.length ? JSON.stringify(data, null, 4) : String(collectionText), changed };
+}
+
+/** Do it in the main OBS's files (OBS must be closed). Returns the sources changed. */
+export function fixMissingClips(configDir, o) {
+  const file = collectionFile(configDir);
+  if (!fs.existsSync(file)) return [];
+  const r = pointMissingClips(fs.readFileSync(file, 'utf8'), o);
+  if (r.changed.length) fs.writeFileSync(file, r.text);
+  return r.changed;
+}
+
 // ---------------------------------------------------------------- Replay OBS copy
 // Plugins the Replay OBS (a copy of the main OBS folder) must not load. SRT Link listens on fixed network ports
 // (UDP 9710 and 9711), so only one OBS on a PC can have it: the main one, where the cameras go. Paths are relative
