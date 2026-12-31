@@ -475,7 +475,7 @@ async function phase2(mainExe, replayExe, replaysOn, mainConfig) {
   const run = async () => {
     let rep = await setup.inspect({ quick: !ASK_ALL });
     if (!ASK_ALL && rep.items.some(i => i.status === 'fix')) rep = await setup.inspect();
-    const asking = it => ASK_ALL || it.status === 'fix';
+    const asking = it => ASK_ALL || (it.status === 'fix' && !it.keepChoice); // keepChoice: fixed with the choice made before
     const choices = {};
     let section = '';
     for (const it of rep.items) {

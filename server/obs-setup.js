@@ -306,8 +306,9 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
     const cam = await mainCamera();
     if (!cam) return { missing: ['a camera in the main OBS'], restart: false };
     const missing = [];
+    // other things in it are fine (the test video, other cameras): the main camera just has to be there
     const inScene = (await sceneItems(mainObs, SHARED_SCENE)).map(it => it.sourceName);
-    if (inScene.length !== 1 || inScene[0] !== cam.name) missing.push(`the "${SHARED_SCENE}" scene in the main OBS`);
+    if (!inScene.includes(cam.name)) missing.push(`the "${SHARED_SCENE}" scene in the main OBS`);
     let active = false;
     try { active = !!(await mainObs.call('GetVirtualCamStatus')).outputActive; } catch {}
     if (!active) missing.push('its Virtual Camera running');
@@ -319,8 +320,7 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
     const cam = await mainCamera();
     if (!cam) throw new Error('The main OBS has no camera to share yet.');
     if (!(await sceneNames(mainObs)).names.includes(SHARED_SCENE)) await mainObs.call('CreateScene', { sceneName: SHARED_SCENE });
-    const items_ = await sceneItems(mainObs, SHARED_SCENE);
-    for (const it of items_) if (it.sourceName !== cam.name) await mainObs.call('RemoveSceneItem', { sceneName: SHARED_SCENE, sceneItemId: it.sceneItemId });
+    const items_ = await sceneItems(mainObs, SHARED_SCENE); // anything else in it stays (e.g. the test video)
     if (!items_.some(it => it.sourceName === cam.name)) {
       const { sceneItemId } = await mainObs.call('CreateSceneItem', { sceneName: SHARED_SCENE, sourceName: cam.name });
       try { await fill(mainObs, [{ scene: SHARED_SCENE, sceneItemId }]); } catch {} // whatever the camera's resolution
@@ -465,7 +465,10 @@ export function createObsSetup({ mainObs, getReplayObs = () => null, getNames, p
         const opts = quick ? [] : await cleanOptions(replayObs, vk, have.device, await mainCameraIds(...vk));
         const { missing, restart } = await sharingMissing();
         const c = quick ? [] : [{ ...choice('cleanCamera', 'Clean feed', opts), value: have.device }];
-        if (missing.length) add('replay', 'replay-camera', 'fix', `Clean camera: "${have.name}"`, `Shared from the main OBS camera. Still to do: ${missing.join(' and ')}.`, c);
+        if (missing.length) {
+          add('replay', 'replay-camera', 'fix', `Clean camera: "${have.name}"`, `Shared from the main OBS camera. Still to do: ${missing.join(' and ')}.`, c);
+          items.at(-1).keepChoice = true; // the device is already chosen: just finish it, no question
+        }
         else if (restart) {
           // nothing to fix from here: OBS reads what its Virtual Camera sends when it starts
           add('replay', 'replay-camera', 'blocked', `Clean camera: "${have.name}"`, `Shared from the main OBS camera. To finish, close OBS (File → Exit) and open start.bat: OBS only picks up what its Virtual Camera sends ("${SHARED_SCENE}", the camera without graphics) when it starts.`, c);

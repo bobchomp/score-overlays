@@ -259,10 +259,17 @@ test('one camera: the main OBS shares it with the Replay OBS through its Virtual
   assert.equal(after.status, 'ok', after.detail);
   assert.match(after.detail, /Shared from the main OBS camera/);
 
-  // OBS opened without its Virtual Camera: started again
+  // the test video (Settings) is in "Clean feed" too: still fine, and it stays there
+  await mainObs.call('CreateInput', { sceneName: 'Clean feed', inputName: 'Test video', inputKind: 'ffmpeg_source', inputSettings: {} });
+  assert.equal(byId(await setup.inspect(), 'replay-camera').status, 'ok', 'other things in "Clean feed" are fine');
+
+  // OBS opened without its Virtual Camera: started again, without asking for the device again
   mainObs.st.vcamActive = false;
-  assert.equal(byId(await setup.inspect(), 'replay-camera').status, 'fix');
+  const fix = byId(await setup.inspect(), 'replay-camera');
+  assert.equal(fix.status, 'fix');
+  assert.equal(fix.keepChoice, true, 'the device chosen before is kept: no question');
   const again = await setup.apply({});
+  assert.ok(mainObs.items('Clean feed').includes('Test video'), 'the test video is left in "Clean feed"');
   assert.equal(again.failed, 0, JSON.stringify(again.results));
   assert.equal(mainObs.st.vcamActive, true);
   assert.equal(again.restartMainObs, false);
