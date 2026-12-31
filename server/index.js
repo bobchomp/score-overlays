@@ -22,6 +22,7 @@ import { runHealth, groupHealth, refreshOverlayInObs, addLiveAudioToReplay } fro
 import { createObsSetup } from './obs-setup.js';
 import { StreamHealth } from './stream-health.js';
 import { Cameras } from './cameras.js';
+import { Sound } from './sound.js';
 import { TestVideo } from './test-video.js';
 import { readVcamScene } from '../scripts/obs-files.js';
 import { offlinePage, serviceWorker } from './offline.js';
@@ -41,7 +42,7 @@ let themeRev = Date.now();
 
 const store = new Store({ getTheme: () => theme });
 const auth = createAuth(env.pin);
-const obs = new ObsLink(env.obs, loadObsConfig(), 'Main OBS');
+const obs = new ObsLink(env.obs, loadObsConfig(), 'Main OBS', { meters: true }); // meters: the Sound tab's level meters
 const demo = new Demo(store);
 const streamHealth = new StreamHealth({ obs }); // live / recording / dropped frames, for the strip at the top of the dock
 // The cameras in the live scene, for the dock's Cameras card (pictures only while a dock is open)
@@ -67,6 +68,10 @@ try {
   console.error('[replays] disabled:', err);
   replays = disabledReplays(err.message);
 }
+
+// The Sound tab: every source with sound in the main OBS, warnings, Always-on camera sound, quieter live sound in replays
+const sound = new Sound({ obs, cameras, replays: () => replays, streamLive: () => !!streamHealth.status?.stream?.active });
+replays.on?.('change', () => { sound.replayPlaying(!!replays.status?.playing).catch?.(() => {}); });
 
 // "Set up OBS" (pre-match check): adds whatever's missing in the main OBS and the Replay OBS.
 const obsSetup = createObsSetup({
@@ -210,6 +215,12 @@ function sendCameras(ws) { if (isDock(ws)) send(ws, { type: 'cameras', list: cam
 cameras.on('list', () => { for (const ws of wss.clients) sendCameras(ws); });
 testVideo.on('change', () => broadcastState());
 cameras.on('wipe', () => broadcastState());
+function sendSound(ws) { if (isDock(ws)) send(ws, { type: 'sound', sound: sound.status() }); }
+sound.on('change', () => { for (const ws of wss.clients) sendSound(ws); });
+sound.on('meters', levels => {
+  const msg = JSON.stringify({ type: 'sound-meters', levels });
+  for (const ws of wss.clients) if (isDock(ws) && ws.readyState === ws.OPEN) ws.send(msg);
+});
 cameras.on('pictures', pictures => { for (const ws of wss.clients) if (isDock(ws)) send(ws, { type: 'camera-pictures', pictures }); });
 
 wss.on('connection', (ws, req) => {
@@ -237,6 +248,7 @@ wss.on('connection', (ws, req) => {
         send(ws, { type: 'state', ...snapshot() });
         sendStream(ws);
         sendCameras(ws);
+        sendSound(ws);
         break;
       }
       case 'ping':
@@ -256,6 +268,11 @@ wss.on('connection', (ws, req) => {
       case 'camera': {
         if (!ws.authed) { send(ws, { type: 'ack', id: msg.id, ok: false, error: 'PIN required', auth: false }); break; }
         try { await cameras.cut(String(msg.name || '')); send(ws, { type: 'ack', id: msg.id, ok: true }); } catch (err) { send(ws, { type: 'ack', id: msg.id, ok: false, error: err.message }); }
+        break;
+      }
+      case 'sound': {
+        if (!ws.authed) { send(ws, { type: 'ack', id: msg.id, ok: false, error: 'PIN required', auth: false }); break; }
+        try { await sound.command(msg); send(ws, { type: 'ack', id: msg.id, ok: true }); } catch (err) { send(ws, { type: 'ack', id: msg.id, ok: false, error: err.message }); }
         break;
       }
       case 'camera-order': {
@@ -413,6 +430,7 @@ server.listen(env.port, '0.0.0.0', () => {
   obs.start();
   streamHealth.start();
   cameras.start();
+  sound.start();
   try { tunnel.start(); } catch (err) { console.warn('[remote] could not start:', err.message); }
   try { scores.start(); } catch (err) { console.warn('[scores] could not start:', err.message); }
   try { tables.start(); } catch (err) { console.warn('[tables] could not start:', err.message); }
@@ -456,6 +474,7 @@ function shutdown() {
   obs.stop();
   streamHealth.stop();
   cameras.stop();
+  sound.stop();
   try { replays.stop(); } catch {}
   try { tunnel.stop(); } catch {}
   try { scores.stop(); } catch {}

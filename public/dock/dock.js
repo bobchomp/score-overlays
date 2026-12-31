@@ -4,6 +4,7 @@ import {
 } from '/shared/match.js';
 import { getPin, setPin, clearPin } from '/shared/pin.js';
 import { initReplays } from '/dock/replays.js';
+import { initSound } from '/dock/sound.js';
 import { initHealth } from '/dock/health.js';
 import { initObsSetup } from '/dock/obs-setup.js';
 import { initBackup } from '/dock/backup.js';
@@ -25,6 +26,7 @@ if ('serviceWorker' in navigator && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(lo
 let snap = null;
 let streamHealth = null; // from the main OBS, every 2 s (server/stream-health.js); null when OBS isn't connected
 let replaysUi = null; // Replays tab (isolated: errors there never stop match control)
+let soundUi = null;   // Sound tab and the Live tab's Sound box (isolated the same way)
 
 // ------------------------------------------------------------------ socket + PIN
 const sock = new MatchSocket({
@@ -36,6 +38,7 @@ const sock = new MatchSocket({
     if (!$('loading-screen').hidden) { $('loading-screen').hidden = true; clearTimeout(loadingSlow); }
     render();
     try { replaysUi?.render(msg); } catch (err) { console.warn('replays tab:', err); }
+    try { soundUi?.snap(); } catch (err) { console.warn('sound tab:', err); }
   },
   onStatus(connected) {
     $('banner-offline').hidden = connected;
@@ -48,6 +51,8 @@ const sock = new MatchSocket({
     if (msg.type === 'stream') { streamHealth = msg.health; renderStream(); checkStreamAlert(streamHealth); }
     else if (msg.type === 'cameras') { cams.list = msg.list; cams.pictures = msg.pictures || {}; renderCameras(); }
     else if (msg.type === 'camera-pictures') { cams.pictures = msg.pictures || {}; showCameraPictures(); }
+    else if (msg.type === 'sound') { try { soundUi?.status(msg.sound); } catch (err) { console.warn('sound tab:', err); } }
+    else if (msg.type === 'sound-meters') { try { soundUi?.meters(msg.levels); } catch {} }
   },
   onAuth(msg) {
     if (msg.ok) { $('pin-screen').hidden = true; return; }
@@ -78,13 +83,14 @@ function showFrame(id, show) {
   else { try { f.contentWindow.postMessage({ type: 'refresh' }, location.origin); } catch {} } // pick up teams saved elsewhere
 }
 function setTab(tab, sub) {
-  if (!['live', 'setup', 'settings'].includes(tab)) tab = 'live';
+  if (!['live', 'sound', 'setup', 'settings'].includes(tab)) tab = 'live';
   if (sub) subTab = sub;
   if (!['general', 'replays', 'teams', 'theme'].includes(subTab)) subTab = 'general';
   document.querySelectorAll('[data-dock-tab]').forEach(b => b.classList.toggle('active', b.dataset.dockTab === tab));
   document.querySelectorAll('[data-sub-tab]').forEach(b => b.classList.toggle('active', b.dataset.subTab === subTab));
   const settings = tab === 'settings';
   $('app').hidden = tab !== 'live';
+  $('sound-app').hidden = tab !== 'sound';
   showFrame('setup-app', tab === 'setup');
   $('settings-tabs').hidden = !settings;
   $('settings-app').hidden = !(settings && subTab === 'general');
@@ -103,6 +109,7 @@ if (urlTab) {
 } else {
   try { setTab(localStorage.getItem('dock-tab') || 'live'); } catch { setTab('live'); }
 }
+try { soundUi = initSound({ sock, toast, setTab, getSnap: () => snap }); } catch (err) { console.warn('sound tab failed to start:', err); }
 let obsSetup = null, healthCheck = null;
 try { obsSetup = initObsSetup({ sock, toast, openSheet, closeSheet, onDone: () => healthCheck?.run() }); } catch (err) { console.warn('OBS setup failed to start:', err); }
 try { healthCheck = initHealth({ sock, toast, setTab, afterRun: () => obsSetup?.refreshBanner() }); } catch (err) { console.warn('health check failed to start:', err); }

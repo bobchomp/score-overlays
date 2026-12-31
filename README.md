@@ -48,6 +48,15 @@ The window shows the addresses to use, for example:
   Theme → on-screen words, "Camera swipe"). A camera added above the graphics (SRT
   Link adds new cameras at the top) is moved under them. Replays still come from the main camera. SRT Link is kept
   out of the Replay OBS, because only one OBS on a PC can use its network ports.
+- **Sound** (its own tab, and a Sound box on the Live tab under Cameras): every source with sound in OBS's Main scene,
+  with a live level meter, volume, mute and a headphones button (listen on the PC running OBS, not on the stream).
+  These are the same as OBS's Audio Mixer. Each camera has **Sound**: With picture (heard only while it's on air),
+  Always on (heard whichever camera is on air: the app puts it in an "Always-on sound" scene that sits in Main outside
+  the picture) or Off. **Delay** holds a source's sound back; "Match camera 2" lines a mic up with an SRT Link camera
+  that's about a second behind. **During replays** sets the replay sound and can lower the live sound while a replay
+  plays (a "Replay dip" gain filter, turned off again afterwards). **Warnings** (each can be turned off): no sound
+  going out for 10 seconds while live, a source clipping (hitting 0 dB), and all the live sound muted while live.
+  The Live tab's box shows what can be heard now, with mute buttons and any warning.
 - **Lower third (text)** (Live tab): shortcuts for Man of the Match, Attendance, Next home match and any player or
   manager fill in the boxes and the badge, with a preview underneath; nothing goes on air until you press Show. Save
   ones you use often (they're kept between matches and shared by every device). It hides by itself after the lower

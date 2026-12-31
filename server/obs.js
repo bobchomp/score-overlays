@@ -2,7 +2,7 @@
 // we keep retrying in the background and only OBS features (scene switching, replays) are unavailable.
 // Used twice: the main (streaming) OBS and the Replay OBS.
 import { EventEmitter } from 'node:events';
-import OBSWebSocket from 'obs-websocket-js';
+import OBSWebSocket, { EventSubscription } from 'obs-websocket-js';
 
 const RETRY_MS = 5000;
 
@@ -12,8 +12,10 @@ export class ObsLink extends EventEmitter {
    * @param {object} obsConfig  config/obs.json (main OBS only)
    * @param {string} label      shown in logs and error messages, e.g. "Main OBS"
    */
-  constructor(opts, obsConfig = {}, label = 'OBS') {
+  constructor(opts, obsConfig = {}, label = 'OBS', { meters = false } = {}) {
     super();
+    // meters: also receive every source's sound level, 20 times a second (InputVolumeMeters, for the Sound tab)
+    this.eventSubscriptions = meters ? (EventSubscription.All | EventSubscription.InputVolumeMeters) : undefined;
     this.label = label;
     this.url = opts.url || `ws://${opts.host}:${opts.port}`;
     this.password = opts.password || undefined;
@@ -58,7 +60,7 @@ export class ObsLink extends EventEmitter {
     if (this.stopped || this.status.connected || this.status.connecting) return;
     this.update({ connecting: true, url: this.url });
     try {
-      await this.obs.connect(this.url, this.password, { rpcVersion: 1 });
+      await this.obs.connect(this.url, this.password, { rpcVersion: 1, ...(this.eventSubscriptions != null ? { eventSubscriptions: this.eventSubscriptions } : {}) });
       this.update({ connected: true, connecting: false, error: null });
       console.log(`[obs] ${this.label} connected (${this.url})`);
       await this.refreshScenes();

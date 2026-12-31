@@ -45,6 +45,7 @@
     <button class="btn undo" id="btn-undo" data-act="undo" title="Undo the last change (Ctrl+Z)" disabled>⟲ Undo</button>
     <nav class="dock-tabs" role="tablist">
       <button class="dock-tab active" data-dock-tab="live" role="tab">Live</button>
+      <button class="dock-tab" data-dock-tab="sound" role="tab">Sound</button>
       <button class="dock-tab" data-dock-tab="setup" role="tab">Lineups</button>
       <button class="dock-tab" data-dock-tab="settings" role="tab">Settings</button>
     </nav>
@@ -126,6 +127,12 @@
           <button class="seg" data-camtrans="fade">Fade</button>
           <button class="seg" data-camtrans="swipe">Swipe</button>
         </div>
+      </section>
+      <!-- What can be heard now, with mute buttons and any sound warning (sound.js); the rest is on the Sound tab -->
+      <section class="card snd-card" id="snd-card">
+        <div class="snd-head"><h2>Sound</h2><button class="snd-open" data-sn="open">Open Sound tab ▸</button></div>
+        <div id="snd-sum"></div>
+        <div id="snd-sum-warn"></div>
       </section>
       <section class="card pens-card" id="pens-card" hidden>
         <h2>Penalty shootout <span class="pens-status" id="pens-status"></span></h2>
@@ -276,6 +283,38 @@
       <section class="card events-card">
         <h2>Match events <span class="muted" id="ev-count"></span></h2>
         <ul class="events" id="events"></ul>
+      </section>
+    </div>
+  </main>
+
+  <!-- ================= SOUND TAB: every source with sound in the main OBS (sound.js, server/sound.js) ================= -->
+  <main id="sound-app" hidden>
+    <div class="sn-main">
+      <div id="sn-alerts"></div>
+      <section class="card">
+        <h2>Mixer <small class="muted">· the sources OBS can hear, in camera order</small></h2>
+        <div class="sn-mix" id="sn-mix"></div>
+        <p class="hint">Volume and mute are the same as OBS's Audio Mixer (changing one changes the other). The headphones button plays a source on the headphones of the PC running OBS, not on the stream. Delay holds a source's sound back, to line it up with a camera that's behind.</p>
+      </section>
+    </div>
+    <div class="sn-side">
+      <section class="card">
+        <h2>Going out</h2>
+        <div class="sn-out">Loudest heard <div class="sn-meter" id="sn-out-bar"><i></i></div><span id="sn-out-db">silent</span></div>
+        <p class="sn-note" id="sn-out-note"></p>
+      </section>
+      <section class="card">
+        <h2>During replays</h2>
+        <label class="sn-slider">Replay sound <input type="range" id="sn-rvol" min="0" max="100" step="1" value="50"><em id="sn-rvol-val">50%</em></label>
+        <label class="sn-opt">Lower the live sound<small>while a replay plays, back up after</small><input type="checkbox" class="sn-sw" id="sn-duck"></label>
+        <label class="sn-slider" id="sn-duck-row">Live sound during a replay <input type="range" id="sn-duck-level" min="0" max="100" step="5" value="30"><em id="sn-duck-val">30%</em></label>
+      </section>
+      <section class="card">
+        <h2>Warnings</h2>
+        <label class="sn-opt">No sound going out<small>for 10 s while live</small><input type="checkbox" class="sn-sw" id="sn-w-silence"></label>
+        <label class="sn-opt">Too loud (clipping)<small>a source hitting 0 dB</small><input type="checkbox" class="sn-sw" id="sn-w-clipping"></label>
+        <label class="sn-opt">All live sound muted<small>while live</small><input type="checkbox" class="sn-sw" id="sn-w-muted"></label>
+        <p class="sn-note">Shown at the top of this tab and in the Sound box on the Live tab.</p>
       </section>
     </div>
   </main>
