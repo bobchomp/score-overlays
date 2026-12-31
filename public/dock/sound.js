@@ -23,6 +23,10 @@ export function initSound({ sock, toast, setTab, getSnap, cutTo }) {
   const holds = {};       // name → {db, at}: the peak tick holds for a moment
   let mixKey = '';
   const timers = {};
+  let dragging = false;   // a fader is held down: the mixer isn't redrawn under it
+  document.addEventListener('pointerdown', e => { if (e.target.closest?.('#sn-mix .sn-fader')) dragging = true; });
+  document.addEventListener('pointerup', () => { if (dragging) { dragging = false; setTimeout(render, 400); } });
+  document.addEventListener('pointercancel', () => { dragging = false; });
 
   const req = (msg, done) => sock.request({ type: 'sound', ...msg }).then(r => { if (r && r.ok === false) toast(r.error || 'Could not change the sound', 'error'); done?.(r); });
   const later = (key, fn, ms = 120) => { clearTimeout(timers[key]); timers[key] = setTimeout(fn, ms); };
@@ -54,7 +58,7 @@ export function initSound({ sock, toast, setTab, getSnap, cutTo }) {
     const clip = (st?.warnings || []).find(w => w.id === 'clip' && w.source === s.name);
     if (clip && extra) extra = extra.replace(/<\/div>$/, `<span class="sn-cliptag">Clipping ${clip.count}× in the last minute: turn it down a little</span></div>`);
     else if (clip) extra = `<div class="sn-extra"><span class="sn-cliptag">Clipping ${clip.count}× in the last minute: turn it down a little</span></div>`;
-    const pic = s.camera ? `<button class="sn-pic${s.onAir ? ' air' : ''}" data-sn="cut" data-name="${esc(s.name)}" title="${s.onAir ? 'On air' : `Switch to camera ${s.number}`}"><img alt=""><span class="nopic">No picture</span><span class="n">${s.number}</span></button>` : '';
+    const pic = s.camera ? `<button class="sn-pic${s.onAir ? ' air' : ''}" data-sn="cut" data-name="${esc(s.name)}" title="${s.onAir ? 'On air' : `Switch to camera ${s.number}${s.number <= 9 ? ` (key ${s.number})` : ''}`}"><img alt=""><span class="nopic">No picture</span><span class="n">${s.number}</span></button>` : '';
     return `<div class="sn-row${s.camera ? ' has-pic' : ''}${s.heard ? ' heard' : ''}${s.muted ? ' muted' : ''}${!s.heard ? ' quiet' : ''}" data-row="${esc(s.name)}">${pic}
       <div class="sn-who"><b title="${esc(s.name)}">${esc(s.name)}</b><small>${tags.join('')}${esc(sub)}</small></div>
       <div class="sn-fbox">${meter(s.name)}${fader}<div class="sn-scale"><span>-60</span><span>-40</span><span>-20</span><span>-9</span><span>0 dB</span></div></div>
@@ -75,13 +79,16 @@ export function initSound({ sock, toast, setTab, getSnap, cutTo }) {
     const sources = st?.sources || [];
     // the mixer is redrawn only when something in it changed, and never while a fader or delay box is in use
     const key = JSON.stringify([st?.connected, sources, st?.warnings?.filter(w => w.id === 'clip').map(w => [w.source, w.count]), getSnap()?.replay?.settings?.volume]);
-    const busy = document.activeElement?.closest?.('#sn-mix') && /^(INPUT)$/.test(document.activeElement.tagName);
+    const el = document.activeElement;
+    const busy = dragging || (el?.closest?.('#sn-mix') && el.tagName === 'INPUT' && el.type !== 'range'); // dragging a fader or typing a delay
     if (key !== mixKey && !busy) {
       mixKey = key;
+      const keep = el?.closest?.('#sn-mix') && el.type === 'range' ? el.dataset.name || el.dataset.sn : null; // a focused fader keeps its focus
       $('sn-mix').innerHTML = !st?.connected
         ? '<p class="sn-empty">The main OBS isn\'t connected, so its sound can\'t be shown.</p>'
         : sources.length ? sources.map(row).join('') : '<p class="sn-empty">No sources with sound in the live scene yet.</p>';
       showPictures();
+      if (keep) [...$('sn-mix').querySelectorAll('.sn-fader')].find(f => (f.dataset.name || f.dataset.sn) === keep)?.focus();
     }
     // warnings: at the top of the tab, and in the Live box
     const warns = st?.warnings || [];

@@ -918,7 +918,8 @@ document.addEventListener('keydown', e => {
     if (!$('btn-undo').disabled) $('btn-undo').click();
     return;
   }
-  if (/^[1-9]$/.test(e.key) && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && $('sheet').hidden && !$('app').hidden) {
+  const typingText = typing && !/^(range|checkbox|radio|button)$/.test(e.target.type || ''); // a fader or switch in focus still lets 1–9 work
+  if (/^[1-9]$/.test(e.key) && !typingText && !e.ctrlKey && !e.metaKey && !e.altKey && $('sheet').hidden && (!$('app').hidden || !$('sound-app').hidden)) {
     const cam = (cams.list || [])[Number(e.key) - 1];
     if (cam && cams.list.length > 1) { e.preventDefault(); cutTo(cam.name); }
   }

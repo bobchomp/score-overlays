@@ -50,7 +50,8 @@ The window shows the addresses to use, for example:
   out of the Replay OBS, because only one OBS on a PC can use its network ports.
 - **Sound** (its own tab, and a Sound box on the Live tab under Cameras): every source with sound in OBS's Main scene,
   with a live level meter, volume, mute and a headphones button (listen on the PC running OBS, not on the stream).
-  These are the same as OBS's Audio Mixer. Each camera has **Sound**: With picture (heard only while it's on air),
+  These are the same as OBS's Audio Mixer. Camera rows show the camera's picture: tap it, or press its number key
+  (as on the Live tab), to switch to it. Each camera has **Sound**: With picture (heard only while it's on air),
   Always on (heard whichever camera is on air: the app puts it in an "Always-on sound" scene that sits in Main outside
   the picture) or Off. **Delay** holds a source's sound back; "Match camera 2" lines a mic up with an SRT Link camera
   that's about a second behind. **During replays** sets the replay sound and can lower the live sound while a replay
