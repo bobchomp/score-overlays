@@ -531,7 +531,7 @@ function renderTheme() {
         <label class="cl-slider"><span>Opacity</span><input type="range" min="10" max="100" step="5" id="th-cl-op" value="${esc(th.cornerLogo.opacity)}"><b id="th-cl-op-v">${esc(th.cornerLogo.opacity)}%</b></label>
       </div>
     </div>
-    <p class="hint">The scorebug is 58 px tall, so about 58 lines the logo up with it. Always on screen once chosen. It moves aside while a replay plays (the REPLAY bug goes there) and while a full-screen board is up.</p>
+    <p class="hint">It lines up with the middle of the scorebug at any size (58 px is the scorebug's height). Always on screen once chosen. It moves aside while a replay plays (the REPLAY bug goes there) and while a full-screen board is up.</p>
     <div class="sec-title">Colours</div><div class="colors" id="th-colors"></div>
     <div class="sec-title">Fonts</div>
     <div class="grid2">

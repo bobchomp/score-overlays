@@ -305,7 +305,8 @@ body.has-full #scorebug { opacity: 0; transform: translateY(-24px); }
 /* =========================== REPLAY BUG =========================== */
 #replay-bug { top: 54px; right: 72px; }
 /* corner logo (Theme): same corner as the REPLAY bug, which takes its place while a replay plays */
-#corner-logo { top: 54px; right: 72px; opacity: 0; transition: opacity .45s ease; }
+/* centred on the scorebug's middle line (top 54px + half its 58px height), never closer than 16px to the top edge */
+#corner-logo { top: max(16px, calc(83px - var(--cl-h, 90px) / 2)); right: 72px; opacity: 0; transition: opacity .45s ease; }
 #corner-logo.show { opacity: var(--cl-op, 1); }
 #corner-logo img { height: var(--cl-h, 90px); width: auto; max-width: 480px; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(0,0,0,.35)); }
 .rb {
