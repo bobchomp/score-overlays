@@ -53,7 +53,7 @@ const cameras = new Cameras({
   transition: () => store.state.settings.camTransition || 'cut',
   wipeMs: () => replays?.settings?.stinger?.durationMs ?? 1300, // the same swipe as replays
 });
-const testVideo = new TestVideo({ obs, cameras }); // Settings: a looping video in place of the camera, for testing
+const testVideo = new TestVideo({ obs, cameras, getReplayObs: () => (replays?.settings?.enabled !== false ? replays?.replayObs : null) }); // Settings: a looping video in place of the camera, for testing
 
 // Replays are isolated: if the module can't start, graphics carry on and the dock shows why.
 let replays;
@@ -69,6 +69,7 @@ try {
   console.error('[replays] disabled:', err);
   replays = disabledReplays(err.message);
 }
+testVideo.watchReplay(replays.replayObs); // the test video goes into the Replay OBS too, so replays show it
 
 // The Sound tab: every source with sound in the main OBS, warnings, Always-on camera sound, quieter live sound in replays
 const sound = new Sound({ obs, cameras, replays: () => replays, streamLive: () => !!streamHealth.status?.stream?.active });

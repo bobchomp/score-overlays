@@ -1,7 +1,8 @@
 // Test video: for testing on a PC with no camera. A video uploaded in the dock (Settings) is looped by the main OBS
 // as a Media Source called "Test video" (or a picture, shown as an Image source of the same name). Switched on in Settings, it's a camera in the live scene (just above the
 // other cameras, so always under the graphics; listed in the dock's Cameras card) and goes on air; it's also in
-// the "Clean feed" scene, so replays use it. Switched off, the first other camera goes back on air and it's
+// the "Clean feed" scene, and on top of the Replay OBS's camera (the same file: both OBS are on this PC), so
+// replays use it whichever camera the Replay OBS records. Switched off, the first other camera goes back on air and it's
 // taken out of OBS. With or without its sound.
 // The file and the settings live in data/, so they stay on this PC. OBS must be on this PC too (it reads the file).
 import fs from 'node:fs';
@@ -38,16 +39,22 @@ export function testVideoIndex(items) {
 
 export class TestVideo extends EventEmitter {
   /** @param {{obs: import('./obs.js').ObsLink, cameras?: import('./cameras.js').Cameras, dir?: string}} o */
-  constructor({ obs, cameras = null, dir = path.join(DATA_DIR, 'test-video') }) {
+  constructor({ obs, cameras = null, getReplayObs = () => null, dir = path.join(DATA_DIR, 'test-video') }) {
     super();
     this.obs = obs;
     this.cameras = cameras; // to switch to it (and back) like any camera
+    this.getReplayObs = getReplayObs; // the Replay OBS records its own camera: the test video goes on top of it there too
     this.dir = dir;
     this.file = path.join(dir, 'settings.json');
     this.settings = { video: null, on: false, sound: false, ...readJson(this.file, {}) };
     if (this.settings.video && !fs.existsSync(this.settings.video.path)) this.settings.video = null;
     this.error = null;
     obs.on('connected', () => this.apply().catch(() => {}));
+  }
+
+  /** The Replay OBS (once replays have started): put the test video there whenever it connects. */
+  watchReplay(link) {
+    link?.on?.('connected', () => this.apply().catch(() => {}));
   }
 
   get scene() { return this.obs.config.mainScene || 'Main'; }
@@ -116,6 +123,8 @@ export class TestVideo extends EventEmitter {
       }
     } catch {}
     try { await this.obs.call('RemoveInput', { inputName: TEST_NAME }); } catch {}
+    const ro = this.replayLink();
+    if (ro) { try { await ro.call('RemoveInput', { inputName: TEST_NAME }); } catch {} }
     this.setError(null);
     this.cameras?.poll();
   }
@@ -131,12 +140,65 @@ export class TestVideo extends EventEmitter {
   /** Make OBS match the settings. Errors are kept for the dock to show (and thrown). */
   async apply({ goLive = false } = {}) {
     try {
-      await this.applyToObs(goLive);
+      const fresh = await this.applyToObs(goLive);
+      let replayFresh = false;
+      try { replayFresh = await this.applyToReplay(); } catch (err) {
+        throw new Error(`The test video couldn't go into the Replay OBS (replays will show its camera): ${err.message}`);
+      }
+      // just made in either OBS: start both from the beginning, so a replay shows what was on air
+      if ((fresh || replayFresh) && this.settings.on && fileKind(this.settings.video?.path) === 'video') {
+        for (const link of [this.obs, this.replayLink()]) {
+          if (link?.status?.connected) await link.call('TriggerMediaInputAction', { inputName: TEST_NAME, mediaAction: 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_RESTART' }).catch(() => {});
+        }
+      }
       this.setError(null);
     } catch (err) {
       this.setError(err.message);
       throw err;
     }
+  }
+
+  replayLink() {
+    const ro = this.getReplayObs?.();
+    return ro?.status?.connected ? ro : null;
+  }
+
+  /**
+   * The Replay OBS: the same file on top of everything in the scene it records, filling the picture, so its clips
+   * show the test video. Returns true if it was just made there.
+   */
+  async applyToReplay() {
+    const ro = this.replayLink();
+    if (!ro) return false;
+    const { video, on, sound } = this.settings;
+    if (!video || !on) { await ro.call('RemoveInput', { inputName: TEST_NAME }).catch(() => {}); return false; }
+    const image = fileKind(video.path) === 'image';
+    const inputKind = image ? 'image_source' : 'ffmpeg_source';
+    const settings = image ? { file: video.path, unload: false }
+      : { is_local_file: true, local_file: video.path, looping: true, restart_on_activate: false, close_when_inactive: false };
+    const p = await ro.call('GetCurrentProgramScene');
+    const sceneName = p.currentProgramSceneName || p.sceneName;
+    const had = await ro.call('GetInputSettings', { inputName: TEST_NAME }).catch(() => null);
+    if (had && had.inputKind && had.inputKind !== inputKind) await ro.call('RemoveInput', { inputName: TEST_NAME });
+    const exists = !!had && !(had.inputKind && had.inputKind !== inputKind);
+    if (exists) await ro.call('SetInputSettings', { inputName: TEST_NAME, inputSettings: settings, overlay: true });
+    else await ro.call('CreateInput', { sceneName, inputName: TEST_NAME, inputKind, inputSettings: settings, sceneItemEnabled: true });
+    let id = await ro.call('GetSceneItemId', { sceneName, sourceName: TEST_NAME }).then(r => r.sceneItemId, () => null);
+    const added = id == null;
+    if (added) id = (await ro.call('CreateSceneItem', { sceneName, sourceName: TEST_NAME, sceneItemEnabled: true })).sceneItemId;
+    if (added || !exists) {
+      const v = await ro.call('GetVideoSettings');
+      await ro.call('SetSceneItemTransform', {
+        sceneName, sceneItemId: id,
+        sceneItemTransform: { positionX: 0, positionY: 0, alignment: 5, rotation: 0, boundsType: 'OBS_BOUNDS_SCALE_INNER', boundsAlignment: 0, boundsWidth: v.baseWidth, boundsHeight: v.baseHeight },
+      });
+    }
+    const items = (await ro.call('GetSceneItemList', { sceneName })).sceneItems || [];
+    const me = items.find(it => it.sourceName === TEST_NAME);
+    if (me && me.sceneItemIndex !== items.length - 1) await ro.call('SetSceneItemIndex', { sceneName, sceneItemId: id, sceneItemIndex: items.length - 1 });
+    await ro.call('SetSceneItemEnabled', { sceneName, sceneItemId: id, sceneItemEnabled: true });
+    if (!image) await ro.call('SetInputMute', { inputName: TEST_NAME, inputMuted: !sound });
+    return !exists;
   }
 
   setError(e) {
@@ -147,12 +209,12 @@ export class TestVideo extends EventEmitter {
 
   async applyToObs(goLive) {
     const obs = this.obs;
-    if (!obs.status.connected) return;
+    if (!obs.status.connected) return false;
     const { video, on, sound } = this.settings;
     if (!video || !on) {
       // off: no "Test video" in OBS (e.g. one left hidden by an older version)
       if (await obs.call('GetInputSettings', { inputName: TEST_NAME }).then(() => true, () => false)) await this.takeOff();
-      return;
+      return false;
     }
     const names = ((await obs.call('GetSceneList')).scenes || []).map(s => s.sceneName);
     if (!names.includes(this.scene)) throw new Error(`There's no "${this.scene}" scene in OBS. Run the OBS setup first.`);
@@ -202,5 +264,6 @@ export class TestVideo extends EventEmitter {
       }
     }
     this.cameras?.poll();
+    return !exists;
   }
 }

@@ -56,6 +56,8 @@ function fakeObs() {
         case 'SetSceneItemTransform': item.transform = d.sceneItemTransform; return {};
         case 'SetInputMute': inputs[d.inputName].muted = d.inputMuted; return {};
         case 'GetVideoSettings': return { baseWidth: 1920, baseHeight: 1080 };
+        case 'GetCurrentProgramScene': return { currentProgramSceneName: Object.keys(scenes)[0] };
+        case 'TriggerMediaInputAction': (obs.restarts ||= []).push(d.inputName); return {};
       }
       return {};
     },
@@ -135,5 +137,38 @@ test('test video: upload, on (a camera, on air, under the graphics, and in the c
   await tv.remove();
   assert.ok(!fs.existsSync(file), 'remove deletes the file');
   assert.equal(tv.status().video, null);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('test video: it goes on top of the Replay OBS camera too, so replays show it (and comes out with it)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'test-video-'));
+  const obs = fakeObs();
+  const replay = fakeObs();
+  // its own scene: just the clean camera it records
+  for (const k of Object.keys(replay.scenes)) delete replay.scenes[k];
+  const rs = { Replay: [{ sourceName: 'Clean camera', sceneItemId: 1, sceneItemIndex: 0, inputKind: 'dshow_input', sceneItemEnabled: true }] };
+  const call = replay.call.bind(replay);
+  replay.call = async (type, d) => {
+    if (type === 'GetCurrentProgramScene') return { currentProgramSceneName: 'Replay' };
+    if (type === 'GetSceneList') return { scenes: [{ sceneName: 'Replay' }] };
+    return call(type, d);
+  };
+  Object.assign(replay.scenes, rs);
+  const tv = new TestVideo({ obs, dir, getReplayObs: () => replay });
+  await tv.upload(Readable.from([Buffer.from('fake video bytes')]), 'match.mp4', 16);
+  await tv.set({ on: true });
+  assert.equal(replay.inputs[TEST_NAME].kind, 'ffmpeg_source');
+  assert.equal(replay.inputs[TEST_NAME].settings.local_file, obs.inputs[TEST_NAME].settings.local_file, 'the same file');
+  assert.deepEqual(order(replay.scenes.Replay), ['Clean camera', TEST_NAME], 'on top of the camera it records');
+  assert.equal(replay.scenes.Replay.find(x => x.sourceName === TEST_NAME).sceneItemEnabled, true);
+  assert.deepEqual([obs.restarts, replay.restarts], [[TEST_NAME], [TEST_NAME]], 'both start from the beginning together');
+
+  await tv.upload(Readable.from([Buffer.from('fake png')]), 'card.png', 8);
+  assert.equal(replay.inputs[TEST_NAME].kind, 'image_source', 'a picture there too');
+  assert.deepEqual(order(replay.scenes.Replay), ['Clean camera', TEST_NAME]);
+
+  await tv.set({ on: false });
+  assert.equal(replay.inputs[TEST_NAME], undefined, 'off: out of the Replay OBS too');
+  assert.deepEqual(order(replay.scenes.Replay), ['Clean camera']);
   fs.rmSync(dir, { recursive: true, force: true });
 });
