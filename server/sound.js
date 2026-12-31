@@ -31,6 +31,7 @@ const KIND_LABELS = {
 export const MODES = ['picture', 'always', 'off'];
 export const DEFAULT_SETTINGS = {
   modes: {},                                            // camera name → 'picture' | 'always' | 'off'
+  except: {},                                           // Always-on camera → cameras that silence it while they're on air
   warnings: { silence: true, clipping: true, muted: true },
   duck: { on: false, level: 30 },                       // live sound while a replay plays, in %
 };
@@ -82,6 +83,7 @@ export class Sound extends EventEmitter {
     const saved = file ? readJson(file, {}) || {} : {};
     this.settings = {
       modes: { ...(saved.modes || {}) },
+      except: { ...(saved.except || {}) },
       warnings: { ...DEFAULT_SETTINGS.warnings, ...(saved.warnings || {}) },
       duck: { ...DEFAULT_SETTINGS.duck, ...(saved.duck || {}) },
     };
@@ -233,6 +235,9 @@ export class Sound extends EventEmitter {
   async ensureAlways() {
     const cams = new Set((this.cameras?.list || []).map(c => c.name));
     const want = [...cams].filter(n => this.settings.modes[n] === 'always');
+    // "Always on, except while camera X is on air": hidden in the Always-on scene (so silent) while one of those is on
+    const onAir = new Set((this.cameras?.list || []).filter(c => c.on).map(c => c.name));
+    const heardNow = n => !(this.settings.except[n] || []).some(x => onAir.has(x));
     const call = (t, d) => this.obs.call(t, d);
     const scenes = ((await call('GetSceneList')).scenes || []).map(s => s.sceneName);
     if (!want.length) {
@@ -242,7 +247,11 @@ export class Sound extends EventEmitter {
     if (!scenes.includes(ALWAYS_SCENE)) await call('CreateScene', { sceneName: ALWAYS_SCENE });
     const items = (await call('GetSceneItemList', { sceneName: ALWAYS_SCENE })).sceneItems || [];
     for (const it of items) if (!want.includes(it.sourceName)) await call('RemoveSceneItem', { sceneName: ALWAYS_SCENE, sceneItemId: it.sceneItemId }).catch(() => {});
-    for (const n of want) if (!items.some(it => it.sourceName === n)) await call('CreateSceneItem', { sceneName: ALWAYS_SCENE, sourceName: n, sceneItemEnabled: true }).catch(() => {});
+    for (const n of want) {
+      const it = items.find(x => x.sourceName === n);
+      if (!it) await call('CreateSceneItem', { sceneName: ALWAYS_SCENE, sourceName: n, sceneItemEnabled: heardNow(n) }).catch(() => {});
+      else if (it.sceneItemEnabled !== heardNow(n)) await call('SetSceneItemEnabled', { sceneName: ALWAYS_SCENE, sceneItemId: it.sceneItemId, sceneItemEnabled: heardNow(n) }).catch(() => {});
+    }
     // in the live scene, far outside the picture (added hidden, moved, then shown: it never flashes on screen)
     const id = await call('GetSceneItemId', { sceneName: this.scene, sourceName: ALWAYS_SCENE }).then(r => r.sceneItemId, () => null);
     if (id == null) {
@@ -319,6 +328,16 @@ export class Sound extends EventEmitter {
         this.save();
         if (m.mode === 'off') await this.obs.call('SetInputMute', { inputName: src.name, inputMuted: true });
         else if (was === 'off') await this.obs.call('SetInputMute', { inputName: src.name, inputMuted: false });
+        break;
+      }
+      case 'except': {
+        need();
+        if (!src.camera) throw new Error('Only cameras have a sound setting');
+        const cams = new Set((this.cameras?.list || []).map(c => c.name));
+        const list = [...new Set((Array.isArray(m.cameras) ? m.cameras : []).map(String))].filter(n => n !== src.name && cams.has(n));
+        this.settings.except = { ...this.settings.except, [src.name]: list };
+        if (!list.length) delete this.settings.except[src.name];
+        this.save();
         break;
       }
       case 'settings': {

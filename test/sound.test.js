@@ -61,7 +61,7 @@ function rig() {
   let playing = null;
   const replays = { settings: { names: { player: 'Replay Player' } }, get status() { return { playing }; } };
   const sound = new Sound({ obs, cameras, replays: () => replays, file: null });
-  return { obs, sound, setPlaying: p => { playing = p; } };
+  return { obs, sound, cameras, setPlaying: p => { playing = p; } };
 }
 
 test('sound: the sources with sound in the live scene, cameras first in their order, then mics, Desktop Audio, replays', async () => {
@@ -161,4 +161,20 @@ test('sound: OBS meter levels become dB for the dock, and a 0 dB peak counts as 
   assert.deepEqual(sent.Camera, [-20, -40]);
   assert.equal(sound.clips.get('Pitch mic').length, 1);
   assert.ok(sound.lastLoud > 0, 'heard sound counts as sound going out');
+});
+
+test('sound: Always on, except while chosen cameras are on air (hidden in the Always-on scene then)', async () => {
+  const { obs, sound, cameras } = rig();
+  await sound.refresh();
+  await sound.command({ op: 'mode', name: 'Pi', mode: 'always' });
+  await sound.command({ op: 'except', name: 'Pi', cameras: ['Camera', 'Pi', 'Nope'] });
+  assert.deepEqual(sound.status().settings.except.Pi, ['Camera'], 'only other cameras that exist');
+  const item = () => obs.items[ALWAYS_SCENE].find(it => it.sourceName === 'Pi');
+  assert.equal(item().sceneItemEnabled, false, 'camera 1 is on air: Pi is silent');
+  cameras.list = cameras.list.map(c => ({ ...c, on: false }));
+  await sound.refresh();
+  assert.equal(item().sceneItemEnabled, true, 'camera 1 off air: Pi is heard again');
+  await sound.command({ op: 'except', name: 'Pi', cameras: [] });
+  assert.equal(sound.status().settings.except.Pi, undefined);
+  await assert.rejects(sound.command({ op: 'except', name: 'Pitch mic', cameras: ['Camera'] }), /Only cameras/);
 });

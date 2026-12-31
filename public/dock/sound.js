@@ -49,7 +49,7 @@ export function initSound({ sock, toast, setTab, getSnap, cutTo }) {
     let extra = '';
     if (s.camera) {
       extra = `<div class="sn-extra">Sound <span class="sn-seg">${MODES.map(([m, l]) => `<button class="${s.mode === m ? 'act' : ''}" data-sn="mode" data-mode="${m}" data-name="${esc(s.name)}">${l}</button>`).join('')}</span>
-        ${syncBox(s)}${s.mode === 'always' ? `<span class="sn-note">Heard even when it isn't on screen.${s.delaySec ? ` Its sound is about ${s.delaySec} s behind the other cameras' pictures.` : ''}</span>` : ''}</div>`;
+        ${syncBox(s)}${s.mode === 'always' ? exceptBox(s) : ''}</div>`;
     } else if (!s.replay) {
       const srt = (st?.sources || []).filter(c => c.camera && c.delaySec);
       extra = `<div class="sn-extra">${s.special ? 'Plays in every scene' : 'Plays with every camera'} ${syncBox(s)}
@@ -69,6 +69,16 @@ export function initSound({ sock, toast, setTab, getSnap, cutTo }) {
       </div>${extra}</div>`;
   }
 
+  // Always on, except while chosen cameras are on air (their sound is stopped then)
+  function exceptBox(s) {
+    const except = st?.settings?.except?.[s.name] || [];
+    const others = (st?.sources || []).filter(c => c.camera && c.name !== s.name);
+    const names = others.filter(c => except.includes(c.name)).map(c => `camera ${c.number}`);
+    const note = `Heard even when it isn't on screen${names.length ? `, except while ${names.join(' or ')} is on air` : ''}.${s.delaySec ? ` Its sound is about ${s.delaySec} s behind the other cameras' pictures.` : ''}`;
+    return `${others.length ? `<span class="sn-except">Except while on air <span class="sn-seg">${others.map(c => `<button class="${except.includes(c.name) ? 'act ex' : ''}" data-sn="except" data-name="${esc(s.name)}" data-cam="${esc(c.name)}" title="${esc(c.name)}">Camera ${c.number}</button>`).join('')}</span></span>` : ''}
+      <span class="sn-note">${esc(note)}</span>`;
+  }
+
   function syncBox(s) {
     return `<label class="sn-sync">Delay <input type="number" class="sn-ms" step="10" value="${s.syncMs}" data-sn="sync" data-name="${esc(s.name)}" aria-label="Delay for ${esc(s.name)} in milliseconds"> ms</label>`;
   }
@@ -78,7 +88,7 @@ export function initSound({ sock, toast, setTab, getSnap, cutTo }) {
     if (!app || !box) return;
     const sources = st?.sources || [];
     // the mixer is redrawn only when something in it changed, and never while a fader or delay box is in use
-    const key = JSON.stringify([st?.connected, sources, st?.warnings?.filter(w => w.id === 'clip').map(w => [w.source, w.count]), getSnap()?.replay?.settings?.volume]);
+    const key = JSON.stringify([st?.connected, sources, st?.settings?.except, st?.warnings?.filter(w => w.id === 'clip').map(w => [w.source, w.count]), getSnap()?.replay?.settings?.volume]);
     const el = document.activeElement;
     const busy = dragging || (el?.closest?.('#sn-mix') && el.tagName === 'INPUT' && el.type !== 'range'); // dragging a fader or typing a delay
     if (key !== mixKey && !busy) {
@@ -151,6 +161,12 @@ export function initSound({ sock, toast, setTab, getSnap, cutTo }) {
       case 'monitor': req({ op: 'monitor', name, on: b.dataset.on === '1' }); break;
       case 'mode': req({ op: 'mode', name, mode: b.dataset.mode }); break;
       case 'match': req({ op: 'sync', name, ms: Number(b.dataset.ms) }); break;
+      case 'except': {
+        const now = st?.settings?.except?.[name] || [];
+        const cam = b.dataset.cam;
+        req({ op: 'except', name, cameras: now.includes(cam) ? now.filter(x => x !== cam) : [...now, cam] });
+        break;
+      }
       case 'open': setTab('sound'); break;
       case 'cut': if (!b.classList.contains('air')) cutTo(name); break;
       default:

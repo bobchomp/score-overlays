@@ -587,3 +587,6 @@ body { padding-bottom: 40px; }
   .sn-row.has-pic .sn-fbox { grid-column: 1 / -1; grid-row: 2; }
   .sn-row.has-pic .sn-extra { grid-column: 1 / -1; }
 }
+/* Always on, except while these cameras are on air */
+.sn-except { display: inline-flex; align-items: center; gap: 8px; }
+.sn-seg button.ex { background: #4a1416; color: #ffb3ae; }

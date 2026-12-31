@@ -53,7 +53,7 @@ The window shows the addresses to use, for example:
   These are the same as OBS's Audio Mixer. Camera rows show the camera's picture: tap it, or press its number key
   (as on the Live tab), to switch to it. Each camera has **Sound**: With picture (heard only while it's on air),
   Always on (heard whichever camera is on air: the app puts it in an "Always-on sound" scene that sits in Main outside
-  the picture) or Off. **Delay** holds a source's sound back; "Match camera 2" lines a mic up with an SRT Link camera
+  the picture; **Except while on air** picks cameras that silence it while they're on air) or Off. **Delay** holds a source's sound back; "Match camera 2" lines a mic up with an SRT Link camera
   that's about a second behind. **During replays** sets the replay sound and can lower the live sound while a replay
   plays (a "Replay dip" gain filter, turned off again afterwards). **Warnings** (each can be turned off): no sound
   going out for 10 seconds while live, a source clipping (hitting 0 dB), and all the live sound muted while live.
