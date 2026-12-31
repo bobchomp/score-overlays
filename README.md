@@ -21,6 +21,7 @@ Double-click **`start.bat`** (or the **Score Overlays** icon on the Desktop) bef
 
 1. downloads any update (if that fails, e.g. no internet, it offers to start the version you have);
 2. checks this PC and both OBS, and sets up anything missing (on a new laptop, that's everything);
+   it also deletes uploaded pictures (badges, logos, the camera swipe picture) that nothing uses any more;
 3. opens OBS and the Replay OBS, with the Replay Buffer running;
 4. opens the **Score Overlays** window, which runs the graphics.
 

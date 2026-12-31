@@ -12,7 +12,8 @@
 //  7. Opens both OBS, then the same checks as the dock's "Set up OBS…": scenes, sources, video, cameras, sound.
 //     With one camera, the main OBS shares it with the Replay OBS through its Virtual Camera (a "Clean feed"
 //     scene): OBS reads that setting when it starts, so it's written while OBS is closed.
-//  8. Opens the Score Overlays window (or, with "terminal", runs the server here)
+//  8. Deletes uploaded pictures nothing uses any more
+//  9. Opens the Score Overlays window (or, with "terminal", runs the server here)
 //
 //   node scripts/start.js [setup] [terminal] [--no-launch]
 //     setup        ask every question again (cameras, frame rate, settings you said no to)
@@ -23,11 +24,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFileSync, spawnSync } from 'node:child_process';
 import readline from 'node:readline/promises';
-import { ROOT, DATA_DIR, loadEnv, setEnvValues, loadObsConfig, readJson, writeJsonAtomic } from '../server/config.js';
+import { ROOT, DATA_DIR, CONFIG_DIR, LOGOS_DIR, loadEnv, setEnvValues, loadObsConfig, readJson, writeJsonAtomic } from '../server/config.js';
 import { ObsLink } from '../server/obs.js';
 import { createObsSetup, FPS_OPTIONS, defaultReplayFolder, SHARED_SCENE } from '../server/obs-setup.js';
 import { replayCopyFilter, removeReplaySkips, websocketPlan, iniGet, iniSet, replayProfile, pickEncoder, mainProfilePlan, applyProfileChanges, ENCODER_NAMES, readVcamScene, writeVcamScene, fixMissingClips } from './obs-files.js';
 import { keepAwake } from './keep-awake.js';
+import { deleteUnusedImages } from './unused-images.js';
 
 const WIN = process.platform === 'win32';
 const ARGS = new Set(process.argv.slice(2).map(a => a.toLowerCase()));
@@ -552,6 +554,14 @@ async function phase2(mainExe, replayExe, replaysOn, mainConfig) {
 }
 
 // ---------------------------------------------------------------- main
+/** Uploaded pictures (badges, logos, the camera swipe) that nothing uses any more are deleted. */
+function stepImages() {
+  try {
+    const gone = deleteUnusedImages({ logosDir: LOGOS_DIR, scanDirs: [DATA_DIR, CONFIG_DIR] });
+    if (gone.length) say(` - Deleted ${gone.length} unused picture${gone.length > 1 ? 's' : ''}: ${gone.join(', ')}`);
+  } catch (err) { say(` - Kept every uploaded picture (couldn't read the settings: ${err.message})`); }
+}
+
 async function main() {
   say('');
   say(' Score Overlays: checking this PC and OBS');
@@ -564,6 +574,7 @@ async function main() {
 
   loadEnv();
   await stepPin();
+  stepImages();
   const replaysOn = readJson(path.join(DATA_DIR, 'replays.json'), {})?.settings?.enabled !== false;
   let mainExe = null, replayExe = null, mainConfig = null;
 
