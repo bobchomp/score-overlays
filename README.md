@@ -59,7 +59,7 @@ The window shows the addresses to use, for example:
   plays (a "Replay dip" gain filter, turned off again afterwards). **Warnings** (each can be turned off): no sound
   going out for 10 seconds while live, a source clipping (hitting 0 dB), and all the live sound muted while live.
   The Live tab's box shows what can be heard now, with mute buttons and any warning.
-- **Adverts** (its own tab, and an Adverts box on the Live tab under Sound): sponsors' videos for before the match
+- **Adverts** (its own tab): sponsors' videos for before the match
   and half time. **＋ Add adverts…** uploads them (kept in `data/adverts` on that PC). Drag the list to change the
   order (or use the arrows), rename them, untick one to skip it, or ✕ to delete it. **Play adverts** plays the ticked
   ones in order in their own OBS scene, "Adverts" (made by the app), so they're never in the Clean feed or a replay.
@@ -67,8 +67,7 @@ The window shows the addresses to use, for example:
   you press Stop. Skip moves to the next one. Options: in and out with the camera swipe (the same picture or words as switching cameras), silence Mic/Aux and Desktop Audio while they play (unmuted again afterwards; the cameras' sound stops
   anyway, as their scene isn't on), and the advert sound level. The match graphics hide while an advert is on. A
   **sponsor tag** ("In partnership with" and the advert's name, bottom left) is off unless you turn it on; change the
-  first words in Theme → on-screen words. At half time (the clock's HT, or the HT board) the Live tab's Adverts box
-  lights up with Play adverts. Adverts never start by themselves, and no replay can start while they play.
+  first words in Theme → on-screen words. No replay can start while they play.
 - **Lower third (text)** (Live tab): shortcuts for Man of the Match, Attendance, Next home match and any player or
   manager fill in the boxes and the badge, with a preview underneath; nothing goes on air until you press Show. Save
   ones you use often (they're kept between matches and shared by every device). It hides by itself after the lower

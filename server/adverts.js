@@ -28,7 +28,6 @@ export const DEFAULT_SETTINGS = {
   quietLive: true,   // silence Mic/Aux and Desktop Audio while they play
   volume: 80,        // advert sound, %
   tag: false,        // "In partnership with <name>" on each advert
-  offerAtHt: true,   // the dock offers "Play adverts?" when HT is pressed
   muted: [],         // live mics this app muted for the adverts (put back on the next connect if the app stopped)
 };
 
@@ -71,7 +70,7 @@ export class Adverts extends EventEmitter {
     const s = this.settings;
     return {
       list: s.list.map(({ id, name, file, original, size, durationMs, on, thumb }) => ({ id, name, file: original || file, size, durationMs, on, thumb: thumb ? `/api/adverts/${id}/thumb?v=${thumb}` : null })),
-      loop: s.loop, swipe: s.swipe, quietLive: s.quietLive, volume: s.volume, tag: s.tag, offerAtHt: s.offerAtHt,
+      loop: s.loop, swipe: s.swipe, quietLive: s.quietLive, volume: s.volume, tag: s.tag,
       playing: this.playing, onAir: this.onAir, active: !!this.session, wipe: this.wipe, error: this.error,
     };
   }
@@ -159,7 +158,7 @@ export class Adverts extends EventEmitter {
   }
 
   options(o = {}) {
-    for (const k of ['loop', 'swipe', 'quietLive', 'tag', 'offerAtHt']) if (k in o) this.settings[k] = !!o[k];
+    for (const k of ['loop', 'swipe', 'quietLive', 'tag']) if (k in o) this.settings[k] = !!o[k];
     if ('volume' in o) this.settings.volume = Math.max(0, Math.min(100, Math.round(Number(o.volume) || 0)));
     this.save();
     if ('volume' in o && this.obs.status.connected) this.obs.call('SetInputVolume', { inputName: ADVERT_PLAYER, inputVolumeMul: this.settings.volume / 100 }).catch(() => {});

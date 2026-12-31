@@ -1,4 +1,4 @@
-// The Adverts tab and the Adverts box on the Live tab (server/adverts.js plays them in OBS).
+// The Adverts tab (server/adverts.js plays them in OBS).
 // The state comes with every match snapshot (snap.adverts); the buttons POST to /api/adverts.
 // Uploads: the dock reads each video first (its length, and a picture from it for the list), then sends it.
 import { esc } from '/shared/socket.js';
@@ -33,7 +33,6 @@ function readVideo(file) {
 
 export function initAdverts({ sock, toast, setTab, ask, getPin }) {
   let ad = null;          // snap.adverts
-  let halfTime = false;   // the clock is at HT, or the HT board is up
   let listKey = '';
   let uploading = false;
   const pics = new Map(); // thumb URL → blob URL (fetched with the PIN, so it works over remote access too)
@@ -115,16 +114,6 @@ export function initAdverts({ sock, toast, setTab, ask, getPin }) {
     const tp = first ? thumbOf(first.id) : '';
     $('ad-tag-pic').style.backgroundImage = tp ? `url("${tp}")` : '';
     $('ad-tag-prev').classList.toggle('off', !ad.tag);
-    // the Live tab's box
-    const ht = !!(halfTime && ad.offerAtHt && !ad.active && on.length);
-    $('ad-box').classList.toggle('ht', ht);
-    $('ad-box-body').innerHTML = ad.active
-      ? `<div class="row3">${thumbOf(p?.id) ? `<img src="${esc(thumbOf(p.id))}" alt="">` : '<span class="ad-nopic sm"></span>'}<div><b>${esc(p?.name || 'Starting…')}</b>
-          <span class="muted ad-box-left" id="ad-box-left"></span><div class="ad-prog sm"><i id="ad-box-prog"></i></div></div></div>
-        <div class="bt"><button class="btn" data-ad="skip">⏭ Skip</button><button class="btn danger" data-ad="stop">■ Stop</button></div>`
-      : on.length
-        ? `${ht ? '<p class="ad-ht">Half time: play the adverts?</p>' : ''}<div class="bt one"><button class="btn ok${ht ? ' big' : ''}" data-ad="play">▶ Play adverts <small>(${on.length} · ${clock(total)}${ad.loop ? ' · loop' : ''})</small></button></div>`
-        : '<p class="snd-empty">No adverts yet: add them on the Adverts tab.</p>';
     tick();
   }
 
@@ -133,11 +122,9 @@ export function initAdverts({ sock, toast, setTab, ask, getPin }) {
     const p = ad?.playing;
     const inMs = p ? sock.now() - p.startedAt : 0;
     const pct = p?.durationMs ? Math.min(100, (100 * inMs) / p.durationMs) : 0;
-    for (const id of ['ad-prog', 'ad-box-prog']) { const el = $(id); if (el) el.style.width = `${pct}%`; }
+    $('ad-prog').style.width = `${pct}%`;
     $('ad-t-in').textContent = p ? clock(inMs) : '';
     $('ad-t-left').textContent = p?.durationMs ? `-${clock(p.durationMs - inMs)}` : '';
-    const left = $('ad-box-left');
-    if (left && p) left.textContent = ` · ${p.durationMs ? `${clock(p.durationMs - inMs)} left · ` : ''}${p.index} of ${p.total}`;
   }
   setInterval(() => { if (ad?.playing) tick(); }, 250);
 
@@ -145,7 +132,6 @@ export function initAdverts({ sock, toast, setTab, ask, getPin }) {
   async function onClick(e) {
     const b = e.target.closest('[data-ad], [data-ad-loop], [data-ad-move], [data-ad-del]');
     if (!b || b.disabled) return;
-    if (b.dataset.ad === 'open') return setTab('adverts');
     if (b.dataset.ad) return post({ op: b.dataset.ad });
     if (b.dataset.adLoop) return post({ op: 'options', options: { loop: b.dataset.adLoop === '1' } });
     if (b.dataset.adMove) {
@@ -167,10 +153,8 @@ export function initAdverts({ sock, toast, setTab, ask, getPin }) {
     else if (el.dataset.adOpt) post({ op: 'options', options: { [el.dataset.adOpt]: el.checked } });
     else if (el.id === 'ad-volume') post({ op: 'options', options: { volume: Number(el.value) } });
   }
-  for (const root of [$('ads-app'), $('ad-box')]) {
-    root.addEventListener('click', onClick);
-    root.addEventListener('change', onChange);
-  }
+  $('ads-app').addEventListener('click', onClick);
+  $('ads-app').addEventListener('change', onChange);
   $('ad-volume').addEventListener('input', e => { $('ad-volume-val').textContent = `${e.target.value}%`; });
   $('ad-list').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.adName) e.target.blur(); });
 
@@ -245,8 +229,6 @@ export function initAdverts({ sock, toast, setTab, ask, getPin }) {
   return {
     render(snap) {
       ad = snap?.adverts || null;
-      const board = snap?.state?.graphics?.board;
-      halfTime = snap?.state?.clock?.period === 'HT' || !!(board?.visible && board.kind === 'HT');
       draw();
     },
   };
