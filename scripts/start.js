@@ -3,6 +3,9 @@
 // there, so it just ticks through. It only asks questions when something is missing or different.
 //
 //  1. A PIN for the dock (.env)
+//     Match-day checks (Windows): on the charger (and the power plan on full performance until the app closes),
+//     Windows Update's active hours and a restart it's waiting for, apps that compete for the upload or webcam,
+//     cable or Wi-Fi signal, and the upload speed (which sets the stream bitrate in step 4)
 //  2. OBS Studio installed (installs it with winget if not)
 //  3. Both OBS: WebSocket server on, with the port and password in .env; no first-run wizard
 //  4. The main OBS: stream encoder and bitrate, full-match recording, sound (asks before changing)
@@ -27,9 +30,13 @@ import readline from 'node:readline/promises';
 import { ROOT, DATA_DIR, CONFIG_DIR, LOGOS_DIR, loadEnv, setEnvValues, loadObsConfig, readJson, writeJsonAtomic } from '../server/config.js';
 import { ObsLink } from '../server/obs.js';
 import { createObsSetup, FPS_OPTIONS, defaultReplayFolder, SHARED_SCENE } from '../server/obs-setup.js';
-import { replayCopyFilter, removeReplaySkips, websocketPlan, iniGet, iniSet, replayProfile, pickEncoder, mainProfilePlan, applyProfileChanges, ENCODER_NAMES, readVcamScene, writeVcamScene, fixMissingClips } from './obs-files.js';
+import { replayCopyFilter, removeReplaySkips, websocketPlan, iniGet, iniSet, replayProfile, pickEncoder, mainProfilePlan, applyProfileChanges, ENCODER_NAMES, STREAM_BITRATE, readVcamScene, writeVcamScene, fixMissingClips } from './obs-files.js';
 import { REPLAY_SCENE, REPLAY_PLAYER } from '../server/replays.js';
 import { keepAwake } from './keep-awake.js';
+import {
+  powerStatus, boostPower, restorePower, restartPending, readActiveHours, activeHoursCover, setActiveHours, ACTIVE_HOURS,
+  runningCompeting, closeApp, wiredUp, wlanStatus, signalRating, measureUpload, bitrateFor, mbps,
+} from './match-day.js';
 import { deleteUnusedImages } from './unused-images.js';
 
 const WIN = process.platform === 'win32';
@@ -50,6 +57,7 @@ const say = (s = '') => { console.log(s); logLine(s); };
 const ok = s => say(` \u2713 ${s}`);
 const fixed = s => say(` + ${s}`);
 const bad = s => { problems++; say(` \u2717 ${s}`); };
+const warn = s => say(` ! ${s}`); // worth knowing, but not stopping for
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fixes = 0;
 let problems = 0;
@@ -337,21 +345,28 @@ function detectEncoder() {
 }
 
 /** The main OBS's stream, recording and sound settings: shows what's different and asks before changing it. */
-async function stepMainProfile(configDir, exe, enc) {
+async function stepMainProfile(configDir, exe, enc, speed = null) {
   const file = profileFile(configDir);
   const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   const folder = path.join(defaultReplayFolder(), 'Full matches');
   const mem = readJson(SETUP_FILE, {}) || {};
-  const full = mainProfilePlan(text, { encoder: enc.encoder, hq: enc.hq, folder }, ASK_ALL ? {} : mem.declinedProfile || {});
+  const bitrate = speed?.bitrate ?? null;
+  const bitrateNote = speed && bitrate < STREAM_BITRATE ? ` (for today's ${mbps(speed.upload)} Mbps upload)` : '';
+  const full = mainProfilePlan(text, { encoder: enc.encoder, hq: enc.hq, folder, bitrate, bitrateNote }, ASK_ALL ? {} : mem.declinedProfile || {});
   const what = `stream ${ENCODER_NAMES[enc.encoder]}, recording ${enc.hq ? 'high quality' : 'same as stream'}`;
-  if (full.advanced) { ok('Main OBS: Advanced output mode, so its stream and recording settings are left as they are'); return; }
+  if (full.advanced) {
+    ok('Main OBS: Advanced output mode, so its stream and recording settings are left as they are');
+    if (bitrate && bitrate < STREAM_BITRATE) warn(`Set the stream bitrate to ${bitrate} kbps or less for today's upload (OBS: Settings → Output → Streaming)`);
+    return;
+  }
   if (!full.changes.length) { ok(`Main OBS: stream and recording settings (${what})`); return; }
   say(` Main OBS: recommended stream, recording and sound settings for this laptop${enc.gpu ? ` (${enc.gpu})` : ''}:`);
   for (const c of full.changes) say(`     ${c.label}: ${c.from} -> ${c.to}`);
   const yes = !(await ask('Make these changes? (Y/n)', 'Y')).toLowerCase().startsWith('n');
   if (!yes) {
     const declined = { ...(mem.declinedProfile || {}) };
-    for (const c of full.changes) declined[c.key] = c.value;
+    // a bitrate for one day's upload speed isn't a lasting choice: asked again next time
+    for (const c of full.changes) if (c.key !== 'SimpleOutput.VBitrate' || !bitrateNote) declined[c.key] = c.value;
     try { writeJsonAtomic(SETUP_FILE, { ...(readJson(SETUP_FILE, {}) || {}), declinedProfile: declined }); } catch {}
     say('   Left as they are (not asked again; "start.bat setup" asks again).');
     return;
@@ -361,6 +376,101 @@ async function stepMainProfile(configDir, exe, enc) {
   fs.mkdirSync(folder, { recursive: true });
   fs.writeFileSync(file, applyProfileChanges(text, full.changes));
   fixed(`Main OBS: ${full.changes.length} setting${full.changes.length > 1 ? 's' : ''} changed (${what})`); fixes++;
+}
+
+// ---------------------------------------------------------------- match-day checks
+const errText = err => String(err?.message || err).split(/\r?\n/)[0];
+
+/** Wait for check() to come true (checked every 2 s), or for Enter. True if it came true. */
+async function waitUntil(q, check) {
+  const ac = new AbortController();
+  const timer = setInterval(() => { try { if (check()) ac.abort(); } catch {} }, 2000);
+  try {
+    await rl.question(`   ${q}: `, { signal: ac.signal });
+    logLine(`   ${q}: (Enter)`);
+    return false;
+  } catch (err) {
+    if (!ac.signal.aborted) throw err;
+    say('');
+    return true;
+  } finally { clearInterval(timer); }
+}
+
+/** On the charger (Windows slows a laptop on battery), and full performance while the app is open. */
+async function stepPower() {
+  let p;
+  try { p = powerStatus(); } catch { return; }
+  if (p.battery && !p.plugged) {
+    warn(`On battery${p.percent != null ? ` (${p.percent}%)` : ''}: Windows slows the laptop down on battery, and the stream drops frames.`);
+    const plugged = await waitUntil('Plug in the charger (this carries on by itself), or press Enter to carry on without it', () => powerStatus().plugged);
+    if (plugged) ok('On the charger'); else warn('Carrying on, on battery');
+  } else if (p.battery) ok(`On the charger${p.percent != null ? ` (${p.percent}%)` : ''}`);
+  try { ok(boostPower().text); } catch (err) { warn(`Couldn't turn the power plan up (${errText(err)})`); }
+}
+
+/** No Windows Update restarts during the day (active hours), and a restart it's waiting for. */
+async function stepUpdates() {
+  const h = ACTIVE_HOURS;
+  const hours = `between ${h.start}am and ${h.end - 12}pm`;
+  const mem = readJson(SETUP_FILE, {}) || {};
+  if (activeHoursCover(readActiveHours())) ok(`Windows Update: no restarts ${hours}`);
+  else if (mem.declinedActiveHours && !ASK_ALL) say(' - Windows Update: active hours left as they are (you said no; "start.bat setup" asks again)');
+  else {
+    warn('Windows Update could restart the laptop by itself in the middle of a match.');
+    if ((await ask(`Stop it restarting ${hours} (Windows asks for permission)? (Y/n)`, 'Y')).toLowerCase().startsWith('n')) {
+      try { writeJsonAtomic(SETUP_FILE, { ...(readJson(SETUP_FILE, {}) || {}), declinedActiveHours: true }); } catch {}
+      say('   Left as it is.');
+    } else {
+      let done = false;
+      try { done = setActiveHours(); } catch {}
+      if (done) { fixed(`Windows Update: no restarts ${hours} (its active hours)`); fixes++; }
+      else bad('Windows Update: active hours not set. Set them in Settings → Windows Update → Advanced options → Active hours.');
+    }
+  }
+  if (restartPending()) warn('Windows is waiting to restart to finish an update. If there\'s time before the match, restart the laptop (Start → Power → Update and restart).');
+}
+
+/** Apps that use the upload (file syncing, calls, game downloads) or can take the webcam: offer to close them. */
+async function stepApps() {
+  const apps = runningCompeting();
+  if (!apps.length) { ok('No apps competing with the stream for the upload or the webcam'); return; }
+  warn('These are open and compete with the stream:');
+  for (const a of apps) say(`     ${a.name}: ${a.why}`);
+  if ((await ask('Close them now? (Y/n)', 'Y')).toLowerCase().startsWith('n')) { say('   Left open.'); return; }
+  for (const a of apps) closeApp(a);
+  await sleep(2000);
+  const left = runningCompeting().filter(a => apps.some(b => b.name === a.name));
+  const closed = apps.filter(a => !left.some(b => b.name === a.name));
+  if (closed.length) { fixed(`Closed ${closed.map(a => a.name).join(', ')}`); fixes++; }
+  if (left.length) warn(`Still open: ${left.map(a => a.name).join(', ')}. Close ${left.length > 1 ? 'them' : 'it'} by hand (right-click the icon by the clock → Quit).`);
+}
+
+/** Cable or Wi-Fi (and its signal), then the upload speed and the stream bitrate that fits it. */
+async function stepNetwork() {
+  if (wiredUp()) ok('Connected by cable');
+  else {
+    const w = wlanStatus();
+    if (w.connected) {
+      const rating = signalRating(w.signal);
+      const text = `Wi-Fi "${w.ssid}"${w.signal != null ? `: signal ${w.signal}%` : ''}`;
+      if (rating === 'good' || rating === 'unknown') ok(text);
+      else (rating === 'weak' ? warn : bad)(`${text}, ${rating}. Move the laptop nearer the router or phone hotspot, or use a cable, if you can.`);
+    }
+  }
+  say(' Testing the upload speed (about 10 seconds)…');
+  try {
+    const r = await measureUpload();
+    if (!r.kbps) throw new Error('nothing got through');
+    const bitrate = bitrateFor(r.kbps, STREAM_BITRATE);
+    const text = `Upload ${mbps(r.kbps)} Mbps`;
+    if (bitrate >= STREAM_BITRATE) ok(`${text}: enough for the full ${STREAM_BITRATE} kbps stream`);
+    else if (bitrate >= 2500) warn(`${text}: stream at ${bitrate} kbps, not ${STREAM_BITRATE}`);
+    else bad(`${text}: slow for a stream (${bitrate} kbps will look soft). A cable, a better spot for the hotspot, or fewer other devices on it helps.`);
+    return { upload: r.kbps, bitrate };
+  } catch (err) {
+    bad(`Couldn't test the upload speed: is the internet connected? (${errText(err)})`);
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------- phase 2: scenes and sources
@@ -576,11 +686,16 @@ async function main() {
   await stepPin();
   stepImages();
   const replaysOn = readJson(path.join(DATA_DIR, 'replays.json'), {})?.settings?.enabled !== false;
-  let mainExe = null, replayExe = null, mainConfig = null;
+  let mainExe = null, replayExe = null, mainConfig = null, speed = null;
 
   if (!WIN) {
     say(' (Not Windows: skipping the install and OBS file steps; checking scenes and sources only.)');
   } else {
+    // match-day checks: charger, Windows Update, apps competing with the stream, the connection and its upload
+    await stepPower();
+    await stepUpdates();
+    await stepApps();
+    speed = await stepNetwork();
     const mainDir = await stepInstall();
     if (mainDir) await stepObsUpdate(mainDir);
     if (mainDir) {
@@ -590,7 +705,7 @@ async function main() {
       mainConfig = path.join(appdata, 'obs-studio');
       await stepWebsocket({ what: 'Main OBS', configDir: mainConfig, exe: mainExe, portKey: 'OBS_PORT', passwordKey: 'OBS_PASSWORD', defaultPort: 4455 });
       if (!isRunning(mainExe)) skipWizard(mainConfig);
-      await stepMainProfile(mainConfig, mainExe, enc);
+      await stepMainProfile(mainConfig, mainExe, enc, speed);
       if (sharedCamera() && !isRunning(mainExe)) stepVcam(mainConfig);
       stepPlaceholder(mainConfig, mainExe);
 
@@ -637,6 +752,7 @@ async function main() {
     keepAwake();
     say(' Starting the score server in this window (close it to stop)...');
     const r = spawnSync(process.execPath, [path.join(ROOT, 'server', 'index.js')], { cwd: ROOT, stdio: 'inherit' });
+    restorePower();
     process.exit(r.status ?? 0);
   }
   say(' Opening the Score Overlays window...');

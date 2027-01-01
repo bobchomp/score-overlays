@@ -123,10 +123,11 @@ export function pickEncoder(gpuNames = []) {
 /**
  * The main OBS's stream, recording and sound settings (Simple output mode). Returns each setting that differs
  * from the recommended one; declined: { 'Section.Key': value } the person said no to before (not asked again).
+ * bitrate: the stream bitrate to use (the upload speed test's, at most STREAM_BITRATE); null leaves it alone.
  * Advanced output mode is left alone: those settings were chosen by hand.
  * @returns {{ advanced: boolean, changes: {key: string, label: string, from: string, to: string, set: [string,string,string][]}[] }}
  */
-export function mainProfilePlan(text, { encoder, hq, folder }, declined = {}) {
+export function mainProfilePlan(text, { encoder, hq, folder, bitrate = STREAM_BITRATE, bitrateNote = '' }, declined = {}) {
   if ((iniGet(text, 'Output', 'Mode') || 'Simple') === 'Advanced') return { advanced: true, changes: [] };
   const get = (sec, key, def) => iniGet(text, sec, key) ?? def;
   const changes = [];
@@ -137,8 +138,11 @@ export function mainProfilePlan(text, { encoder, hq, folder }, declined = {}) {
   const encName = e => ENCODER_NAMES[e] || e;
   want('SimpleOutput.StreamEncoder', 'Stream encoder', get('SimpleOutput', 'StreamEncoder', 'x264'), encoder,
     [['SimpleOutput', 'StreamEncoder', encoder]], encName);
-  want('SimpleOutput.VBitrate', 'Stream bitrate', get('SimpleOutput', 'VBitrate', '2500'), STREAM_BITRATE,
-    [['SimpleOutput', 'VBitrate', String(STREAM_BITRATE)]], v => `${v} kbps`);
+  // bitrate: what today's upload speed allows (null: not known, so left as it is)
+  if (bitrate != null) {
+    want('SimpleOutput.VBitrate', `Stream bitrate${bitrateNote}`, get('SimpleOutput', 'VBitrate', '2500'), bitrate,
+      [['SimpleOutput', 'VBitrate', String(bitrate)]], v => `${v} kbps`);
+  }
   const recQ = hq ? 'HQ' : 'Stream';
   const recNames = { Stream: 'Same as stream', HQ: 'High quality', Small: 'High quality, medium file size', Lossless: 'Lossless' };
   const recSet = [['SimpleOutput', 'RecQuality', recQ]];

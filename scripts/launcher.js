@@ -15,6 +15,7 @@ import crypto from 'node:crypto';
 import { spawn, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { keepAwake } from './keep-awake.js';
+import { restorePower } from './match-day.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = new Set(process.argv.slice(2));
@@ -131,9 +132,11 @@ function stopServer() {
   });
 }
 
-async function quit() {
+async function quit({ handover = false } = {}) {
   if (quitting) return;
   quitting = true;
+  // the power plan start.bat turned up goes back as it was (not when a newer window takes over: it's still needed)
+  if (!handover) restorePower();
   push('Stopping...', 'Cyan');
   try { updater?.kill(); } catch {}
   await stopServer();
@@ -388,7 +391,7 @@ const app = http.createServer((req, res) => {
       const dock = `http://localhost:${serverPort()}/dock`;
       if (WIN) spawn('cmd.exe', ['/c', 'start', '""', dock], { windowsHide: true, detached: true, stdio: 'ignore' }).unref();
     } else if (act === 'exit') exitAll();
-    else if (act === 'handover') quit(); // a newer Score Overlays window is starting
+    else if (act === 'handover') quit({ handover: true }); // a newer Score Overlays window is starting
     return;
   }
   res.writeHead(404); res.end();
