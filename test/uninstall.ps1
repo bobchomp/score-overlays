@@ -35,7 +35,7 @@ function Build {
 }
 function Run([string]$pick, [string]$confirm) {
   & powershell -NoProfile -ExecutionPolicy Bypass -File "$repo\scripts\uninstall.ps1" -Root $app -HomeDir "$work\home" `
-    -DesktopDir "$work\desk" -AppDataDir "$work\appdata" -Pick $pick -Confirm $confirm -NoExport -NoPrograms -NoPause
+    -DesktopDir "$work\desk" -AppDataDir "$work\appdata" -Pick $pick -Confirm $confirm -NoExport -NoPrograms -NoPause | Out-Host
   return $LASTEXITCODE
 }
 
