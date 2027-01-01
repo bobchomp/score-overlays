@@ -9,7 +9,8 @@
 #   6. installs or updates cloudflared if a remote-access tunnel token is set in .env
 # Written for Windows PowerShell 5.1 (built into Windows 10/11). ASCII only on purpose.
 # -Folder <path> updates a different copy (used by the automated Windows test).
-param([string]$Folder = '')
+# -AppOnly (update.bat): just the app, steps 2-5; cloudflared is left as it is.
+param([string]$Folder = '', [switch]$AppOnly)
 
 $ErrorActionPreference = 'Continue'   # we check every git/npm exit code ourselves
 $bar = Join-Path $PSScriptRoot 'progress.ps1'
@@ -181,7 +182,7 @@ if ($needInstall) {
 # ---- 6. remote access: install (or upgrade) cloudflared when a tunnel token is in .env -----
 Set-Bar 18 'Checking cloudflared'
 $envFile = Join-Path $root '.env'
-$wantTunnel = (Test-Path $envFile) -and ((Get-Content $envFile) -match '^\s*CLOUDFLARE_TUNNEL_TOKEN\s*=\s*\S')
+$wantTunnel = (-not $AppOnly) -and (Test-Path $envFile) -and ((Get-Content $envFile) -match '^\s*CLOUDFLARE_TUNNEL_TOKEN\s*=\s*\S')
 if ($wantTunnel) {
   $haveCf = (Get-Command cloudflared -ErrorAction SilentlyContinue) -or
     (Test-Path 'C:\Program Files (x86)\cloudflared\cloudflared.exe') -or (Test-Path 'C:\Program Files\cloudflared\cloudflared.exe')
@@ -210,6 +211,7 @@ if ($wantTunnel) {
 }
 
 Say ''
-Say 'Update complete. The overlay and dock reload themselves once the server is running.' 'Green'
+if ($AppOnly) { Say 'Update complete. Start the app with start.bat as usual.' 'Green' }
+else { Say 'Update complete. The overlay and dock reload themselves once the server is running.' 'Green' }
 Set-Bar 20 'Updated'
 exit 0

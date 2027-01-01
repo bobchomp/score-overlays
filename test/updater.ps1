@@ -56,6 +56,10 @@ Check (Test-Path "$app\.env") '.env untouched'
 & powershell -NoProfile -ExecutionPolicy Bypass -File "$repo\scripts\update.ps1" -Folder $app
 Check ($LASTEXITCODE -eq 0) 'second run (already up to date) exits successfully'
 
+# update.bat's app-only run: the same update, without the cloudflared step.
+& powershell -NoProfile -ExecutionPolicy Bypass -File "$repo\scripts\update.ps1" -Folder $app -AppOnly
+Check ($LASTEXITCODE -eq 0) 'app-only update (update.bat) exits successfully'
+
 # GitHub's history rewritten (same files, new commits): the copy switches over and keeps its old commits.
 $tree = (& git --git-dir "$work\remote.git" rev-parse "$head^{tree}").Trim()
 $rewritten = (& git --git-dir "$work\remote.git" -c user.name=t -c user.email=t@example.com commit-tree $tree -m 'Rewritten history').Trim()

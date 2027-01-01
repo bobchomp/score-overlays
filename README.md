@@ -43,6 +43,9 @@ Double-click **`start.bat`** (or the **Score Overlays** icon on the Desktop) bef
 Anything it couldn't sort out (✗) or thinks you should know (!) also shows at the top of the dock's pre-match
 check, for 12 hours, as its window is gone by then.
 
+To update the app without starting it (or checking anything else), double-click **`update.bat`**: it downloads the
+latest version (after the same settings backup) and installs anything new it needs, then stops.
+
 It only asks questions when something is missing or different, so on a normal match day it ticks through by
 itself. To go through every question again (e.g. to change camera or frame rate), run `start.bat setup`.
 
