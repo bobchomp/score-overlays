@@ -1,10 +1,20 @@
 # start.bat's progress bar for its PowerShell steps (tools.ps1, update.ps1). The same bar as scripts/progress.js:
 # one line pinned to the bottom of the window, e.g.  Progress: [ 12%] [#####..........] Updating Score Overlays
-# Only in Windows Terminal (the old console window would print the codes as text), never in the Score Overlays
-# window (SCORE_LAUNCHER) or when the output goes to a file. ASCII only on purpose.
+# Windows 10 version 1809 or later (older consoles would print the codes as text), in Windows Terminal or the old
+# console window: the console's handling of the codes is switched on here. Never in the Score Overlays window
+# (SCORE_LAUNCHER) or when the output goes to a file. ASCII only on purpose.
 
-$script:BarOn = [bool]$env:WT_SESSION -and $env:SCORE_LAUNCHER -ne '1' -and -not $env:NO_PROGRESS
+$script:BarOn = $env:SCORE_LAUNCHER -ne '1' -and -not $env:NO_PROGRESS -and [Environment]::OSVersion.Version.Build -ge 17763
 try { if ([Console]::IsOutputRedirected) { $script:BarOn = $false } } catch { $script:BarOn = $false }
+if ($script:BarOn) {
+  try {
+    # ENABLE_VIRTUAL_TERMINAL_PROCESSING (4) on this window's output
+    Add-Type -Namespace SOBar -Name Con -MemberDefinition '[DllImport("kernel32.dll")] public static extern IntPtr GetStdHandle(int n); [DllImport("kernel32.dll")] public static extern bool GetConsoleMode(IntPtr h, out uint m); [DllImport("kernel32.dll")] public static extern bool SetConsoleMode(IntPtr h, uint m);'
+    $h = [SOBar.Con]::GetStdHandle(-11)
+    $mode = [uint32]0
+    if (-not [SOBar.Con]::GetConsoleMode($h, [ref]$mode) -or -not [SOBar.Con]::SetConsoleMode($h, ($mode -bor 4))) { $script:BarOn = $false }
+  } catch { $script:BarOn = $false }
+}
 $script:BarReady = $false
 $script:BarPct = 0
 $script:BarRows = 0

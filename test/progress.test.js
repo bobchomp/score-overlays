@@ -1,7 +1,7 @@
 // start.bat's progress bar along the bottom of the window.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { barLine, createProgress } from '../scripts/progress.js';
+import { barLine, createProgress, canDraw } from '../scripts/progress.js';
 
 test('the bar line: percentage, filled part and what is happening, never wider than the window', () => {
   const { plain } = barLine(50, 'Checking OBS', 80);
@@ -24,4 +24,12 @@ test('pinned to the bottom row only in a real terminal, moves forward only, and 
   createProgress({ ...out, isTTY: false }, { WT_SESSION: 'test' }).set(50, 'x');
   createProgress(out, { WT_SESSION: 'test', SCORE_LAUNCHER: '1' }).set(50, 'x');
   assert.equal(buf, '', 'nothing when the output is a file or the Score Overlays window');
+});
+
+test('drawn on Windows 10 1809 or later, even without Windows Terminal\'s marker (a double-clicked .bat)', () => {
+  assert.equal(canDraw({}, 'win32', '10.0.22631'), true, 'Windows 11');
+  assert.equal(canDraw({}, 'win32', '10.0.17134'), false, 'Windows 10 1803');
+  assert.equal(canDraw({ WT_SESSION: 'x' }, 'win32', '10.0.17134'), true);
+  assert.equal(canDraw({ SCORE_LAUNCHER: '1' }, 'win32', '10.0.22631'), false, 'not in the Score Overlays window');
+  assert.equal(canDraw({}, 'linux', '6.1'), true);
 });

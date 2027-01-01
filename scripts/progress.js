@@ -2,9 +2,22 @@
 //   Progress: [ 59%] [##################...........] Checking OBS
 // (the bottom line is kept out of the scrolling area, the way apt does it). The same percentage shows on the
 // Windows Terminal tab and taskbar icon. The two PowerShell steps before this (scripts/progress.ps1) draw the
-// first part of the same bar. Only in Windows Terminal (or a terminal elsewhere): the old console window would
-// print the codes as text.
+// first part of the same bar. Not on Windows older than 10 version 1809, which would print the codes as text.
+import os from 'node:os';
+
 const ESC = '\x1b';
+
+/**
+ * Can this window draw the bar? Windows' console understands these codes from Windows 10 version 1809 (build 17763),
+ * in Windows Terminal and the old console window alike (Node switches them on). WT_SESSION isn't enough on its own:
+ * Windows Terminal doesn't set it when a double-clicked .bat is handed to it.
+ */
+export function canDraw(env = process.env, platform = process.platform, release = os.release()) {
+  if (env.SCORE_LAUNCHER === '1' || env.NO_PROGRESS) return false;
+  if (platform !== 'win32') return true;
+  if (env.WT_SESSION) return true;
+  return Number(String(release).split('.')[2]) >= 17763;
+}
 
 export function barLine(pct, label, cols) {
   const p = Math.max(0, Math.min(100, Math.round(pct)));
@@ -19,7 +32,7 @@ export function barLine(pct, label, cols) {
 }
 
 export function createProgress(out = process.stdout, env = process.env) {
-  const on = !!out.isTTY && (process.platform !== 'win32' || !!env.WT_SESSION) && env.SCORE_LAUNCHER !== '1' && !env.NO_PROGRESS;
+  const on = !!out.isTTY && canDraw(env);
   let pct = 0, label = '', ready = false, rows = 0;
   const region = n => `${ESC}7${ESC}[1;${n - 1}r${ESC}8`;
 
