@@ -38,7 +38,7 @@ import { keepAwake } from './keep-awake.js';
 import { createProgress } from './progress.js';
 import {
   powerStatus, boostPower, restorePower, restartPending, readActiveHours, activeHoursCover, setActiveHours, ACTIVE_HOURS,
-  runningCompeting, pickApps, closeApp, wiredUp, wlanStatus, signalRating, measureUpload, bitrateFor, mbps,
+  runningCompeting, pickApps, pickNumbers, closeApp, wiredUp, wlanStatus, signalRating, measureUpload, bitrateFor, mbps,
 } from './match-day.js';
 import { deleteUnusedImages } from './unused-images.js';
 
@@ -386,21 +386,31 @@ async function stepMainProfile(configDir, exe, enc, speed = null) {
   }
   if (!full.changes.length) { ok(`Main OBS: stream and recording settings (${what})`); return; }
   say(` Main OBS: recommended stream, recording and sound settings for this laptop${enc.gpu ? ` (${enc.gpu})` : ''}:`);
-  for (const c of full.changes) say(`     ${c.label}: ${c.from} -> ${c.to}`);
-  const yes = !(await ask('Make these changes? (Y/n)', 'Y')).toLowerCase().startsWith('n');
-  if (!yes) {
+  const many = full.changes.length > 1;
+  full.changes.forEach((c, i) => say(`     ${many ? `${i + 1}. ` : ''}${c.label}: ${c.from} -> ${c.to}`));
+  let pick;
+  if (!many) pick = (await ask('Make this change? (Y/n)', 'Y')).toLowerCase().startsWith('n') ? [] : [0];
+  else {
+    // all, none, or just some (e.g. keep your own recording folder)
+    while (!(pick = pickNumbers(await ask('Change which? Enter for all, n for none, or the numbers (e.g. 1 3)', ''), full.changes.length))) {
+      say(`   Type numbers from 1 to ${full.changes.length}, separated by spaces.`);
+    }
+  }
+  const chosen = pick.map(i => full.changes[i]);
+  const left = full.changes.filter(c => !chosen.includes(c));
+  if (left.length) {
     const declined = { ...(mem.declinedProfile || {}) };
     // a bitrate for one day's upload speed isn't a lasting choice: asked again next time
-    for (const c of full.changes) if (c.key !== 'SimpleOutput.VBitrate' || !bitrateNote) declined[c.key] = c.value;
+    for (const c of left) if (c.key !== 'SimpleOutput.VBitrate' || !bitrateNote) declined[c.key] = c.value;
     try { writeJsonAtomic(SETUP_FILE, { ...(readJson(SETUP_FILE, {}) || {}), declinedProfile: declined }); } catch {}
-    say('   Left as they are (not asked again; "start.bat setup" asks again).');
-    return;
+    say(`   Left as ${left.length > 1 ? 'they are' : 'it is'}: ${left.map(c => c.label).join(', ')} (not asked again; "start.bat setup" asks again).`);
   }
+  if (!chosen.length) return;
   if (!await waitClosed(exe, 'OBS')) { bad('Main OBS: stream and recording settings not saved (OBS was open)'); return; }
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.mkdirSync(folder, { recursive: true });
-  fs.writeFileSync(file, applyProfileChanges(text, full.changes));
-  fixed(`Main OBS: ${full.changes.length} setting${full.changes.length > 1 ? 's' : ''} changed (${what})`); fixes++;
+  if (chosen.some(c => c.key === 'SimpleOutput.FilePath')) fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(file, applyProfileChanges(text, chosen));
+  fixed(`Main OBS: ${chosen.length} setting${chosen.length > 1 ? 's' : ''} changed${chosen.length === full.changes.length ? ` (${what})` : ''}`); fixes++;
 }
 
 // ---------------------------------------------------------------- match-day checks

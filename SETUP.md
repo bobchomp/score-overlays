@@ -20,7 +20,7 @@ Plug the cameras in, then double-click **`start.bat`** in the score-overlays fol
 - a **PIN** for the dock (4 to 8 digits; everyone who controls the graphics needs it);
 - it installs **OBS** if it isn't there (click *Yes* if Windows asks), and makes the **Replay OBS**, a second copy
   for instant replays;
-- the recommended **stream and recording settings** for this laptop's graphics card (it shows them and asks first);
+- the recommended **stream and recording settings** for this laptop's graphics card (it lists them; Enter takes them all, or type the numbers of the ones you want);
 - your **camera**, **live sound**, the **clean camera** for replays and the **frame rate**. Plug the cameras in first;
   one plugged in while it's asking appears in the list. With only one camera, pick **Share the main OBS camera** for
   the clean feed (it's offered first); OBS is reopened once to finish.

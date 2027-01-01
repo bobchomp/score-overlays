@@ -156,11 +156,12 @@ export function findCompeting(tasklistCsv) {
   return [...seen.values()];
 }
 /**
- * Which of n listed apps to close, from the answer to "Close which?": Enter or "all" = every one, "n"/"none" = none,
+ * Which of n numbered items to take (apps to close, settings to change), from the answer to "Which?": Enter or "all"
+ * = every one, "n"/"none" = none,
  * otherwise the numbers typed (e.g. "1 3" or "1,3"). Returns the 0-based indexes, or null if the answer doesn't make
  * sense (ask again).
  */
-export function pickApps(answer, n) {
+export function pickNumbers(answer, n) {
   const a = String(answer ?? '').trim().toLowerCase();
   if (!a || a === 'y' || a === 'yes' || a === 'all' || a === 'a') return [...Array(n).keys()];
   if (a === 'n' || a === 'no' || a === 'none') return [];
@@ -168,6 +169,8 @@ export function pickApps(answer, n) {
   if (!parts.every(p => /^\d+$/.test(p) && +p >= 1 && +p <= n)) return null;
   return [...new Set(parts.map(p => +p - 1))].sort((x, y) => x - y);
 }
+
+export const pickApps = pickNumbers;
 
 export function runningCompeting() {
   try { return findCompeting(run('tasklist', ['/fo', 'csv', '/nh'])); } catch { return []; }
