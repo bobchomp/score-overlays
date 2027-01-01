@@ -42,7 +42,7 @@ Double-click **`start.bat`** (or the **Score Overlays** icon on the Desktop) bef
    so you can read through everything it checked (closing it doesn't close the app).
 
 Anything it couldn't sort out (✗) or thinks you should know (!) also shows at the top of the dock's pre-match
-check, for 12 hours, as its window is gone by then.
+check, for 12 hours, in case its window has been closed.
 
 To update the app without starting it (or checking anything else), double-click **`update.bat`**: it downloads the
 latest version (after the same settings backup) and installs anything new it needs, then stops.
