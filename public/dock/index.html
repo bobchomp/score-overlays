@@ -277,6 +277,11 @@
           <button class="btn grow" data-replay="playAll" data-speed="slow" id="r-playall-slow">▶ Play all slow</button>
           <button class="btn small danger-ghost" data-replay="clearQueue">Clear</button>
         </div>
+        <!-- the reel: this match's clips of the kinds ticked in Settings → Replays, in match order -->
+        <div class="row r-reel-actions">
+          <button class="btn grow" data-replay="reel" data-which="half" id="r-reel-half">▶ HT reel</button>
+          <button class="btn grow" data-replay="reel" data-which="full" id="r-reel-full">▶ FT reel</button>
+        </div>
         <ul class="r-queue" id="r-queue"></ul>
       </section>
     </div>

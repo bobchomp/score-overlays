@@ -319,6 +319,8 @@ body.has-full #scorebug { opacity: 0; transform: translateY(-24px); }
 @keyframes rb-spin { to { transform: rotate(-360deg); } }
 .rb-word { display: grid; place-items: center; padding: 0 20px; background: var(--c-panel); color: var(--c-panel-text); font-weight: 800; font-size: 36px; letter-spacing: .12em; }
 .rb-slow { display: grid; place-items: center; padding: 0 14px; background: var(--c-panel-alt); color: var(--c-accent); font-weight: 700; font-size: 22px; letter-spacing: .08em; }
+/* the reel: what the clip is ("GOAL · 23' · Dan Kerr") */
+.rb-cap { display: grid; place-items: center; padding: 0 18px; background: var(--c-panel-alt); color: var(--c-panel-text); font-weight: 700; font-size: 24px; letter-spacing: .06em; white-space: nowrap; max-width: 760px; overflow: hidden; text-overflow: ellipsis; }
 
 /* =========================== REPLAY WIPE (graphics stinger) ===========================
    Timeline over --wipe-ms (1300ms): panels sweep in from the right and fully cover the screen

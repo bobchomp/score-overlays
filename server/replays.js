@@ -11,6 +11,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { DATA_DIR, readJson, writeJsonAtomic } from './config.js';
 import { ObsLink } from './obs.js';
+import { clipType, clipFacts, clipName } from './clip-names.js';
 
 export const REPLAYS_FILE = path.join(DATA_DIR, 'replays.json');
 
@@ -29,7 +30,11 @@ export const DEFAULT_SETTINGS = {
   // durationMs: length of the graphics wipe. between: what happens between clips in Play all:
   //   'fade' = quick dip to black by the overlay (default), 'stinger' = full wipe/stinger, 'cut'
   stinger: { mode: 'overlay', cutTransition: 'Cut', durationMs: 1300, between: 'fade' },
-  autoGoalClip: true,    // pressing + GOAL saves a replay into the queue as "<team> <goal number>"
+  autoGoalClip: true,    // pressing + GOAL saves a replay into the queue ("23' Goal - Ross County - Dan Kerr (1-0)")
+  autoCardClip: true,    // pressing a card button saves a replay of it
+  autoSubClip: true,     // pressing Sub saves a replay of it
+  // The half-time / full-time reel: which kinds of clip go in, and whether full time is the whole match or the 2nd half
+  reel: { types: ['Goal', 'Disallowed goal', 'Chance', 'Red card'], fullTime: 'match' },
   desktopShortcut: true, // start.bat puts a "Replay OBS" shortcut on the Desktop (scripts/start.js reads this)
   volume: 50,            // replay sound level in % (the live sound keeps playing underneath)
   lengthSec: 8,          // play the last N seconds of each clip
@@ -37,7 +42,11 @@ export const DEFAULT_SETTINGS = {
   saveTimeoutMs: 5000,   // wait this long for ReplayBufferSaved before falling back
   shortcuts: { replay: 'r', replaySlow: 't', mark: 'm', abort: 'b' },
 };
-export const TAGS = ['Goal', 'Chance', 'Save', 'Foul', 'Other'];
+export const TAGS = ['Goal', 'Chance', 'Save', 'Foul', 'Yellow card', 'Red card', 'Substitution', 'Other'];
+export const MARK_TAGS = ['Goal', 'Chance', 'Save', 'Foul', 'Other']; // the quick Mark buttons (cards and subs clip themselves)
+export const REEL_TYPES = ['Goal', 'Disallowed goal', 'Chance', 'Save', 'Foul', 'Yellow card', 'Red card', 'Substitution', 'Other', 'No tag'];
+// What "half time" covers: clips saved before the second half
+const FIRST_HALF = new Set(['PRE', '1H', 'HT']);
 
 const MEDIA_STOP = 'OBS_WEBSOCKET_MEDIA_INPUT_ACTION_STOP';
 // Graphics stinger timing. The overlay animation (public/overlay/replay-bug.js + overlay.css) is
@@ -55,7 +64,7 @@ const ABORTED = Symbol('aborted');
 function mergeSettings(base, over) {
   const out = structuredClone(base);
   for (const [k, v] of Object.entries(over || {})) {
-    if (v && typeof v === 'object' && !Array.isArray(v) && out[k] && typeof out[k] === 'object') Object.assign(out[k], v);
+    if (v && typeof v === 'object' && !Array.isArray(v) && out[k] && typeof out[k] === 'object' && !Array.isArray(out[k])) Object.assign(out[k], v);
     else if (v !== undefined) out[k] = v;
   }
   return out;
@@ -82,13 +91,16 @@ export class Replays extends EventEmitter {
    * @param {() => string|null} o.getMinute  current match minute ("23", "45+2") or null
    * @param {string} [o.file]
    */
-  constructor({ mainObs, replayAddress = { url: 'ws://127.0.0.1:4456' }, getMinute = () => null, getTimerMinute = () => null, getMatch = () => ({}), file = REPLAYS_FILE }) {
+  constructor({ mainObs, replayAddress = { url: 'ws://127.0.0.1:4456' }, getMinute = () => null, getTimerMinute = () => null, getMatch = () => ({}), getState = () => null, getTheme = () => ({}), getPeriod = () => null, file = REPLAYS_FILE }) {
     super();
     this.file = file;
     this.mainObs = mainObs;
     this.getMinute = getMinute;
     this.getTimerMinute = getTimerMinute;
     this.getMatch = getMatch;
+    this.getState = getState; // the match, to name clips from their events
+    this.getTheme = getTheme; // for the reel captions' words
+    this.getPeriod = getPeriod;
     const saved = readJson(file, {}) || {};
     this.settings = mergeSettings(DEFAULT_SETTINGS, saved.settings);
     delete this.settings.main; delete this.settings.replay; // OBS addresses and passwords live in .env now
@@ -184,6 +196,9 @@ export class Replays extends EventEmitter {
     return {
       settings: s,
       tags: TAGS,
+      markTags: MARK_TAGS,
+      reelTypes: REEL_TYPES,
+      reel: { half: this.reelClips('half').length, full: this.reelClips('full').length },
       queue: this.queue,
       main: { connected: this.mainObs.status.connected, error: this.mainObs.status.error, url: this.mainObs.url },
       replayObs: { connected: this.replayObs.status.connected, error: this.replayObs.status.error, url: this.replayObs.url },
@@ -250,7 +265,9 @@ export class Replays extends EventEmitter {
     }
   }
 
-  addClip(file, { label = '', tag = '' } = {}) {
+  addClip(file, { label = '', tag = '', auto = false, side = '' } = {}) {
+    let period = null;
+    try { period = this.getPeriod() || null; } catch {}
     const clip = {
       id: crypto.randomBytes(5).toString('hex'),
       path: file,
@@ -258,10 +275,14 @@ export class Replays extends EventEmitter {
       label: String(label).slice(0, 80),
       tag: TAGS.includes(tag) ? tag : '',
       minute: this.safeMinute(),
+      period, // which part of the match it's from, for the reel
       createdAt: Date.now(),
       dir: this.matchFolder(file),
     };
+    if (auto) { clip.auto = true; clip.time = new Date().toLocaleTimeString('en-GB', { hour12: false }).slice(0, 5).replace(':', '.'); }
+    if (side === 'home' || side === 'away') clip.side = side;
     this.queue.push(clip);
+    if (clip.auto) this.nameClip(clip);
     this.syncFileName(clip);
     this.persist();
     this.changed();
@@ -367,7 +388,7 @@ export class Replays extends EventEmitter {
   }
 
   /** MARK: save and queue without playing. */
-  async mark(tag = '', { label, silent = false } = {}) {
+  async mark(tag = '', { label, silent = false, side = '' } = {}) {
     if (this.status.saving) return { ok: false, busy: true, error: 'Already saving a replay…' };
     const file = await this.saveBuffer();
     const time = new Date().toLocaleTimeString('en-GB', { hour12: false });
@@ -379,7 +400,8 @@ export class Replays extends EventEmitter {
       try { tm = this.getTimerMinute(); } catch {}
       if (tm != null) auto = `${tag} - ${tm} ${tm === '1' ? 'minute' : 'minutes'}`;
     }
-    const clip = this.addClip(file, { label: label || auto, tag });
+    // A tagged mark is named from the match ("31' Chance - Airdrie"), and follows it (team picked, event edited)
+    const clip = tag && !label ? this.addClip(file, { label: auto, tag, auto: true, side }) : this.addClip(file, { label: label || auto, tag });
     if (!silent) this.say('info', `Marked: ${clip.label}${clip.tag ? ` (${clip.tag})` : ''}`);
     return { ok: true, clip };
   }
@@ -401,7 +423,7 @@ export class Replays extends EventEmitter {
   /** A goal undone straight after it was logged (pressed by mistake): delete its replay. Never throws. */
   goalClipDiscard(eventId) {
     try {
-      const c = this.queue.find(x => x.goalEventId === eventId);
+      const c = this.queue.find(x => (x.eventId || x.goalEventId) === eventId);
       if (!c) return;
       this.remove(c.id);
       // The file too, so the next real goal can take the name "<team> <n>" (if it's busy it just stays).
@@ -411,8 +433,13 @@ export class Replays extends EventEmitter {
 
   goalDisallowed(eventId, disallowed = true) {
     try {
-      const c = this.queue.find(x => x.goalEventId === eventId);
+      const c = this.queue.find(x => (x.eventId || x.goalEventId) === eventId);
       if (!c) return;
+      if (c.auto) {
+        c.disallowed = !!disallowed;
+        this.nameClip(c, true);
+        return;
+      }
       const base = c.label.replace(/ - Disallowed$/, '');
       const label = disallowed ? `${base} - Disallowed` : base;
       if (label !== c.label) this.rename(c.id, label);
@@ -430,12 +457,39 @@ export class Replays extends EventEmitter {
     return this.startSequence([...this.queue], speed);
   }
 
-  startSequence(clips, speed) {
+  /**
+   * The reel: this match's clips of the kinds ticked in Settings, in match order. 'half': the first half's;
+   * 'full': the whole match's, or the second half's (Settings).
+   */
+  reelClips(which = 'half') {
+    const here = this.currentMatchDir();
+    const types = new Set(this.settings.reel?.types || []);
+    const second = which === 'full' && this.settings.reel?.fullTime === 'second';
+    return this.queue
+      .filter(c => (!here || path.basename(c.dir || path.dirname(c.path)) === here) && types.has(clipType(c)))
+      .filter(c => (which === 'half' ? FIRST_HALF.has(c.period) : second ? c.period && !FIRST_HALF.has(c.period) : true))
+      .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  }
+
+  /** This match's folder name ("2026-11-24 Ross County v Airdrie"), or null before the teams are set. */
+  currentMatchDir() {
+    const m = (() => { try { return this.getMatch() || {}; } catch { return {}; } })();
+    if (!m.home || !m.away) return null;
+    return path.basename(this.matchFolder(path.join('x', 'clip.mkv')));
+  }
+
+  playReel(which = 'half', speed = 100) {
+    const clips = this.reelClips(which);
+    if (!clips.length) throw new Error(`No clips for the ${which === 'half' ? 'half-time' : 'full-time'} reel yet (the kinds are chosen in Settings → Replays)`);
+    return this.startSequence(clips, speed, { reel: which });
+  }
+
+  startSequence(clips, speed, opts = {}) {
     if (this.status.playing) throw new Error('A replay is already on air');
     if (this.status.saving) throw new Error('Saving a replay, try again in a moment');
     const blocked = this.playBlockedReason();
     if (blocked) throw new Error(blocked);
-    this.playSequence(clips, speed);
+    this.playSequence(clips, speed, opts);
     return { ok: true };
   }
 
@@ -517,12 +571,14 @@ export class Replays extends EventEmitter {
     return duration - cursor;
   }
 
-  async playSequence(clips, speed) {
+  async playSequence(clips, speed, { reel = null } = {}) {
     speed = clampInt(speed, 10, 200, 100);
     const n = this.settings.names;
     const session = { aborted: false };
     this.session = session;
-    this.status.playing = { total: clips.length, index: 0, clipId: clips[0]?.id, speed, startedAt: Date.now(), label: clips[0]?.label || '' };
+    // the reel shows what each clip is in the replay bug ("GOAL · 23' · Dan Kerr")
+    const cap = c => (reel ? c?.caption || '' : '');
+    this.status.playing = { total: clips.length, index: 0, clipId: clips[0]?.id, speed, startedAt: Date.now(), label: clips[0]?.label || '', reel, caption: cap(clips[0]) };
     this.changed();
     let prevScene = null;
     let prevTransition = null;
@@ -538,7 +594,7 @@ export class Replays extends EventEmitter {
       for (let i = 0; i < clips.length; i++) {
         if (session.aborted) break;
         const clip = clips[i];
-        this.status.playing = { ...this.status.playing, index: i, clipId: clip.id, label: clip.label || '' };
+        this.status.playing = { ...this.status.playing, index: i, clipId: clip.id, label: clip.label || '', caption: cap(clip) };
         this.changed();
         if (!fs.existsSync(clip.path)) {
           this.say('error', `Replay file is missing: ${clip.path}`);
@@ -688,8 +744,45 @@ export class Replays extends EventEmitter {
   }
 
   // ------------------------------------------------------------------ queue + settings
+  /** A name typed in the dock: the app stops naming this clip from the match. */
   rename(id, label, eventId) {
-    this.editClip(id, c => { c.label = String(label || '').trim().slice(0, 80); if (eventId) c.goalEventId = String(eventId); this.syncFileName(c); });
+    this.editClip(id, c => { c.label = String(label || '').trim().slice(0, 80); if (eventId) c.eventId = String(eventId); delete c.auto; this.syncFileName(c); });
+  }
+
+  /** The clip saved when a goal/card/sub button was pressed, joined to the event once it's logged. */
+  link(id, eventId) {
+    this.editClip(id, c => { c.eventId = String(eventId || ''); c.auto = true; this.nameClip(c, true); });
+  }
+
+  /** The team picked for a tagged mark ("which team?"). */
+  setSide(id, side) {
+    this.editClip(id, c => { if (side === 'home' || side === 'away') c.side = side; else delete c.side; this.nameClip(c, true); });
+  }
+
+  /**
+   * Name a clip from the match: its file name and its reel caption. Only clips the app named (not ones renamed
+   * by hand). Returns true if the name changed.
+   */
+  nameClip(c, rename = true) {
+    if (!c.auto) return false;
+    let state = null;
+    try { state = this.getState(); } catch {}
+    if (!state) return false;
+    const n = clipName(c, clipFacts(c, state), this.getTheme?.()?.labels || {});
+    if (!n) return false;
+    c.facts = n.facts;
+    c.caption = n.caption;
+    if (n.label === c.label) return false;
+    c.label = n.label;
+    if (rename) this.syncFileName(c);
+    return true;
+  }
+
+  /** The match changed (scorer picked, event edited...): names follow it. */
+  renameFromMatch() {
+    let any = false;
+    for (const c of this.queue) if (c.auto && c.eventId && this.nameClip(c)) any = true;
+    if (any) { this.persist(); this.changed(); }
   }
   tag(id, tag) { this.editClip(id, c => { c.tag = TAGS.includes(tag) ? tag : ''; }); }
   editClip(id, fn) {
@@ -725,6 +818,13 @@ export class Replays extends EventEmitter {
       if (p.stinger.durationMs !== undefined) s.stinger.durationMs = wipeTiming(p.stinger.durationMs).totalMs;
     }
     if (p.autoGoalClip !== undefined) s.autoGoalClip = !!p.autoGoalClip;
+    if (p.autoCardClip !== undefined) s.autoCardClip = !!p.autoCardClip;
+    if (p.autoSubClip !== undefined) s.autoSubClip = !!p.autoSubClip;
+    if (p.reel) {
+      s.reel = { ...DEFAULT_SETTINGS.reel, ...s.reel };
+      if (Array.isArray(p.reel.types)) s.reel.types = REEL_TYPES.filter(t => p.reel.types.includes(t));
+      if (p.reel.fullTime !== undefined) s.reel.fullTime = p.reel.fullTime === 'second' ? 'second' : 'match';
+    }
     if (p.desktopShortcut !== undefined) s.desktopShortcut = !!p.desktopShortcut;
     if (p.enabled !== undefined) s.enabled = !!p.enabled;
     if (p.volume !== undefined) s.volume = clampInt(p.volume, 0, 100, s.volume);
@@ -756,7 +856,10 @@ export class Replays extends EventEmitter {
   async handle(op, args = {}) {
     switch (op) {
       case 'now': return this.replayNow(args.speed === 'slow' ? this.settings.slowSpeed : args.speed);
-      case 'mark': return this.mark(args.tag, { label: args.label, silent: !!args.silent });
+      case 'mark': return this.mark(args.tag, { label: args.label, silent: !!args.silent, side: args.side });
+      case 'reel': return this.playReel(args.which === 'full' ? 'full' : 'half', args.speed === 'slow' ? this.settings.slowSpeed : args.speed);
+      case 'link': return this.link(args.id, args.eventId);
+      case 'side': return this.setSide(args.id, args.side);
       case 'abort': return this.abort();
       case 'play': return this.playClip(args.id, args.speed === 'slow' ? this.settings.slowSpeed : args.speed);
       case 'playAll': return this.playAll(args.speed === 'slow' ? this.settings.slowSpeed : args.speed);
@@ -806,7 +909,7 @@ export function disabledReplays(reason) {
   const e = new EventEmitter();
   const status = { disabled: reason, queue: [], bug: { visible: false, speed: 100 }, saveBlocked: `Replays unavailable: ${reason}`, playBlocked: `Replays unavailable: ${reason}` };
   return Object.assign(e, {
-    start() {}, stop() {}, goalDisallowed() {}, goalClipDiscard() {},
+    start() {}, stop() {}, goalDisallowed() {}, goalClipDiscard() {}, renameFromMatch() {},
     publicStatus: () => status,
     handle: async () => { throw new Error(`Replays unavailable: ${reason}`); },
   });

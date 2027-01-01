@@ -255,38 +255,46 @@ function cardMarks(side) {
 }
 
 // ------------------------------------------------------------------ flows
+/**
+ * Save a replay the moment a goal / card / sub button is pressed (while it's still in the buffer). Once the event
+ * is logged, link() joins the clip to it and the server names it from the match ("44' Red card - Airdrie - Tom
+ * Reid"); drop() removes it if the popup is closed without one. Replay problems never get in the way of logging.
+ */
+function eventClip(setting, tag, side) {
+  const rs = snap.replay?.settings;
+  let clip = null;
+  if (rs && rs[setting] !== false && !snap.replay.saveBlocked) {
+    clip = sock.request({ type: 'replay', op: 'mark', args: { tag, side, silent: true } })
+      .then(r => (r.ok && r.clip ? r.clip.id : null)).catch(() => null);
+  }
+  return {
+    async link(eventId) {
+      if (!clip) return;
+      const id = await clip; clip = null;
+      if (id && eventId) sock.request({ type: 'replay', op: 'link', args: { id, eventId } }).catch(() => {});
+    },
+    async drop() {
+      if (!clip) return;
+      const id = await clip; clip = null;
+      if (id) sock.request({ type: 'replay', op: 'delete', args: { id } }).catch(() => {});
+    },
+  };
+}
+
 async function goalFlow(side, existing = null) {
   let penalty = existing?.penalty || false;
   let ownGoal = existing?.ownGoal || false;
   let pending = null; // goal already on the scorebug, waiting for its scorer
   const short = s => snap.state.teams[s].short || s.toUpperCase();
 
-  // Save a replay the moment + GOAL is pressed (while the goal is still in the buffer), then name it
-  // "<team> <goal number>" once the goal is logged, or remove it if the popup is closed without one.
-  // Replay problems never get in the way of logging the goal.
-  let clip = null;
-  const rs = snap.replay?.settings;
-  if (!existing && rs?.autoGoalClip && !snap.replay.saveBlocked) {
-    clip = sock.request({ type: 'replay', op: 'mark', args: { tag: 'Goal', label: `${snap.state.teams[side].name || short(side)} goal`, silent: true } })
-      .then(r => (r.ok && r.clip ? r.clip.id : null)).catch(() => null);
-  }
-  const nameClip = async (teamGoals, eventId) => {
-    if (!clip) return;
-    const id = await clip; clip = null;
-    if (id) sock.request({ type: 'replay', op: 'rename', args: { id, label: `${snap.state.teams[side].name || short(side)} ${teamGoals}`, eventId } });
-  };
-  const dropClip = async () => {
-    if (!clip) return;
-    const id = await clip; clip = null;
-    if (id) sock.request({ type: 'replay', op: 'delete', args: { id } });
-  };
+  const clip = existing ? null : eventClip('autoGoalClip', 'Goal', side);
 
   // A new goal goes on the scorebug straight away; the popup then asks for the scorer.
   if (!existing) {
     const r = await act('goal.add', { team: side, playerId: null, penalty, ownGoal, pending: true });
-    if (!r.ok) { dropClip(); return; }
+    if (!r.ok) { clip?.drop(); return; }
     pending = r.result.event;
-    nameClip(r.result.teamGoals, pending.id);
+    clip?.link(pending.id);
     toast(`Goal ${short(side)} ${pending.minute}'`);
   }
 
@@ -330,13 +338,15 @@ async function goalFlow(side, existing = null) {
 
 async function cardFlow(side, card) {
   const t = snap.state.teams[side];
+  const clip = eventClip('autoCardClip', card === 'red' ? 'Red card' : 'Yellow card', side);
   const pid = await pickPlayer({
     title: `${card === 'red' ? 'Red' : 'Yellow'} card: ${t.short}`,
     side,
     sections: sideSections(side, { opts: cardMarks(side) }),
   });
-  if (!pid) return;
+  if (!pid) { clip.drop(); return; }
   const r = await act('card.add', { team: side, playerId: pid, card });
+  if (r.ok) clip.link(r.result.event.id); else clip.drop();
   if (r.ok && r.result.event.secondYellow) toast(`Second yellow → red card${r.result.queued ? ' (queued: press Show)' : ''}`);
   else if (r.ok && r.result.queued) toast(`Card queued: press Show when you're ready`);
 }
@@ -350,8 +360,9 @@ async function subFlow(side) {
   const offSections = on.size
     ? [{ label: 'On the pitch', players: squad.filter(p => on.has(p.id)) }, { label: 'Others', players: squad.filter(p => !on.has(p.id)) }]
     : [{ label: 'Squad', players: squad }];
+  const clip = eventClip('autoSubClip', 'Substitution', side);
   const offId = await pickPlayer({ title: `Sub ${t.short}: player OFF`, side, sections: offSections });
-  if (!offId) return;
+  if (!offId) { clip.drop(); return; }
   const bench = squad.filter(p => !on.has(p.id) && p.id !== offId && !usedOn.has(p.id) && !isSentOff(st.events, side, p.id));
   const subsListed = new Set(t.lineup.subs);
   const onSections = [
@@ -360,8 +371,9 @@ async function subFlow(side) {
   ];
   const offName = findPlayer(t, offId)?.name || '';
   const onId = await pickPlayer({ title: `Sub ${t.short}: player ON (for ${offName})`, side, sections: onSections });
-  if (!onId) return;
+  if (!onId) { clip.drop(); return; }
   const r = await act('sub.add', { team: side, offId, onId });
+  if (r?.ok) clip.link(r.result.event.id); else clip.drop();
   if (r?.ok && r.result?.queued) toast(`Sub queued: press Show subs when you're ready`);
 }
 

@@ -113,3 +113,5 @@
 .replays-off #r-settings { display: none !important; } /* the replays column itself goes: see dock.css */
 .r-enable { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 10px; }
 .r-enable .muted { display: block; font-size: 12.5px; margin-top: 2px; }
+.r-reel-types { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 12px; }
+.r-reel-actions { margin-top: 8px; }

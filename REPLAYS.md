@@ -36,18 +36,19 @@ the app stops looking for the Replay OBS.
 | Button | What happens |
 |---|---|
 | **REPLAY 100%** / **REPLAY 50%** | Plays the last few seconds now, then goes back to live. The clip also goes in the queue. |
-| **● MARK** | Saves the clip to the queue without going to air. **Mark as: Goal / Chance / Save…** names it, e.g. *Ross County Chance - 23 minutes*. |
-| **+ GOAL** | Also saves a clip, named e.g. *Ross County 2*. If the goal is taken off, it becomes *Ross County 2 - Disallowed*. |
+| **● MARK** | Saves the clip to the queue without going to air. **Mark as: Goal / Chance / Save…** names it, e.g. *31' Chance - Airdrie* (pick the team after). |
+| **+ GOAL**, cards, **Sub** | Each also saves a clip the moment you press it, named from the match: *23' Goal - Ross County - Dan Kerr (1-0)*, *44' Red card - Airdrie - Tom Reid*, *60' Substitution - Ross County - Sam Smith on, Dan Kerr off*. The scorer goes in when you pick them. A goal taken off becomes *23' Disallowed goal - Ross County - Dan Kerr*. Undo straight after removes the clip. |
 | **■ ABORT / BACK TO LIVE** | Goes straight back to live, at any point. While a replay is on air it's also in a red bar at the top of the dock. |
 | Queue **▶ 100 / ▶ 50**, **✎ ↑ ↓ ✕** | Play, rename, reorder or remove one clip (removing keeps the file). |
-| **▶ Play all** | Plays the whole queue in order, e.g. at half time, then goes back to live. |
+| **▶ Play all** | Plays the whole queue in order, then goes back to live. |
+| **▶ HT reel / ▶ FT reel** | Plays this match's clips of the kinds ticked in Settings → Replays (goals, disallowed goals, chances and red cards to start with), in match order, with the swipe between them. Each clip says what it is beside REPLAY, e.g. *GOAL · 23' · Dan Kerr*. HT: the first half's clips; FT: the whole match or the second half (a setting). |
 | **🔊 Replay sound** | The replay's volume (50% by default). Your live sound keeps playing underneath. |
 
 Pressing a button twice can't break anything, and pressing REPLAY while a replay is on air saves the new clip to
 the queue instead.
 
 **Clips** are saved in the `Recordings` folder in the app folder, in a folder for each match (e.g. `2026-11-24 Ross
-County v Airdrie`), with the same names as in the queue. They're ready to drop into an editor such as DaVinci
+County v Airdrie`), with the same names as in the queue. Names start with the minute, so the folder reads in match order. They're ready to drop into an editor such as DaVinci
 Resolve.
 
 ## Settings (Settings → Replays)
@@ -58,7 +59,8 @@ Resolve.
   Stinger transition** here. For the full stinger between clips in *Play all*, also make a scene **REPLAY 2** with a
   media source **Replay Player 2**.
 - **Between clips** in Play all: fade (default), full stinger or cut.
-- **Goals:** turn off the automatic clip on + GOAL.
+- **Clips saved by themselves:** goals, cards and subs (each can be turned off).
+- **Half-time and full-time reel:** the kinds of clip that go in, and whether the full-time reel is the whole match or the second half.
 - Scene and source names, if yours differ from **REPLAY** and **Replay Player**.
 
 ## If something's wrong

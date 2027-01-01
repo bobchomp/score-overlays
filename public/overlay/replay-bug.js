@@ -45,11 +45,14 @@ export function updateReplayBug(snap, now = Date.now()) {
   // ---- bug
   const bug = snap?.replay?.bug;
   const visible = !!bug?.visible;
-  if (visible && shownSpeed !== bug.speed) {
-    shownSpeed = bug.speed;
+  // in the reel, what each clip is ("GOAL · 23' · Dan Kerr") beside the word
+  const caption = snap?.replay?.playing?.caption || '';
+  const key = `${bug?.speed}|${caption}`;
+  if (visible && shownSpeed !== key) {
+    shownSpeed = key;
     const slow = bug.speed && bug.speed < 100;
     bugEl.innerHTML = `<div class="rb"><span class="rb-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z" fill="currentColor"/></svg></span>
-      <span class="rb-word">${esc(labels.replay || 'REPLAY')}</span>${slow ? `<span class="rb-slow">${esc(labels.slowMo || 'SLOW MO')}</span>` : ''}</div>`;
+      <span class="rb-word">${esc(labels.replay || 'REPLAY')}</span>${slow ? `<span class="rb-slow">${esc(labels.slowMo || 'SLOW MO')}</span>` : ''}${caption ? `<span class="rb-cap">${esc(caption)}</span>` : ''}</div>`;
   }
   bugEl.classList.toggle('show', visible);
   if (!visible) shownSpeed = null;

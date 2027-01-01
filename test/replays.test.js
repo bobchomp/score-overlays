@@ -7,6 +7,8 @@ import path from 'node:path';
 import { ObsLink } from '../server/obs.js';
 import { Replays } from '../server/replays.js';
 import { startMockObs } from './helpers/mock-obs.js';
+import { Store } from '../server/store.js';
+import { listTeams } from '../server/config.js';
 
 const MAIN_PORT = 47455;
 const REPLAY_PORT = 47456;
@@ -19,7 +21,7 @@ async function until(fn, ms = 4000, label = 'condition') {
 
 let main, rep, mainObs, replays, dir;
 
-async function setup(mockOpts = {}) {
+async function setup(mockOpts = {}, extra = {}) {
   main = startMockObs({ port: MAIN_PORT, mediaDurationMs: 2600, ...mockOpts.main });
   rep = startMockObs({ port: REPLAY_PORT, ...mockOpts.replay });
   await Promise.all([main.ready, rep.ready]);
@@ -31,6 +33,7 @@ async function setup(mockOpts = {}) {
     getMinute: () => '23',
     getTimerMinute: () => replays?._testTimer ?? '22',
     file: path.join(dir, 'replays.json'),
+    ...extra,
   });
   replays.settings.lengthSec = 2;
   replays.settings.stinger.mode = 'obs'; // most tests use an OBS Stinger transition; the graphics wipe is tested separately
@@ -534,4 +537,80 @@ test('replays can be turned off: no Replay OBS connection or retries, replay act
     await until(() => replays.replayObs.status.connected, 6000, 'reconnected');
     assert.doesNotMatch(replays.saveBlockedReason() || '', /turned off/, 'replays usable again');
   } finally { await teardown(); }
+});
+
+test('clips are named from the match, cards and subs clip themselves, and the reel picks this match\'s clips', async t => {
+  const store = new Store({ persist: false, getTheme: () => ({ timings: {} }) });
+  const teams = listTeams().filter(x => x.squad?.length >= 13);
+  const home = teams.find(x => x.id === 'riverside') || teams[0];
+  const away = teams.find(x => x.id === 'hillcrest' && x !== home) || teams.find(x => x !== home);
+  const lineup = x => ({ starting: x.squad.slice(0, 11).map(p => p.id), subs: x.squad.slice(11).map(p => p.id) });
+  store.dispatch('match.setup', { newMatch: true, home: { teamId: home.id, lineup: lineup(home) }, away: { teamId: away.id, lineup: lineup(away) } });
+  store.dispatch('clock.period', { period: '1H', start: true });
+  await setup({}, {
+    getState: () => store.state, getTheme: () => ({ labels: { goal: 'GOAL!' } }), getPeriod: () => store.state.clock.period,
+    getMatch: () => ({ home: store.state.teams.home.name, away: store.state.teams.away.name }),
+  });
+  t.after(teardown);
+  store.on('change', () => replays.renameFromMatch());
+  const H = home.name, A = away.name;
+
+  // + GOAL: saved at once, then joined to the goal, then the scorer is picked
+  const g = (await replays.handle('mark', { tag: 'Goal', side: 'home', silent: true })).clip;
+  assert.equal(g.label, `23' Goal - ${H}`, 'named straight away from the minute and team');
+  const goal = store.dispatch('goal.add', { team: 'home', playerId: null, pending: true, minute: 23 }).result.event;
+  replays.link(g.id, goal.id);
+  assert.equal(g.label, `23' Goal - ${H} (1-0)`);
+  const scorer = home.squad[9];
+  store.dispatch('event.update', { id: goal.id, playerId: scorer.id });
+  assert.equal(g.label, `23' Goal - ${H} - ${scorer.name} (1-0)`, 'the scorer goes in when picked');
+  assert.equal(path.basename(g.path), `23' Goal - ${H} - ${scorer.name} (1-0).mkv`, 'the file is renamed to match');
+  assert.ok(fs.existsSync(g.path));
+  assert.equal(g.caption, `GOAL · 23' · ${scorer.name}`, 'reel caption (theme word without its "!")');
+
+  // a yellow card and a sub
+  const y = (await replays.handle('mark', { tag: 'Yellow card', side: 'away', silent: true })).clip;
+  const booked = away.squad[3];
+  replays.link(y.id, store.dispatch('card.add', { team: 'away', playerId: booked.id, card: 'yellow', minute: 30 }).result.event.id);
+  assert.equal(y.label, `30' Yellow card - ${A} - ${booked.name}`);
+  const sb = (await replays.handle('mark', { tag: 'Substitution', side: 'home', silent: true })).clip;
+  replays.link(sb.id, store.dispatch('sub.add', { team: 'home', offId: home.squad[10].id, onId: home.squad[11].id, minute: 40 }).result.event.id);
+  assert.equal(sb.label, `40' Substitution - ${H} - ${home.squad[11].name} on, ${home.squad[10].name} off`);
+
+  // a chance marked with a tag, team picked after
+  const ch = (await replays.handle('mark', { tag: 'Chance', silent: true })).clip;
+  assert.equal(ch.label, "23' Chance");
+  replays.setSide(ch.id, 'away');
+  assert.equal(ch.label, `23' Chance - ${A}`);
+
+  // the goal chopped off: still named from it
+  store.dispatch('event.delete', { id: goal.id });
+  replays.goalDisallowed(goal.id, true);
+  assert.equal(g.label, `23' Disallowed goal - ${H} - ${scorer.name}`);
+  assert.equal(g.caption, `DISALLOWED GOAL · 23' · ${scorer.name}`);
+
+  // a name typed by hand sticks
+  replays.rename(sb.id, 'Great sub');
+  store.dispatch('clock.addedTime', { minutes: 1 });
+  assert.equal(sb.label, 'Great sub');
+
+  // the reel: defaults are goals, disallowed goals, chances and red cards
+  assert.deepEqual(replays.reelClips('half').map(c => c.id), [g.id, ch.id], 'first half, the ticked kinds, in match order');
+  store.dispatch('clock.period', { period: '2H', start: true });
+  const red = (await replays.handle('mark', { tag: 'Red card', side: 'away', silent: true })).clip;
+  replays.link(red.id, store.dispatch('card.add', { team: 'away', playerId: away.squad[4].id, card: 'red', minute: 70 }).result.event.id);
+  assert.deepEqual(replays.reelClips('half').map(c => c.id), [g.id, ch.id], 'second-half clips stay out of the half-time reel');
+  assert.deepEqual(replays.reelClips('full').map(c => c.id), [g.id, ch.id, red.id], 'full time: the whole match');
+  replays.updateSettings({ reel: { fullTime: 'second', types: ['Red card', 'Yellow card'] } });
+  assert.deepEqual(replays.reelClips('full').map(c => c.id), [red.id], 'full time: second half only, the kinds ticked');
+  assert.deepEqual(replays.publicStatus().reel, { half: 1, full: 1 });
+
+  // playing it: each clip says what it is in the replay bug
+  replays.updateSettings({ reel: { fullTime: 'match', types: ['Goal', 'Disallowed goal', 'Chance', 'Red card'] } });
+  await replays.handle('reel', { which: 'full' });
+  assert.equal(replays.status.playing.reel, 'full');
+  assert.equal(replays.status.playing.total, 3);
+  assert.equal(replays.status.playing.caption, `DISALLOWED GOAL · 23' · ${scorer.name}`);
+  await replays.abort();
+  await idle();
 });

@@ -43,6 +43,7 @@ export function initReplays({ sock, toast, promptSheet, openSheet, closeSheet, g
       }
       if (d.replay === 'abort') return cmd('abort');
       if (d.replay === 'playAll') return cmd('playAll', { speed });
+      if (d.replay === 'reel') return cmd('reel', { which: d.which, speed });
       if (d.replay === 'clearQueue') {
         // Not a live action, but it wipes the list: needs a second tap within 3s.
         if (el.dataset.armed) { delete el.dataset.armed; el.textContent = 'Clear'; return cmd('clearQueue'); }
@@ -98,7 +99,7 @@ export function initReplays({ sock, toast, promptSheet, openSheet, closeSheet, g
       b.onclick = () => {
         const t = st.teams[b.dataset.teamSide];
         closeSheet();
-        cmd('rename', { id: clip.id, label: `${t.name} ${clip.label}` });
+        cmd('side', { id: clip.id, side: b.dataset.teamSide });
       };
     });
   }
@@ -137,8 +138,16 @@ export function initReplays({ sock, toast, promptSheet, openSheet, closeSheet, g
         ${field('Its media source', 'names.playerB', n.playerB, 'placeholder="e.g. Replay Player 2"')}
       </details>
       </div>
-      <div class="r-sec">Goals</div>
-      <label class="check"><input type="checkbox" name="autoGoalClip" ${s.autoGoalClip !== false ? 'checked' : ''}> Save a replay for every goal (named e.g. "${esc('Ross County 2')}", tagged Goal)</label>
+      <div class="r-sec">Clips saved by themselves</div>
+      <label class="check"><input type="checkbox" name="autoGoalClip" ${s.autoGoalClip !== false ? 'checked' : ''}> Every goal</label>
+      <label class="check"><input type="checkbox" name="autoCardClip" ${s.autoCardClip !== false ? 'checked' : ''}> Every yellow and red card</label>
+      <label class="check"><input type="checkbox" name="autoSubClip" ${s.autoSubClip !== false ? 'checked' : ''}> Every substitution</label>
+      <p class="hint">Saved the moment you press the button, and named from the match, e.g. "${esc("23' Goal - Ross County - Dan Kerr (1-0)")}".</p>
+      <div class="r-sec">Half-time and full-time reel</div>
+      <div class="r-reel-types">${(r?.reelTypes || []).map(t => `<label class="check"><input type="checkbox" name="reelType" value="${esc(t)}" ${(s.reel?.types || []).includes(t) ? 'checked' : ''}> ${esc({ Other: 'Other', 'No tag': 'Clips with no tag' }[t] || `${t}s`)}</label>`).join('')}</div>
+      <div class="field">Full-time reel
+        <span class="r-seg">${[['match', 'Whole match'], ['second', 'Second half']].map(([v, l]) => `<label><input type="radio" name="reelFullTime" value="${v}" ${(s.reel?.fullTime || 'match') === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</span></div>
+      <p class="hint">The reel plays this match's clips of these kinds in match order, with the swipe between them and what each one is in the replay bug. Half time: the first half's.</p>
       <div class="r-sec">Replay OBS</div>
       <label class="check"><input type="checkbox" name="desktopShortcut" ${s.desktopShortcut !== false ? 'checked' : ''}> Put a "Replay OBS" shortcut on the Desktop when the app opens (untick it, then delete the shortcut: it won't come back)</label>
       <div class="r-sec">Playback</div>
@@ -190,6 +199,12 @@ export function initReplays({ sock, toast, promptSheet, openSheet, closeSheet, g
         durationMs: Number(v('stinger.durationMs')) || 1300,
       },
       autoGoalClip: !!form.elements.autoGoalClip?.checked,
+      autoCardClip: !!form.elements.autoCardClip?.checked,
+      autoSubClip: !!form.elements.autoSubClip?.checked,
+      reel: {
+        types: [...form.querySelectorAll('[name="reelType"]:checked')].map(i => i.value),
+        fullTime: form.querySelector('[name="reelFullTime"]:checked')?.value || 'match',
+      },
       desktopShortcut: !!form.elements.desktopShortcut?.checked,
       lengthSec: Number(v('lengthSec')),
       slowSpeed: Number(v('slowSpeed')),
@@ -241,6 +256,13 @@ export function initReplays({ sock, toast, promptSheet, openSheet, closeSheet, g
     document.querySelectorAll('.r-actions [data-replay="mark"]').forEach(b => { b.disabled = !!saveBlocked; b.classList.toggle('busy', r.saving); });
     $('r-abort').disabled = !(r.playing || r.saving);
     document.querySelectorAll('[data-replay="playAll"]').forEach(b => { b.disabled = !!(r.playBlocked || r.playing || !r.queue.length); });
+    for (const w of ['half', 'full']) {
+      const b = $(`r-reel-${w}`), n = r.reel?.[w] || 0;
+      if (!b) continue;
+      b.disabled = !!(r.playBlocked || r.playing || !n);
+      b.textContent = `▶ ${w === 'half' ? 'HT' : 'FT'} reel (${n})`;
+      b.title = `${n} clip${n === 1 ? '' : 's'}: ${(r.settings.reel?.types || []).join(', ') || 'no kinds ticked'}${w === 'full' ? (r.settings.reel?.fullTime === 'second' ? ' · second half' : ' · whole match') : ' · first half'}`;
+    }
     $('r-slow-label').textContent = `${s.slowSpeed}%`;
     $('r-playall-slow').textContent = `▶ Play all ${s.slowSpeed}%`;
 
@@ -248,7 +270,7 @@ export function initReplays({ sock, toast, promptSheet, openSheet, closeSheet, g
     const tagsKey = JSON.stringify([r.tags, saveBlocked]);
     if ($('r-tags').dataset.key !== tagsKey) {
       $('r-tags').dataset.key = tagsKey;
-      $('r-tags').innerHTML = r.tags.map(t => `<button class="btn small r-tag" data-replay="mark" data-tag="${esc(t)}" ${saveBlocked ? 'disabled' : ''}>${esc(t)}</button>`).join('');
+      $('r-tags').innerHTML = (r.markTags || r.tags).map(t => `<button class="btn small r-tag" data-replay="mark" data-tag="${esc(t)}" ${saveBlocked ? 'disabled' : ''}>${esc(t)}</button>`).join('');
     }
 
     // on-air bar (shown on both tabs)

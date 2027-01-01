@@ -64,6 +64,7 @@ try {
     getMinute: () => (PLAYING_PERIODS.includes(store.state.clock.period) ? eventMinute(store.state.clock, store.state.match, Date.now()) : null),
     getTimerMinute: () => timerMinute(store.state.clock, store.state.match, Date.now()),
     getMatch: () => ({ home: store.state.teams.home.name, away: store.state.teams.away.name }),
+    getState: () => store.state, getTheme: () => theme, getPeriod: () => store.state.clock.period,
   });
 } catch (err) {
   console.error('[replays] disabled:', err);
@@ -356,12 +357,21 @@ const heartbeat = setInterval(() => {
 wss.on('close', () => clearInterval(heartbeat));
 
 store.on('change', broadcastState);
+// clip names follow the match: a scorer picked, an event edited ("23' Goal - Ross County - Dan Kerr (1-0)")
+store.on('change', () => { try { replays.renameFromMatch?.(); } catch (err) { console.warn('[replays] naming:', err.message); } });
 
 // A goal taken off (− remove or ✕ in the events list) renames its replay "<team> <n> - Disallowed";
 // undoing that removal puts the name back. Undo straight after logging a goal means it was pressed by
-// mistake, so its replay is deleted instead. Match resets are left alone.
+// mistake, so its replay is deleted instead. Match resets are left alone. A card or sub undone straight after
+// it was logged loses its replay the same way.
 const GOAL_EDITS = new Set(['goal.removeLast', 'event.delete', 'undo']);
 store.on('action', ({ type, undone, before, after }) => {
+  if (type === 'undo' && (undone === 'card.add' || undone === 'sub.add')) {
+    const kind = undone === 'card.add' ? 'card' : 'sub';
+    const now = new Set(after.events.map(e => e.id));
+    for (const e of before.events) if (e.type === kind && !now.has(e.id)) replays.goalClipDiscard(e.id);
+    return;
+  }
   if (!GOAL_EDITS.has(type)) return;
   const ids = s => new Set(s.events.filter(e => e.type === 'goal').map(e => e.id));
   const was = ids(before), now = ids(after);
