@@ -79,6 +79,30 @@ export function initBackup({ toast, openSheet, closeSheet, getPin }) {
     showImport(backup, password, d);
   };
 
+  // ---- the automatic backups made before each update: pick one, then the same steps as importing a file
+  $('backup-auto').onclick = async () => {
+    const r = await api('backup/auto/list', {}).catch(() => ({ ok: false, error: 'Could not list the backups' }));
+    if (!r.ok) return toast(r.error, true);
+    const when = at => new Date(at).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    openSheet('Backups from before updates', r.backups.length
+      ? `<p style="margin-top:0">Your settings are saved on this PC just before each update (the last 5). If an update ever
+          loses or spoils something, put it back from here.</p>
+        <div class="backup-auto-list">${r.backups.map(b => `<button class="btn grow" data-auto-backup="${esc(b.name)}">
+          <b>${esc(when(b.at))}</b> <span class="muted">${esc(b.reason)}</span></button>`).join('')}</div>
+        <div class="row"><button class="btn grow" data-sheet-close>Close</button></div>`
+      : `<p style="margin-top:0">None yet. Your settings are saved here just before each update that start.bat downloads.</p>
+        <div class="row"><button class="btn grow" data-sheet-close>Close</button></div>`);
+    document.querySelectorAll('[data-auto-backup]').forEach(btn => {
+      btn.onclick = async () => {
+        const g = await api('backup/auto/get', { name: btn.dataset.autoBackup }).catch(() => ({ ok: false, error: 'Could not read the backup' }));
+        if (!g.ok) return toast(g.error, true);
+        const d = await api('backup/describe', { backup: g.backup }).catch(() => ({ ok: false, error: 'Could not read the backup' }));
+        if (!d.ok) return toast(d.error, true);
+        showImport(g.backup, '', d, 'Restore settings');
+      };
+    });
+  };
+
   function askPassword(error = '') {
     return new Promise(resolve => {
       let answered = false;
@@ -93,10 +117,10 @@ export function initBackup({ toast, openSheet, closeSheet, getPin }) {
     });
   }
 
-  function showImport(backup, password, d) {
+  function showImport(backup, password, d, title = 'Import settings') {
     const when = d.exportedAt ? new Date(d.exportedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : 'unknown date';
-    openSheet('Import settings', `
-      <p style="margin-top:0">Exported <b>${esc(when)}</b>. It has:</p>
+    openSheet(title, `
+      <p style="margin-top:0">${title === 'Import settings' ? 'Exported' : 'Saved'} <b>${esc(when)}</b>. It has:</p>
       <ul class="backup-list">
         <li><b>${d.teams.length}</b> team${d.teams.length === 1 ? '' : 's'}${d.teams.length ? `: ${esc(d.teams.join(', '))}` : ''}</li>
         ${d.hasTheme ? '<li>Theme (colours, fonts, labels, timings, club badge)</li>' : ''}
@@ -112,8 +136,10 @@ export function initBackup({ toast, openSheet, closeSheet, getPin }) {
       ${d.match ? `<label class="check" style="margin-top:8px"><input type="checkbox" id="bk-match" checked> <span><b>Load the match too</b> (${esc(d.match)}). It replaces the match on this device (Undo brings this device's match back).</span></label>` : ''}
       ${d.remote ? `<label class="check" style="margin-top:8px"><input type="checkbox" id="bk-remote" checked> <span><b>Set up remote access on this PC</b> (${esc(d.remote)}). It starts straight away.
         Only run the score server on one PC at a time with it, or remote visitors may be sent to either PC.</span></label>` : ''}
-      <p class="hint">The theme, options and replay settings on this device are replaced by the file's. Once it's imported, you can delete the file.</p>
-      <div class="row"><button class="btn grow" data-sheet-close>Cancel</button><button class="btn primary grow" id="bk-go">Import</button></div>`);
+      <p class="hint">${title === 'Import settings'
+        ? "The theme, options and replay settings on this device are replaced by the file's. Once it's imported, you can delete the file."
+        : 'The theme, options and replay settings go back to how they were then.'}</p>
+      <div class="row"><button class="btn grow" data-sheet-close>Cancel</button><button class="btn primary grow" id="bk-go">${title === 'Import settings' ? 'Import' : 'Restore'}</button></div>`);
     $('bk-go').onclick = async () => {
       const teamsMode = document.querySelector('[name="bk-teams"]:checked')?.value || 'merge';
       const includeMatch = !!$('bk-match')?.checked;
@@ -123,7 +149,7 @@ export function initBackup({ toast, openSheet, closeSheet, getPin }) {
       const r = await api('backup/import', { backup, password, teamsMode, includeMatch, includeRemote }).catch(() => ({ ok: false, error: 'Import failed' }));
       closeSheet();
       if (!r.ok) return toast(r.error, true);
-      toast(`Imported ${r.imported.join(', ')}`);
+      toast(`${title === 'Import settings' ? 'Imported' : 'Restored'} ${r.imported.join(', ')}`);
     };
   }
 }

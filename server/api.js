@@ -7,6 +7,7 @@ import { pinFromRequest, clientIp, viaTunnel } from './auth.js';
 import { sampleState, PREVIEW_SCENES } from './preview.js';
 import { exportJson, exportCsv } from './export.js';
 import { exportBackup, importBackup, describeBackup, lockBackup, unlockBackup } from './backup.js';
+import { listAutoBackups, readAutoBackup } from './auto-backup.js';
 
 export function createApi({ store, auth, demo, onThemeChange, snapshot, replays, health, commit = null, remote = null, testVideo = null, adverts = null, sound = null }) {
   const api = express.Router();
@@ -120,6 +121,14 @@ export function createApi({ store, auth, demo, onThemeChange, snapshot, replays,
       const file = lockBackup(exportBackup({ store, replays, sound, commit, remote: remote?.get() }), req.body?.password);
       res.attachment(`score-overlays-settings-${dateStamp().slice(0, 8)}.json`).json(file);
     } catch (err) { res.status(400).json({ ok: false, error: err.message }); }
+  });
+  // the automatic backups made before each update (data/backups on this PC): listed, then one is fetched and goes
+  // through the same describe → import steps as a file
+  api.post('/backup/auto/list', (req, res) => {
+    res.json({ ok: true, backups: listAutoBackups() });
+  });
+  api.post('/backup/auto/get', (req, res) => {
+    try { res.json({ ok: true, backup: readAutoBackup(req.body?.name) }); } catch (err) { res.status(400).json({ ok: false, error: err.message }); }
   });
   api.post('/backup/describe', (req, res) => {
     try { res.json({ ok: true, ...describeBackup(unlockBackup(req.body?.backup, req.body?.password)) }); } catch (err) { res.status(400).json({ ok: false, error: err.message, locked: err.locked }); }

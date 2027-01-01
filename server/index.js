@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import express from 'express';
 import { WebSocketServer } from 'ws';
-import { loadEnv, loadTheme, loadObsConfig, themeCss, PUBLIC_DIR, DATA_DIR, setEnvValues, remoteWanted } from './config.js';
+import { loadEnv, loadTheme, loadObsConfig, themeCss, PUBLIC_DIR, DATA_DIR, setEnvValues, remoteWanted, START_RESULTS_FILE, readJson } from './config.js';
 import { Store } from './store.js';
 import { ObsLink } from './obs.js';
 import { Demo } from './demo.js';
@@ -97,7 +97,7 @@ function connectedPages() {
 }
 
 async function health() {
-  return groupHealth(await runHealth({ env, obs, replays, clients: connectedPages, build: BUILD, commit: COMMIT, startedAt: STARTED_AT, state: store.state, tunnel: tunnel.status }));
+  return groupHealth(await runHealth({ env, obs, replays, clients: connectedPages, build: BUILD, commit: COMMIT, startedAt: STARTED_AT, state: store.state, tunnel: tunnel.status, startResults: readJson(START_RESULTS_FILE, null) }));
 }
 
 // Remote access (Cloudflare Tunnel): runs alongside the server when .env has CLOUDFLARE_TUNNEL_TOKEN.

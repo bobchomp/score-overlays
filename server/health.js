@@ -129,7 +129,7 @@ async function sceneHasOnTop(obs, sceneName, sourceNames) {
   return mine.some(it => it.sceneItemIndex === top) ? 'top' : 'below';
 }
 
-export async function runHealth({ env, obs, replays, clients, build, commit, startedAt, state = null, tunnel = null }) {
+export async function runHealth({ env, obs, replays, clients, build, commit, startedAt, state = null, tunnel = null, startResults = null }) {
   const items = [];
   const safe = async (fn, fallbackLabel) => {
     try { await fn(); } catch (err) { items.push(item(`err-${items.length}`, fallbackLabel, WARN, `Check failed: ${err.message}`)); }
@@ -165,6 +165,9 @@ export async function runHealth({ env, obs, replays, clients, build, commit, sta
   }
   const staleDocks = pages.filter(p => (p.page === 'dock' || p.page === 'setup') && p.build && p.build !== build);
   if (staleDocks.length) items.push(item('docks', 'Control pages', WARN, `${staleDocks.length} dock/setup page(s) are an older version.`, 'Reload them (they normally reload on their own after an update).'));
+
+  // ---- what start.bat found (its window is gone by now): anything left to sort, from the last 12 hours
+  items.push(...startBatChecks(startResults));
 
   // ---- remote access (only when a tunnel token is set)
   if (tunnel?.enabled) {
@@ -307,9 +310,24 @@ export async function runHealth({ env, obs, replays, clients, build, commit, sta
   };
 }
 
+/** start.bat's results (data/start-results.json) as checks: each problem and warning, or "all set". */
+export function startBatChecks(r, now = Date.now()) {
+  const at = Date.parse(r?.at || '');
+  if (!at || now - at > 12 * 3600000) return [];
+  const time = new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const fix = 'Sort it out and run start.bat again, or carry on if it doesn\'t matter today.';
+  const out = [];
+  if (r.stopped) out.push(item('startbat-stopped', 'Stopped', BAD, `Stopped at ${time}: ${r.stopped}`, 'Run start.bat again. If it stops again, send a screenshot of its window.'));
+  (r.problems || []).forEach((p, n) => out.push(item(`startbat-p${n}`, 'Still to sort', BAD, `${p} (at ${time})`, fix)));
+  (r.warnings || []).forEach((w, n) => out.push(item(`startbat-w${n}`, 'Worth knowing', WARN, `${w} (at ${time})`)));
+  if (!out.length) out.push(item('startbat', 'start.bat', OK, `All set at ${time}`));
+  return out;
+}
+
 // ---------------------------------------------------------------- grouping for the dock
 // The checks above stay separate (and tested one by one); the dock shows them as a few lines.
 const GROUPS = [
+  { id: 'g-start', label: 'start.bat', ids: [], match: id => id.startsWith('startbat') },
   { id: 'g-server', label: 'Graphics server', ids: ['server', 'pin', 'docks', 'tunnel'] },
   { id: 'g-obs', label: 'Main OBS & overlay', ids: ['main-obs', 'overlay', 'overlay-size', 'obs-source', 'top-live scene', 'top-replay scene'] },
   { id: 'g-sound', label: 'Live sound during replays', ids: ['live-audio'] },
@@ -322,6 +340,7 @@ function okText(i) {
   switch (i.id) {
     case 'server': return i.detail.replace(/^Running on /, '').replace(/ · up .*$/, '');
     case 'pin': return 'PIN set';
+    case 'startbat': return i.detail.replace(/^All set/, 'all set');
     case 'tunnel': return i.detail.includes('cloudflared') ? `remote access on (${/cloudflared \S+/.exec(i.detail)[0]})` : 'remote access on';
     case 'main-obs': return i.detail;
     case 'overlay': return 'overlay loaded';
@@ -343,7 +362,7 @@ export function groupHealth(report) {
   const used = new Set();
   const items = [];
   for (const g of GROUPS) {
-    const parts = report.items.filter(i => g.ids.includes(i.id));
+    const parts = report.items.filter(i => g.ids.includes(i.id) || g.match?.(i.id));
     if (!parts.length) continue;
     parts.forEach(p => used.add(p));
     const status = parts.reduce((w, i) => (rank[i.status] > rank[w] ? i.status : w), 'skip');

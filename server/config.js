@@ -11,6 +11,8 @@ export const TEAMS_DIR = path.join(CONFIG_DIR, 'teams');
 export const DATA_DIR = path.join(ROOT, 'data');
 // start.bat asks each time whether to use remote access (the Cloudflare tunnel) and saves the answer here
 export const REMOTE_FILE = path.join(DATA_DIR, 'remote.json');
+// what start.bat found last time (problems and warnings), shown in the dock's pre-match check
+export const START_RESULTS_FILE = path.join(DATA_DIR, 'start-results.json');
 /** Remote access wanted this time? (true unless start.bat was told no) */
 export const remoteWanted = (file = REMOTE_FILE) => readJson(file, {})?.use !== false;
 export const PUBLIC_DIR = path.join(ROOT, 'public');

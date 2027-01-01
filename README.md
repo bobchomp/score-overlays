@@ -21,7 +21,9 @@ Double-click **`start.bat`** (or the **Score Overlays** icon on the Desktop) bef
 
 1. makes sure Node.js (the latest LTS version) and Git (the latest) are installed and up to date, installing or
    updating them with winget if not (Windows may ask for permission). Node.js waits if Score Overlays is open;
-2. downloads any update (if that fails, e.g. no internet, it offers to start the version you have);
+2. downloads any update (if that fails, e.g. no internet, it offers to start the version you have). Just before an
+   update it saves your settings to `data\backups` (the last 5); **Settings → General → Backups from before updates…**
+   puts one back;
 3. runs the match-day checks:
    - **Charger:** on battery it asks you to plug in (and carries on by itself once you do). Windows' power plan goes
      to full performance while the app is open, and back as it was when you close it.
@@ -36,6 +38,9 @@ Double-click **`start.bat`** (or the **Score Overlays** icon on the Desktop) bef
    it also deletes uploaded pictures (badges, logos, the camera swipe picture) that nothing uses any more;
 5. opens OBS and the Replay OBS, with the Replay Buffer running;
 6. opens the **Score Overlays** window, which runs the graphics.
+
+Anything it couldn't sort out (✗) or thinks you should know (!) also shows at the top of the dock's pre-match
+check, for 12 hours, as its window is gone by then.
 
 It only asks questions when something is missing or different, so on a normal match day it ticks through by
 itself. To go through every question again (e.g. to change camera or frame rate), run `start.bat setup`.

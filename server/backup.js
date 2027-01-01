@@ -183,7 +183,7 @@ export function importBackup(b, { store, replays, sound = null, onThemeChange, o
   return { imported: done };
 }
 
-function checkBackup(b) {
+export function checkBackup(b) {
   if (!b || typeof b !== 'object' || b.kind !== BACKUP_KIND) throw new Error("That isn't a Score Overlays settings file");
   if (b.version !== 1) throw new Error('That settings file is from a newer version of Score Overlays: update this device first');
 }

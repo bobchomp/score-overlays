@@ -27,7 +27,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFileSync, spawnSync } from 'node:child_process';
 import readline from 'node:readline/promises';
-import { ROOT, DATA_DIR, CONFIG_DIR, LOGOS_DIR, REMOTE_FILE, remoteWanted, loadEnv, setEnvValues, loadObsConfig, readJson, writeJsonAtomic } from '../server/config.js';
+import { ROOT, DATA_DIR, CONFIG_DIR, LOGOS_DIR, REMOTE_FILE, START_RESULTS_FILE, remoteWanted, loadEnv, setEnvValues, loadObsConfig, readJson, writeJsonAtomic } from '../server/config.js';
 import { ObsLink } from '../server/obs.js';
 import { createObsSetup, FPS_OPTIONS, defaultReplayFolder, SHARED_SCENE } from '../server/obs-setup.js';
 import { replayCopyFilter, removeReplaySkips, websocketPlan, iniGet, iniSet, replayProfile, pickEncoder, mainProfilePlan, applyProfileChanges, ENCODER_NAMES, STREAM_BITRATE, readVcamScene, writeVcamScene, fixMissingClips } from './obs-files.js';
@@ -61,8 +61,13 @@ const logLine = s => { try { fs.appendFileSync(LOG_FILE, `${s}\n`); } catch {} }
 const say = (s = '') => { console.log(s); logLine(s); };
 const ok = s => say(` \u2713 ${s}`);
 const fixed = s => say(` + ${s}`);
-const bad = s => { problems++; say(` \u2717 ${s}`); };
-const warn = s => say(` ! ${s}`); // worth knowing, but not stopping for
+// what's still wrong at the end goes to the dock's pre-match check too (this window is gone by then)
+const results = { problems: [], warnings: [] };
+const bad = s => { problems++; results.problems.push(s); say(` \u2717 ${s}`); };
+const warn = s => { results.warnings.push(s); say(` ! ${s}`); }; // worth knowing, but not stopping for
+function saveResults(extra = {}) {
+  try { writeJsonAtomic(START_RESULTS_FILE, { at: new Date().toISOString(), ...results, fixes, ...extra }); } catch {}
+}
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fixes = 0;
 let problems = 0;
@@ -776,6 +781,7 @@ async function main() {
   await phase2(mainExe, replayExe, replaysOn, mainConfig);
 
   step(95, 'Nearly done');
+  saveResults();
   say('');
   if (problems) {
     say(` ${problems} thing${problems > 1 ? 's' : ''} still need${problems > 1 ? '' : 's'} sorting (marked \u2717 above).${fixes ? ` ${fixes} fixed.` : ''}`);
@@ -804,4 +810,4 @@ async function main() {
   process.exit(0);
 }
 
-main().catch(err => { bar.done(); console.error(`\n Stopped: ${err.message}`); logLine(`Stopped: ${err.stack || err.message}`); rl.close(); process.exit(1); });
+main().catch(err => { bar.done(); saveResults({ stopped: String(err.message || err) }); console.error(`\n Stopped: ${err.message}`); logLine(`Stopped: ${err.stack || err.message}`); rl.close(); process.exit(1); });

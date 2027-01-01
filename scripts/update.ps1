@@ -4,7 +4,7 @@
 #   2. stops the running score server (and its remote-access tunnel)
 #   3. backs up and resets any edited files that would block the update
 #      (your theme is kept: config/theme.json edits are copied to data/theme.json)
-#   4. pulls the update and shows what changed
+#   4. backs up the settings (data\backups) if there's an update, pulls it and shows what changed
 #   5. runs "npm install" only if the dependencies changed
 #   6. installs or updates cloudflared if a remote-access tunnel token is set in .env
 # Written for Windows PowerShell 5.1 (built into Windows 10/11). ASCII only on purpose.
@@ -124,6 +124,17 @@ if ($changed.Count -gt 0) {
 Set-Bar 14 'Downloading the latest version'
 Say ''
 Say 'Downloading the latest version...' 'Cyan'
+# Is there an update? If so, back up the settings first (data\backups, the last 5 kept; restore one in the dock:
+# Settings -> General -> Exports & backup). A backup that fails doesn't stop the update.
+$fetch = Run-Git @('fetch', '-q', 'origin', 'main')
+if ($fetch.Code -eq 0 -and (Test-Path (Join-Path $root 'scripts\backup-now.js'))) {
+  $incoming = (Run-Git @('rev-parse', 'FETCH_HEAD')).Out.Trim()
+  if ($incoming -and $incoming -ne $before) {
+    Set-Bar 15 'Backing up your settings'
+    $bk = & node (Join-Path $root 'scripts\backup-now.js') 'before update' 2>&1 | ForEach-Object { "$_" }
+    if ($LASTEXITCODE -eq 0) { Say ($bk -join "`n") 'Green' } else { Say ($bk -join "`n") 'Yellow' }
+  }
+}
 $pull = Run-Git @('pull', '--ff-only', 'origin', 'main')
 if ($pull.Code -ne 0 -and $pull.Out -match 'fast-forward|diverg|unrelated histories') {
   # The download worked, but GitHub's history was rewritten (e.g. old commits tidied up), so this copy can't
