@@ -16,7 +16,11 @@ $Root = (Resolve-Path $Root).Path
 if (-not $HomeDir) { $HomeDir = $env:USERPROFILE }
 if (-not $DesktopDir) { $DesktopDir = [Environment]::GetFolderPath('Desktop') }
 if (-not $AppDataDir) { $AppDataDir = $env:APPDATA }
-Set-Location $env:TEMP   # not inside the app folder, so it can be removed
+# Work from outside the app folder, so it can be removed. Not TEMP: with a space in the user name it can be a short
+# 8.3 path (C:\Users\USER1~1\...) that doesn't work on every PC. The Windows folder is always there.
+$safeDir = $env:SystemRoot
+if (-not $safeDir -or -not (Test-Path -LiteralPath $safeDir)) { $safeDir = 'C:\Windows' }
+Set-Location -LiteralPath $safeDir
 
 function Say([string]$msg, [string]$color = 'Gray') { Write-Host $msg -ForegroundColor $color }
 function Ask([string]$q) { if ($script:Scripted) { return '' } ; return (Read-Host $q) }
@@ -282,7 +286,7 @@ if (Picked 13) {
   Say 'The Score Overlays folder is removed when you close this window.' 'Cyan'
   if (-not $NoPause) { Read-Host 'Press Enter to finish' | Out-Null }
   $cmd = "timeout /t 3 /nobreak >nul & rmdir /s /q `"$Root`""
-  Start-Process cmd.exe -ArgumentList '/c', $cmd -WorkingDirectory $env:TEMP -WindowStyle Hidden
+  Start-Process cmd.exe -ArgumentList '/c', $cmd -WorkingDirectory $safeDir -WindowStyle Hidden
   exit 0
 }
 Say 'Done.' 'Green'
