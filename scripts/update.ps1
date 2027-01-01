@@ -15,6 +15,11 @@ param([string]$Folder = '', [switch]$AppOnly)
 $ErrorActionPreference = 'Continue'   # we check every git/npm exit code ourselves
 $bar = Join-Path $PSScriptRoot 'progress.ps1'
 if (Test-Path $bar) { . $bar } else { function Set-Bar { } }
+# Run by start.bat, the update is 11-20% of its whole run. On its own (update.bat) it fills the bar: 11 -> 10%, 20 -> 100%.
+if ($AppOnly) {
+  ${function:Set-BarWhole} = ${function:Set-Bar}
+  function Set-Bar([int]$Pct, [string]$Label = '') { Set-BarWhole ([Math]::Min(100, [Math]::Max(0, ($Pct - 10) * 10))) $Label }
+}
 if ($Folder) { $root = (Resolve-Path $Folder).Path } else { $root = Split-Path -Parent $PSScriptRoot }
 Set-Location $root
 
@@ -180,7 +185,7 @@ if ($needInstall) {
 }
 
 # ---- 6. remote access: install (or upgrade) cloudflared when a tunnel token is in .env -----
-Set-Bar 18 'Checking cloudflared'
+if (-not $AppOnly) { Set-Bar 18 'Checking cloudflared' }
 $envFile = Join-Path $root '.env'
 $wantTunnel = (-not $AppOnly) -and (Test-Path $envFile) -and ((Get-Content $envFile) -match '^\s*CLOUDFLARE_TUNNEL_TOKEN\s*=\s*\S')
 if ($wantTunnel) {
