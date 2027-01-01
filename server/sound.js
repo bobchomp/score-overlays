@@ -293,6 +293,22 @@ export class Sound extends EventEmitter {
   }
 
   // ------------------------------------------------------------------ the dock's buttons
+  /**
+   * Sound settings from a backup. Camera settings go by OBS source name, so only sources with the same name here
+   * are affected; the others keep this PC's settings.
+   */
+  importSettings(s = {}) {
+    const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+    for (const [name, mode] of Object.entries(obj(s.modes))) if (MODES.includes(mode) && mode !== 'picture') this.settings.modes[name] = mode;
+    for (const [name, list] of Object.entries(obj(s.except))) if (Array.isArray(list)) this.settings.except[name] = list.map(String);
+    for (const k of Object.keys(DEFAULT_SETTINGS.warnings)) if (k in obj(s.warnings)) this.settings.warnings[k] = !!s.warnings[k];
+    const d = obj(s.duck);
+    if ('on' in d) this.settings.duck.on = !!d.on;
+    if ('level' in d) this.settings.duck.level = Math.max(0, Math.min(100, Math.round(Number(d.level) || 0)));
+    this.save();
+    this.refresh?.().catch?.(() => {});
+  }
+
   async command(m = {}) {
     if (!this.obs.status.connected) throw new Error('OBS is not connected');
     const src = (this.sources || []).find(s => s.name === m.name);

@@ -125,11 +125,14 @@ changing it.
 ## Backup and moving to another PC
 
 **Settings → General → Match & data → ⬇ Export settings…** saves one file with your teams, badges, theme, options,
-replay settings, the current match and the remote access key. It's locked with a password you choose, so nobody
+replay settings (with the replay keyboard shortcuts), the Sound tab's settings, the current match and the remote access
+key. Sound settings go by OBS source name, so on the other PC they apply to sources with the same names. It's locked with a password you choose, so nobody
 can read it without that. **⬆ Import settings…** on the other PC asks for the password and loads it. Delete the file
 once it's imported.
 
-The PIN and OBS passwords aren't in the file: `start.bat` sets those up on each PC.
+The PIN and OBS passwords aren't in the file: `start.bat` sets those up on each PC (it asks for a PIN if there isn't
+one, and reads the OBS WebSocket ports and passwords from OBS itself). The adverts aren't in it either: the videos can
+be big, so add them on each PC. Nor are each PC's camera order and test video.
 
 ## OBS settings it looks after
 

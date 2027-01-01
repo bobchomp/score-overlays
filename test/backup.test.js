@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Store } from '../server/store.js';
 import { exportBackup, importBackup, describeBackup, lockBackup, unlockBackup } from '../server/backup.js';
+import { Sound } from '../server/sound.js';
+import { EventEmitter } from 'node:events';
 import { LOGOS_DIR, DATA_DIR, TEAMS_DIR, saveTeam, loadTeam, deleteTeam, listTeams, loadTheme } from '../server/config.js';
 
 // This test uses the app's real teams/badges/theme folders, so it cleans up after itself.
@@ -21,7 +23,7 @@ after(() => {
 });
 
 const fakeReplays = () => ({
-  settings: { main: { url: '', password: 'secret-main' }, replay: { url: 'ws://127.0.0.1:4456', password: 'secret-replay' }, lengthSec: 12, shortcuts: {} },
+  settings: { main: { url: '', password: 'secret-main' }, replay: { url: 'ws://127.0.0.1:4456', password: 'secret-replay' }, lengthSec: 12, shortcuts: { replay: 'q', replaySlow: 't', mark: 'm', abort: 'b' } },
   updateSettings(p) { this.applied = p; },
 });
 
@@ -104,4 +106,28 @@ test('the exported file is locked: no names or keys readable without the passwor
   assert.throws(() => lockBackup(backup, '12345'), /at least 6/);
   // Files exported before backups were locked still import.
   assert.equal(unlockBackup(backup, ''), backup);
+});
+
+test('the Sound tab settings and the replay shortcuts come across (sound settings by OBS source name)', () => {
+  const store = new Store({ persist: false, getTheme: () => ({}) });
+  const obs = Object.assign(new EventEmitter(), { status: { connected: false }, config: {}, call: async () => ({}) });
+  const sound = new Sound({ obs, file: null });
+  sound.settings.modes = { 'USB Camera': 'always', 'SRT Pi': 'off' };
+  sound.settings.except = { 'USB Camera': ['SRT Pi'] };
+  sound.settings.duck = { on: true, level: 20 };
+  sound.settings.warnings.clipping = false;
+  const file = exportBackup({ store, replays: fakeReplays(), sound });
+  assert.equal(file.replaySettings.shortcuts.replay, 'q', 'the replay shortcuts are in the file');
+  assert.equal(describeBackup(file).hasSound, true);
+
+  const other = new Sound({ obs, file: null });
+  other.settings.modes = { 'Mic/Aux': 'always' }; // this PC's own source, not in the file: kept
+  const replays2 = fakeReplays();
+  const r = importBackup(file, { store: new Store({ persist: false, getTheme: () => ({}) }), replays: replays2, sound: other });
+  assert.ok(r.imported.includes('sound settings'));
+  assert.deepEqual(other.settings.modes, { 'Mic/Aux': 'always', 'USB Camera': 'always', 'SRT Pi': 'off' });
+  assert.deepEqual(other.settings.except, { 'USB Camera': ['SRT Pi'] });
+  assert.deepEqual(other.settings.duck, { on: true, level: 20 });
+  assert.equal(other.settings.warnings.clipping, false);
+  assert.equal(replays2.applied.shortcuts.replay, 'q', 'shortcuts imported');
 });

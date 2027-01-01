@@ -8,7 +8,7 @@ import { sampleState, PREVIEW_SCENES } from './preview.js';
 import { exportJson, exportCsv } from './export.js';
 import { exportBackup, importBackup, describeBackup, lockBackup, unlockBackup } from './backup.js';
 
-export function createApi({ store, auth, demo, onThemeChange, snapshot, replays, health, commit = null, remote = null, testVideo = null, adverts = null }) {
+export function createApi({ store, auth, demo, onThemeChange, snapshot, replays, health, commit = null, remote = null, testVideo = null, adverts = null, sound = null }) {
   const api = express.Router();
   // A settings backup carries badge images, so it may be bigger than everything else the API receives.
   const smallJson = express.json({ limit: '1mb' });
@@ -117,7 +117,7 @@ export function createApi({ store, auth, demo, onThemeChange, snapshot, replays,
   // The file is locked with a password chosen at export, so a lost or forwarded copy can't be read.
   api.post('/backup/export', (req, res) => {
     try {
-      const file = lockBackup(exportBackup({ store, replays, commit, remote: remote?.get() }), req.body?.password);
+      const file = lockBackup(exportBackup({ store, replays, sound, commit, remote: remote?.get() }), req.body?.password);
       res.attachment(`score-overlays-settings-${dateStamp().slice(0, 8)}.json`).json(file);
     } catch (err) { res.status(400).json({ ok: false, error: err.message }); }
   });
@@ -127,7 +127,7 @@ export function createApi({ store, auth, demo, onThemeChange, snapshot, replays,
   api.post('/backup/import', (req, res) => {
     try {
       const r = importBackup(unlockBackup(req.body?.backup, req.body?.password), {
-        store, replays, onThemeChange, onRemote: remote?.set,
+        store, replays, sound, onThemeChange, onRemote: remote?.set,
         teamsMode: req.body?.teamsMode === 'replace' ? 'replace' : 'merge',
         includeMatch: !!req.body?.includeMatch,
         includeRemote: req.body?.includeRemote !== false,

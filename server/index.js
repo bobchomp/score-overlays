@@ -171,7 +171,7 @@ app.get('/theme.css', (req, res) => {
 });
 
 app.use('/api', createApi({
-  store, auth, demo, snapshot, replays, health, commit: COMMIT, testVideo, adverts,
+  store, auth, demo, snapshot, replays, health, commit: COMMIT, testVideo, adverts, sound,
   remote: { get: () => ({ token: env.tunnel.token, publicUrl: env.tunnel.publicUrl }), set: r => { setEnvValues({ CLOUDFLARE_TUNNEL_TOKEN: r.token, PUBLIC_URL: r.publicUrl }); restartTunnel(r); } },
   onThemeChange() { theme = loadTheme(); themeRev = Date.now(); broadcastState(); },
 }));

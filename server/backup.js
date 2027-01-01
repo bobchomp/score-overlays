@@ -1,8 +1,9 @@
 // Settings backup: export everything that makes up this setup into one file, and import it on another device.
 //
 // In the file: teams (squads, colours, managers, formations), every badge image, the theme, the dock's options,
-// the replay settings, the current match, and the remote-access (Cloudflare tunnel) key and address. Left out:
-// the PIN and the OBS passwords, which are set once per device. The file is locked with a password chosen at export
+// the replay settings (with the replay keyboard shortcuts), the Sound tab's settings, the current match, and the remote-access (Cloudflare tunnel) key and address. Left out:
+// the PIN and the OBS passwords (start.bat sets them up on each PC), the adverts (big videos) and each PC's own
+// camera order and test video. The file is locked with a password chosen at export
 // (AES-256-GCM, key from scrypt), because it holds player names and the tunnel key.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,7 +14,7 @@ export const BACKUP_KIND = 'score-overlays-backup';
 const LOGO_URL = '/assets/logos/';
 const IMAGE_EXT = /\.(png|jpe?g|svg|webp|gif)$/i;
 
-export function exportBackup({ store, replays, commit = null, remote = null }) {
+export function exportBackup({ store, replays, sound = null, commit = null, remote = null }) {
   const logos = {};
   for (const f of fs.readdirSync(LOGOS_DIR)) {
     if (IMAGE_EXT.test(f)) logos[f] = fs.readFileSync(path.join(LOGOS_DIR, f)).toString('base64');
@@ -23,7 +24,6 @@ export function exportBackup({ store, replays, commit = null, remote = null }) {
     replaySettings = structuredClone(replays.settings);
     delete replaySettings.main;    // OBS addresses/passwords are in .env, per device
     delete replaySettings.replay;
-    delete replaySettings.shortcuts;
   } catch { replaySettings = null; }
   const state = structuredClone(store.state);
   return {
@@ -35,6 +35,7 @@ export function exportBackup({ store, replays, commit = null, remote = null }) {
     theme: loadTheme(),
     options: state.settings,
     replaySettings,
+    soundSettings: sound?.settings ? structuredClone(sound.settings) : null,
     match: { state },
     remote: remote?.token ? { tunnelToken: remote.token, publicUrl: remote.publicUrl || '' } : null,
     logos,
@@ -92,6 +93,7 @@ export function describeBackup(b) {
     hasTheme: !!b.theme,
     hasOptions: !!b.options,
     hasReplaySettings: !!b.replaySettings,
+    hasSound: !!b.soundSettings,
     match: st?.teams?.home?.id ? `${st.teams.home.name} ${score.home}–${score.away} ${st.teams.away.name}` : null,
     remote: b.remote?.tunnelToken ? (b.remote.publicUrl || 'remote access (no address saved)') : null,
     logos: Object.keys(b.logos || {}).length,
@@ -102,7 +104,7 @@ export function describeBackup(b) {
  * Bring a backup in. teamsMode: 'merge' (add and update teams) or 'replace' (end up with exactly the file's teams).
  * includeMatch: replace the current match with the one in the file.
  */
-export function importBackup(b, { store, replays, onThemeChange, onRemote, teamsMode = 'merge', includeMatch = false, includeRemote = true }) {
+export function importBackup(b, { store, replays, sound = null, onThemeChange, onRemote, teamsMode = 'merge', includeMatch = false, includeRemote = true }) {
   checkBackup(b);
   const done = [];
 
@@ -148,6 +150,11 @@ export function importBackup(b, { store, replays, onThemeChange, onRemote, teams
   // Replay settings (the OBS addresses and passwords stay in this device's .env: they aren't in the file)
   if (b.replaySettings && replays?.updateSettings) {
     try { replays.updateSettings(b.replaySettings); done.push('replay settings'); } catch (err) { done.push(`replay settings skipped (${err.message})`); }
+  }
+
+  // Sound tab settings (sources with the same OBS name as on the other PC)
+  if (b.soundSettings && sound?.importSettings) {
+    try { sound.importSettings(b.soundSettings); done.push('sound settings'); } catch (err) { done.push(`sound settings skipped (${err.message})`); }
   }
 
   // Remote access: written into this device's .env, and the tunnel (re)starts straight away.
