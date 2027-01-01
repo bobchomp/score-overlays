@@ -14,14 +14,14 @@ test('the bar line: percentage, filled part and what is happening, never wider t
 test('pinned to the bottom row only in a real terminal, moves forward only, and hands the window back', () => {
   let buf = '';
   const out = { isTTY: true, rows: 20, columns: 80, write: s => { buf += s; }, on() {} };
-  const bar = createProgress(out, {});
+  const bar = createProgress(out, { WT_SESSION: 'test' }); // on Windows, only in Windows Terminal
   bar.set(40, 'A'); bar.set(30, 'B');
   assert.ok(buf.includes('\x1b[1;19r'), 'rows 1-19 scroll, row 20 is the bar');
   assert.ok(buf.includes('[ 40%]'), 'never goes backwards');
   bar.done();
   assert.ok(buf.endsWith('\x1b]9;4;0;0\x07') && buf.includes('\x1b[r'), 'scrolling area reset, taskbar progress cleared');
   buf = '';
-  createProgress({ ...out, isTTY: false }, {}).set(50, 'x');
-  createProgress(out, { SCORE_LAUNCHER: '1' }).set(50, 'x');
+  createProgress({ ...out, isTTY: false }, { WT_SESSION: 'test' }).set(50, 'x');
+  createProgress(out, { WT_SESSION: 'test', SCORE_LAUNCHER: '1' }).set(50, 'x');
   assert.equal(buf, '', 'nothing when the output is a file or the Score Overlays window');
 });
