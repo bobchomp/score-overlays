@@ -2,7 +2,7 @@
 // over to the Score Overlays window. On a new laptop it sets everything up; on match days everything is already
 // there, so it just ticks through. It only asks questions when something is missing or different.
 //
-//  1. A PIN for the dock (.env)
+//  1. A PIN for the dock (.env), and (if a Cloudflare tunnel is set up) remote access this time or not
 //     Match-day checks (Windows): on the charger (and the power plan on full performance until the app closes),
 //     Windows Update's active hours and a restart it's waiting for, apps that compete for the upload or webcam,
 //     cable or Wi-Fi signal, and the upload speed (which sets the stream bitrate in step 4)
@@ -27,7 +27,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFileSync, spawnSync } from 'node:child_process';
 import readline from 'node:readline/promises';
-import { ROOT, DATA_DIR, CONFIG_DIR, LOGOS_DIR, loadEnv, setEnvValues, loadObsConfig, readJson, writeJsonAtomic } from '../server/config.js';
+import { ROOT, DATA_DIR, CONFIG_DIR, LOGOS_DIR, REMOTE_FILE, remoteWanted, loadEnv, setEnvValues, loadObsConfig, readJson, writeJsonAtomic } from '../server/config.js';
 import { ObsLink } from '../server/obs.js';
 import { createObsSetup, FPS_OPTIONS, defaultReplayFolder, SHARED_SCENE } from '../server/obs-setup.js';
 import { replayCopyFilter, removeReplaySkips, websocketPlan, iniGet, iniSet, replayProfile, pickEncoder, mainProfilePlan, applyProfileChanges, ENCODER_NAMES, STREAM_BITRATE, readVcamScene, writeVcamScene, fixMissingClips } from './obs-files.js';
@@ -258,6 +258,20 @@ async function stepPin() {
     if (!pin) { say('   Skipped: the app will make up a new PIN each time it starts (shown in the Score Overlays window).'); return; }
     say('   Use 4 to 8 digits.');
   }
+}
+
+/**
+ * Remote access (the Cloudflare tunnel) this time? Asked every time, when a tunnel is set up; Enter repeats the last
+ * answer. The server reads it when it starts (no: the tunnel stays off until the next start, the token is kept).
+ */
+async function stepRemote() {
+  const env = loadEnv();
+  if (!env.tunnel.token) return;
+  const last = remoteWanted();
+  const a = (await ask(`Use remote access (the Cloudflare tunnel${env.tunnel.publicUrl ? `, ${env.tunnel.publicUrl}` : ''}) this time? (${last ? 'Y/n' : 'y/N'})`, last ? 'Y' : 'N')).toLowerCase();
+  const use = a.startsWith('y');
+  try { writeJsonAtomic(REMOTE_FILE, { use }); } catch (err) { warn(`Couldn't save the answer (${err.message})`); }
+  if (use) ok('Remote access: on'); else say(' - Remote access: off this time (only phones and tablets on this network can use the dock)');
 }
 
 /** WebSocket server on in one OBS; .env made to match. */
@@ -685,6 +699,7 @@ async function main() {
 
   loadEnv();
   await stepPin();
+  await stepRemote();
   stepImages();
   const replaysOn = readJson(path.join(DATA_DIR, 'replays.json'), {})?.settings?.enabled !== false;
   let mainExe = null, replayExe = null, mainConfig = null, speed = null;

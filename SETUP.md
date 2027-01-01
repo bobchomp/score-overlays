@@ -88,8 +88,9 @@ domain on a free Cloudflare account. Nothing is opened on your router.
    CLOUDFLARE_TUNNEL_TOKEN=the token
    PUBLIC_URL=https://score.yourdomain.co.uk
    ```
-   Remote access now starts and stops with the app. Through this address, every page needs the PIN, even just to
-   see the match.
+   Remote access now starts and stops with the app. Each time, `start.bat` asks whether to use it (Enter gives the
+   same answer as last time); say no and it stays off until the next start. Through this address, every page needs
+   the PIN, even just to see the match.
 4. **Lock it to you (recommended).** **Zero Trust → Access → Applications → Add an application → Self-hosted**, same
    address, policy **Allow → Emails → your email**. Anyone else is stopped before the PIN screen.
 5. **Offline page (optional).** When the PC is off, the address shows a Cloudflare error. To show *Match Control is

@@ -9,6 +9,10 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 export const CONFIG_DIR = path.join(ROOT, 'config');
 export const TEAMS_DIR = path.join(CONFIG_DIR, 'teams');
 export const DATA_DIR = path.join(ROOT, 'data');
+// start.bat asks each time whether to use remote access (the Cloudflare tunnel) and saves the answer here
+export const REMOTE_FILE = path.join(DATA_DIR, 'remote.json');
+/** Remote access wanted this time? (true unless start.bat was told no) */
+export const remoteWanted = (file = REMOTE_FILE) => readJson(file, {})?.use !== false;
 export const PUBLIC_DIR = path.join(ROOT, 'public');
 export const FONTS_DIR = path.join(PUBLIC_DIR, 'assets', 'fonts');
 export const LOGOS_DIR = path.join(PUBLIC_DIR, 'assets', 'logos');

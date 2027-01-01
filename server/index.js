@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import express from 'express';
 import { WebSocketServer } from 'ws';
-import { loadEnv, loadTheme, loadObsConfig, themeCss, PUBLIC_DIR, DATA_DIR, setEnvValues } from './config.js';
+import { loadEnv, loadTheme, loadObsConfig, themeCss, PUBLIC_DIR, DATA_DIR, setEnvValues, remoteWanted } from './config.js';
 import { Store } from './store.js';
 import { ObsLink } from './obs.js';
 import { Demo } from './demo.js';
@@ -107,7 +107,9 @@ const scores = new Scores({ isOnScreen: () => !!(store.state.graphics.scores?.vi
 // League tables (BBC Sport feed) for the league table board.
 const tables = new Tables({ isOnScreen: () => !!store.state.graphics.table?.visible });
 
-let tunnel = new Tunnel({ ...env.tunnel, pidFile: tunnelPidFile(DATA_DIR) });
+// start.bat asks each time whether to use it: no → the tunnel stays off until the next start (the token is kept)
+const remoteOff = !!env.tunnel.token && !remoteWanted();
+let tunnel = new Tunnel({ ...env.tunnel, token: remoteOff ? '' : env.tunnel.token, pidFile: tunnelPidFile(DATA_DIR) });
 let lastTunnelState = null;
 let lastOriginWarn = 0;
 tunnel.on('change', onTunnelChange);
@@ -445,7 +447,8 @@ server.listen(env.port, '0.0.0.0', () => {
     console.log(`  !! CONTROL_PIN is not set in .env. Temporary PIN for this run: ${env.pin}`);
   }
   console.log(line);
-  if (env.tunnel.token) console.log(`  Remote (Cloudflare tunnel):     ${env.tunnel.publicUrl ? `${env.tunnel.publicUrl}/dock` : 'starting (set PUBLIC_URL in .env to show the address here)'}`);
+  if (remoteOff) console.log('  Remote (Cloudflare tunnel):     off this time (you said no in start.bat)');
+  else if (env.tunnel.token) console.log(`  Remote (Cloudflare tunnel):     ${env.tunnel.publicUrl ? `${env.tunnel.publicUrl}/dock` : 'starting (set PUBLIC_URL in .env to show the address here)'}`);
   obs.start();
   streamHealth.start();
   cameras.start();
