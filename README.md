@@ -77,10 +77,14 @@ The window shows the addresses to use, for example:
   going out for 10 seconds while live, a source clipping (hitting 0 dB), and all the live sound muted while live.
   The Live tab's box shows what can be heard now, with mute buttons and any warning. The Advert Player (in its own
   "Adverts" scene) is listed too once the adverts have played once: its slider is the Adverts tab's Advert sound.
-- **Adverts** (its own tab, and an **Adverts** tile in the Cameras card, after the cameras, with the next number
-  key: tap it to play them; tap a camera while they play to stop them and come back on that camera. The camera
-  that comes back on when they finish by themselves is marked AFTER ADVERTS. The Adverts tab has the same Cameras
-  card, and the number keys work there too): sponsors' videos for before the match
+- **Camera keys**: on the PC running OBS, **Ctrl+1–8** or **Numpad 1–8** switch to cameras 1–8 (the numbers on the
+  Cameras card's tiles) and **Ctrl+9** or **Numpad 9** plays the adverts, from any window. They're OBS hotkeys:
+  start.bat adds them (OBS is reopened once the first time), through a scene "Camera keys" it keeps in OBS with nine
+  hidden blank sources (leave it alone; it's never on air). Change them in OBS **Settings → Hotkeys** ("Camera keys"
+  → Show 'Camera key N'). They don't work if OBS is set to ignore hotkeys when it isn't the window in front.
+- **Adverts** (its own tab, and an **Adverts** tile in the Cameras card, after the cameras, marked 9: tap it to play
+  them; tap a camera while they play to stop them and come back on that camera. The camera that comes back on when
+  they finish by themselves is marked AFTER ADVERTS. The Adverts tab has the same Cameras card): sponsors' videos for before the match
   and half time. **＋ Add adverts…** uploads them (kept in `data/adverts` on that PC). Drag the list to change the
   order (or use the arrows), rename them, untick one to skip it, or ✕ to delete it. **Play adverts** plays the ticked
   ones in order in their own OBS scene, "Adverts" (made by the app), so they're never in the Clean feed or a replay.

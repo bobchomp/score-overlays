@@ -945,13 +945,8 @@ document.addEventListener('keydown', e => {
     if (!$('btn-undo').disabled) $('btn-undo').click();
     return;
   }
-  const typingText = typing && !/^(range|checkbox|radio|button)$/.test(e.target.type || ''); // a fader or switch in focus still lets 1–9 work
-  if (/^[1-9]$/.test(e.key) && !typingText && !e.ctrlKey && !e.metaKey && !e.altKey && $('sheet').hidden && (!$('app').hidden || !$('sound-app').hidden || !$('ads-app').hidden)) {
-    const n = Number(e.key), list = cams.list || [];
-    if (tileCount() < 2) return;
-    if (n <= list.length) { e.preventDefault(); cutTo(list[n - 1].name); }
-    else if (n === list.length + 1 && advertTile()) { e.preventDefault(); playAdverts(); }
-  }
+  // switching cameras by keyboard is done by OBS hotkeys (Ctrl+1-8 / Numpad 1-8, Ctrl+9 / Numpad 9 for the adverts:
+  // server/camera-keys.js), from any window on the PC running OBS
 });
 
 // ------------------------------------------------------------------ test video (Settings)
@@ -1032,15 +1027,15 @@ function renderCameras() {
   const key = JSON.stringify([list.map(c => [c.name, c.label, c.delaySec]), !!ad, many]);
   if (key !== cams.key && !camDrag.active) {
     cams.key = key;
-    $('cam-grid').innerHTML = list.map((c, i) => `<button data-cam="${esc(c.name)}" title="${esc(c.name)}${i < 9 ? ` (key ${i + 1})` : ''}">
-      <img alt=""><span class="nopic">No picture</span><span class="onair">● ON AIR</span><span class="after">AFTER ADVERTS</span>${i < 9 && many ? `<span class="k">${i + 1}</span>` : ''}
+    // the number: its OBS hotkey (Ctrl+N or Numpad N; 1-8 the cameras, 9 the adverts)
+    $('cam-grid').innerHTML = list.map((c, i) => `<button data-cam="${esc(c.name)}" title="${esc(c.name)}${i < 8 ? ` (Ctrl+${i + 1} or Numpad ${i + 1})` : ''}">
+      <img alt=""><span class="nopic">No picture</span><span class="onair">● ON AIR</span><span class="after">AFTER ADVERTS</span>${i < 8 && many ? `<span class="k">${i + 1}</span>` : ''}
       <span class="lbl"><span>${esc(c.name)}</span>${c.delaySec ? `<small>${esc(c.label)} · about ${c.delaySec} s behind</small>` : ''}</span></button>`).join('')
-      + (ad ? `<button class="ad-tile" data-adtile title="Adverts${list.length < 9 ? ` (key ${list.length + 1})` : ''}">
-      <img alt=""><span class="nopic">▶</span><span class="onair">● ON AIR</span>${list.length < 9 && many ? `<span class="k">${list.length + 1}</span>` : ''}
+      + (ad ? `<button class="ad-tile" data-adtile title="Adverts (Ctrl+9 or Numpad 9)">
+      <img alt=""><span class="nopic">▶</span><span class="onair">● ON AIR</span>${many ? '<span class="k">9</span>' : ''}
       <span class="lbl"><span>Adverts</span><small data-adsub></small></span></button>` : '');
   }
-  const keys = Math.min(list.length + (ad ? 1 : 0), 9);
-  if (many) $('cam-hint').textContent = `Tap to switch${ad ? ' (Adverts plays the adverts; tap a camera to come back on it)' : ''}. Drag one camera onto another to change the numbers (keys 1–${keys} work too). Graphics stay on top. Pictures update every 2 seconds.`;
+  if (many) $('cam-hint').textContent = `Tap to switch${ad ? ' (Adverts plays the adverts; tap a camera to come back on it)' : ''}. On the PC running OBS, Ctrl or Numpad + the number works from any window${ad ? ' (9: the adverts)' : ''}. Drag one camera onto another to change the numbers. Graphics stay on top. Pictures update every 2 seconds.`;
   $('cam-trans').hidden = list.length < 2;
   const how = snap?.state?.settings?.camTransition || 'cut';
   document.querySelectorAll('#cam-trans [data-camtrans], #sn-trans [data-camtrans]').forEach(b => b.classList.toggle('active', b.dataset.camtrans === how));

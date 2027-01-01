@@ -6,6 +6,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { CAMERA_KEYS_SCENE, KEY_SLOTS } from '../server/camera-keys.js';
 
 export const newPassword = () => crypto.randomBytes(12).toString('base64url');
 
@@ -283,4 +284,54 @@ export function removeReplaySkips(replayDir) {
     try { fs.rmSync(p, { recursive: true, force: true }); removed.push(rel); } catch { failed.push(rel); }
   }
   return { removed, failed };
+}
+
+// ---------- camera keys: OBS hotkeys that switch cameras
+// The app keeps a scene "Camera keys" in the main OBS with nine blank items ("Camera key 1"-"Camera key 9"). Each
+// item's "Show" hotkey is Ctrl+N and Numpad N: pressing one shows the item, the app sees that, hides it again and
+// switches to camera N (9: the adverts; server/camera-keys.js). OBS keeps hotkeys in the scene collection file and
+// reads them when it starts, so they're written while OBS is closed. A key changed or cleared in OBS Settings ->
+// Hotkeys is left alone.
+
+/** The collection's Camera keys scene: 'missing', 'unbound' (an item without its hotkey yet) or 'bound'. */
+export function cameraKeysState(collectionText) {
+  try {
+    const data = JSON.parse(String(collectionText).replace(BOM, ''));
+    const scene = (data.sources || []).find(s => s.id === 'scene' && s.name === CAMERA_KEYS_SCENE);
+    if (!scene) return 'missing';
+    const items = (scene.settings?.items || []).filter(it => /^Camera key [1-9]$/.test(it.name));
+    if (items.length < KEY_SLOTS) return 'missing';
+    return items.every(it => `libobs.show_scene_item.${it.id}` in (scene.hotkeys || {})) ? 'bound' : 'unbound';
+  } catch { return 'missing'; }
+}
+
+/** The collection's text with Ctrl+N and Numpad N on each Camera key item that has no hotkey yet. */
+export function bindCameraKeys(collectionText) {
+  const data = JSON.parse(String(collectionText).replace(BOM, ''));
+  const scene = (data.sources || []).find(s => s.id === 'scene' && s.name === CAMERA_KEYS_SCENE);
+  if (!scene) return { text: String(collectionText), added: 0 };
+  scene.hotkeys = scene.hotkeys || {};
+  let added = 0;
+  for (const it of scene.settings?.items || []) {
+    const n = /^Camera key ([1-9])$/.exec(it.name)?.[1];
+    const show = `libobs.show_scene_item.${it.id}`;
+    if (!n || show in scene.hotkeys) continue;
+    scene.hotkeys[show] = [{ control: true, key: `OBS_KEY_${n}` }, { key: `OBS_KEY_NUM${n}` }];
+    scene.hotkeys[`libobs.hide_scene_item.${it.id}`] = scene.hotkeys[`libobs.hide_scene_item.${it.id}`] || [];
+    added++;
+  }
+  return { text: added ? JSON.stringify(data, null, 4) : String(collectionText), added };
+}
+
+/** Read the main OBS's files: the Camera keys state. */
+export function readCameraKeys(configDir) {
+  try { return cameraKeysState(fs.readFileSync(collectionFile(configDir), 'utf8')); } catch { return 'missing'; }
+}
+/** Write the hotkeys (OBS must be closed). Returns how many were added. */
+export function writeCameraKeys(configDir) {
+  const file = collectionFile(configDir);
+  if (!fs.existsSync(file)) return 0;
+  const r = bindCameraKeys(fs.readFileSync(file, 'utf8'));
+  if (r.added) fs.writeFileSync(file, r.text);
+  return r.added;
 }

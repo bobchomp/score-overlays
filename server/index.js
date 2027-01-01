@@ -11,6 +11,7 @@ import { ObsLink } from './obs.js';
 import { Demo } from './demo.js';
 import { createAuth, clientIp, viaTunnel } from './auth.js';
 import { Tunnel, tunnelPidFile } from './tunnel.js';
+import { CameraKeys, ADVERTS_SLOT } from './camera-keys.js';
 import { legacyScripts } from './legacy.js';
 import { Scores } from './scores.js';
 import { Tables } from './tables.js';
@@ -78,6 +79,20 @@ replays.on?.('change', () => { sound.replayPlaying(!!replays.status?.playing).ca
 
 // The Adverts tab: sponsor videos in their own OBS scene. No replay starts while they play (and the other way round).
 const adverts = new Adverts({ obs, replays: () => replays, cameras });
+// OBS hotkeys Ctrl+1-8 / Numpad 1-8: that camera, as if its tile was tapped; Ctrl+9 / Numpad 9: the adverts
+new CameraKeys({
+  obs,
+  async onKey(n) {
+    if (n === ADVERTS_SLOT) {
+      if (adverts.status().active || !adverts.settings.list.some(a => a.on)) return;
+      adverts.play();
+      return;
+    }
+    const cam = (cameras.list || [])[n - 1];
+    if (!cam) return;
+    if (!adverts.stopTo(cam.name)) await cameras.cut(cam.name);
+  },
+});
 replays.otherBusy = () => (adverts.playing || adverts.session ? 'The adverts are playing: stop them first' : null);
 
 // "Set up OBS" (pre-match check): adds whatever's missing in the main OBS and the Replay OBS.

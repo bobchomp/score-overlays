@@ -30,9 +30,10 @@ import readline from 'node:readline/promises';
 import { ROOT, DATA_DIR, CONFIG_DIR, LOGOS_DIR, REMOTE_FILE, START_RESULTS_FILE, remoteWanted, loadEnv, setEnvValues, loadObsConfig, readJson, writeJsonAtomic } from '../server/config.js';
 import { ObsLink } from '../server/obs.js';
 import { createObsSetup, FPS_OPTIONS, defaultReplayFolder, SHARED_SCENE } from '../server/obs-setup.js';
-import { replayCopyFilter, removeReplaySkips, websocketPlan, iniGet, iniSet, replayProfile, pickEncoder, mainProfilePlan, applyProfileChanges, ENCODER_NAMES, STREAM_BITRATE, readVcamScene, writeVcamScene, fixMissingClips } from './obs-files.js';
+import { replayCopyFilter, removeReplaySkips, websocketPlan, iniGet, iniSet, replayProfile, pickEncoder, mainProfilePlan, applyProfileChanges, ENCODER_NAMES, STREAM_BITRATE, readCameraKeys, writeCameraKeys, readVcamScene, writeVcamScene, fixMissingClips } from './obs-files.js';
 import { REPLAY_SCENE, REPLAY_PLAYER } from '../server/replays.js';
 import { ADVERT_PLAYER } from '../server/adverts.js';
+import { CameraKeys } from '../server/camera-keys.js';
 import { keepAwake } from './keep-awake.js';
 import { createProgress } from './progress.js';
 import {
@@ -604,6 +605,14 @@ function report({ added, gone }) {
 }
 
 /** Make the main OBS's Virtual Camera send the shared scene (OBS must be closed). */
+/** The camera keys' hotkeys into the main OBS's files (OBS must be closed; only ones not already set). */
+function stepCameraKeys(configDir) {
+  try {
+    const added = writeCameraKeys(configDir);
+    if (added) { fixed(`Main OBS: camera keys added (Ctrl+1-8 or Numpad 1-8 for the cameras, Ctrl+9 or Numpad 9 for the adverts; change them in OBS Settings → Hotkeys)`); fixes++; }
+  } catch (err) { warn(`Main OBS: couldn't add the camera keys (${errText(err)})`); }
+}
+
 function stepVcam(configDir) {
   if (readVcamScene(configDir) === SHARED_SCENE) return true;
   if (!writeVcamScene(configDir, SHARED_SCENE)) { bad(`Main OBS: couldn't set its Virtual Camera to send "${SHARED_SCENE}" (no scene collection yet). Run start.bat again.`); return false; }
@@ -659,13 +668,25 @@ async function phase2(mainExe, replayExe, replaysOn, mainConfig) {
   if (main.status.connected || replay?.status.connected) {
     step(76, 'Checking scenes, sources and cameras');
     const r = await run();
+    // the Camera keys scene (OBS hotkeys for the cameras): made now if it's new; its keys go into OBS's files
+    // while OBS is closed, so the first time OBS is reopened once
+    let keysRestart = false;
+    if (main.status.connected && mainConfig) {
+      try {
+        await new CameraKeys({ obs: main, onKey() {} }).ensure();
+        keysRestart = readCameraKeys(mainConfig) !== 'bound';
+      } catch (err) { warn(`Main OBS: couldn't set up the camera keys (${errText(err)})`); }
+    }
     let reopened = false;
-    if (r.restartMainObs) {
+    if (r.restartMainObs || keysRestart) {
       say('');
-      say(' OBS needs to be reopened once, so its Virtual Camera sends the camera to the Replay OBS.');
+      say(r.restartMainObs
+        ? ' OBS needs to be reopened once, so its Virtual Camera sends the camera to the Replay OBS.'
+        : ' OBS needs to be reopened once, to add the camera keys (Ctrl+1-8 or Numpad 1-8 for the cameras, Ctrl+9 or Numpad 9 for the adverts).');
       if (!mainExe || !mainConfig) { problems++; say(' Close OBS, then run start.bat again.'); }
       else if (await waitClosed(mainExe, 'OBS')) {
-        stepVcam(mainConfig);
+        if (r.restartMainObs) stepVcam(mainConfig);
+        stepCameraKeys(mainConfig);
         start(mainExe, mainArgs());
         say(' Reopening OBS…');
         reopened = true;
@@ -746,6 +767,7 @@ async function main() {
       step(55, 'Main OBS: stream and recording settings');
       await stepMainProfile(mainConfig, mainExe, enc, speed);
       if (sharedCamera() && !isRunning(mainExe)) stepVcam(mainConfig);
+      if (!isRunning(mainExe)) stepCameraKeys(mainConfig);
       stepPlaceholder(mainConfig, mainExe);
 
       if (replaysOn) {
