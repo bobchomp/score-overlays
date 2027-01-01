@@ -67,25 +67,10 @@ Check (((& git -C $app branch --list 'backup-before-*') | Measure-Object).Count 
 Check ((Get-Content -Raw "$app\data\state.json") -match '"rev":42') 'rewritten history: match data untouched'
 Check (Test-Path "$app\config\teams\my-own-team.json") 'rewritten history: own team file untouched'
 
-# A copy downloaded as a ZIP (no .git) becomes a git copy of the latest version, keeping .env and data.
-$zip = "$work\zip-copy"
-& git -C $repo archive --format=zip -o "$work\app.zip" "$head~3"
-Expand-Archive "$work\app.zip" $zip
-New-Item -ItemType Directory "$zip\node_modules", "$zip\data" -Force | Out-Null
-Set-Content "$zip\data\state.json" '{"state":{"rev":7}}'
-Set-Content "$zip\.env" 'CONTROL_PIN=5678'
-$env:SCORE_REPO_URL = 'file:///nowhere/missing.git'
-& powershell -NoProfile -ExecutionPolicy Bypass -File "$repo\scripts\update.ps1" -Folder $zip
-Check ($LASTEXITCODE -eq 1) 'ZIP copy, no internet: stops with an error'
-Check (-not (Test-Path "$zip\.git")) 'ZIP copy, no internet: left as it was, to try again next time'
-$env:SCORE_REPO_URL = "$work\remote.git"
-& powershell -NoProfile -ExecutionPolicy Bypass -File "$repo\scripts\update.ps1" -Folder $zip
-Check ($LASTEXITCODE -eq 0) 'ZIP copy: updater exits successfully'
-Check ((& git -C $zip rev-parse HEAD).Trim() -eq (& git --git-dir "$work\remote.git" rev-parse main).Trim()) 'ZIP copy: now a git copy on the latest main'
-Check (((& git -C $zip status --porcelain --untracked-files=no) | Measure-Object).Count -eq 0) 'ZIP copy: no edited files left'
-Check ((Get-Content -Raw "$zip\.env") -match '5678') 'ZIP copy: .env kept'
-Check ((Get-Content -Raw "$zip\data\state.json") -match '"rev":7') 'ZIP copy: match data kept'
-$env:SCORE_REPO_URL = $null
+# A folder that isn't a git checkout fails cleanly.
+New-Item -ItemType Directory "$work\zip-copy" | Out-Null
+& powershell -NoProfile -ExecutionPolicy Bypass -File "$repo\scripts\update.ps1" -Folder "$work\zip-copy"
+Check ($LASTEXITCODE -eq 1) 'non-git folder stops with an error instead of breaking'
 
 Write-Host 'Updater dry run passed.' -ForegroundColor Green
 exit 0

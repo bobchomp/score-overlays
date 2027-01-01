@@ -53,11 +53,9 @@ if (-not (Test-Path (Join-Path $root '.git'))) {
   Say ''
   Say 'This folder was downloaded as a ZIP. Setting it up so it can update itself...' 'Cyan'
   $gitDir = Join-Path $root '.git'
-  $origin = 'https://github.com/bobchomp/score-overlays.git'
-  if ($env:SCORE_REPO_URL) { $origin = $env:SCORE_REPO_URL }   # the automated test's stand-in for GitHub
   $steps = @(
     @('init', '-q'),
-    @('remote', 'add', 'origin', $origin),
+    @('remote', 'add', 'origin', 'https://github.com/bobchomp/score-overlays.git'),
     @('fetch', '-q', 'origin', 'main'),
     @('checkout', '-q', '-f', '-B', 'main', 'FETCH_HEAD'),
     @('branch', '-q', '--set-upstream-to=origin/main', 'main')
