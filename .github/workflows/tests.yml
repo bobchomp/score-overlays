@@ -38,3 +38,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: powershell
         run: ./test/updater.ps1
+
+      - name: Uninstaller dry run (Windows PowerShell 5.1)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./test/uninstall.ps1

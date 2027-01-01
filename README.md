@@ -189,6 +189,22 @@ button that fixes it for you.
   **Node.js**.
 - **Start completely fresh:** stop the server and delete `data/state.json`.
 
+## Uninstalling
+
+Double-click **`uninstall.bat`** in the app folder. It lists everything the app and `start.bat` put on this PC, each
+marked as here or not (with its size):
+
+1. replay clips and full-match recordings; 2. teams, badges, theme, adverts, backups and match data; 3. this PC's
+settings (the PIN and remote-access key); 4. the app's scenes and sources in your main OBS (your own scenes and
+cameras stay); 5. the Replay OBS; 6. the Desktop shortcuts; 7. Windows Update's active hours (back to automatic);
+8. cloudflared; 9. OBS Studio; 10. OBS's settings and scenes; 11. Node.js; 12. Git; 13. the app folder itself.
+
+Type the numbers of the ones to remove (e.g. `1 5 6`), or `all`; Enter cancels. It shows what will go, and removes it
+only when you type **UNINSTALL**. If your data is on the list, it first offers to save an Export settings file to the
+Desktop. It closes the app, the Replay OBS and (if needed) OBS first, and removes the app folder last, once its window
+has closed. Anything on your Cloudflare account (the tunnel, the web address) has to be deleted there; it says how.
+The OBS settings `start.bat` changed (encoder, bitrate, WebSocket) aren't put back: remove 10 for a clean OBS.
+
 ## For developers
 
 ```
