@@ -1,6 +1,6 @@
 # Score Overlays updater - start.bat runs it first, every time.
 # Safely pulls the latest version from GitHub:
-#   1. checks Git and Node.js are installed (a folder downloaded as a ZIP is made a Git copy first)
+#   1. checks Git and Node.js are installed
 #   2. stops the running score server (and its remote-access tunnel)
 #   3. backs up and resets any edited files that would block the update
 #      (your theme is kept: config/theme.json edits are copied to data/theme.json)
@@ -48,28 +48,7 @@ if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
   Fail 'Node.js is not installed (or not on PATH). Install the LTS version from https://nodejs.org and run start.bat again.'
 }
 if (-not (Test-Path (Join-Path $root '.git'))) {
-  # Downloaded as a ZIP (no Git needed for that): make the folder a Git copy of the latest version, so it can update
-  # itself from now on. .env, data and Recordings aren't part of the app's files, so they're kept.
-  Say ''
-  Say 'This folder was downloaded as a ZIP. Setting it up so it can update itself...' 'Cyan'
-  $gitDir = Join-Path $root '.git'
-  $steps = @(
-    @('init', '-q'),
-    @('remote', 'add', 'origin', 'https://github.com/bobchomp/score-overlays.git'),
-    @('fetch', '-q', 'origin', 'main'),
-    @('checkout', '-q', '-f', '-B', 'main', 'FETCH_HEAD'),
-    @('branch', '-q', '--set-upstream-to=origin/main', 'main')
-  )
-  foreach ($s in $steps) {
-    $r = Run-Git $s
-    if ($r.Code -ne 0) {
-      Remove-Item -LiteralPath $gitDir -Recurse -Force -ErrorAction SilentlyContinue
-      Fail "Couldn't set up the download (is the internet on?):`n$($r.Out)"
-    }
-  }
-  # files from a downloaded ZIP are marked as from the internet, so Windows would warn about each one
-  Get-ChildItem -LiteralPath $root -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
-  Say 'Done: it now updates itself each time start.bat runs.' 'Green'
+  Fail 'This folder was not set up with git (was it downloaded as a ZIP?). Download it again with "git clone", then copy your .env and data folder across.'
 }
 
 # ---- 2. stop the server ----------------------------------------------------
