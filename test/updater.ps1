@@ -81,7 +81,7 @@ Check (-not (Test-Path "$zip\.git")) 'ZIP copy, no internet: left as it was, to 
 $env:SCORE_REPO_URL = "$work\remote.git"
 & powershell -NoProfile -ExecutionPolicy Bypass -File "$repo\scripts\update.ps1" -Folder $zip
 Check ($LASTEXITCODE -eq 0) 'ZIP copy: updater exits successfully'
-Check ((& git -C $zip rev-parse HEAD).Trim() -eq $head) 'ZIP copy: now a git copy on the latest main'
+Check ((& git -C $zip rev-parse HEAD).Trim() -eq (& git --git-dir "$work\remote.git" rev-parse main).Trim()) 'ZIP copy: now a git copy on the latest main'
 Check (((& git -C $zip status --porcelain --untracked-files=no) | Measure-Object).Count -eq 0) 'ZIP copy: no edited files left'
 Check ((Get-Content -Raw "$zip\.env") -match '5678') 'ZIP copy: .env kept'
 Check ((Get-Content -Raw "$zip\data\state.json") -match '"rev":7') 'ZIP copy: match data kept'
