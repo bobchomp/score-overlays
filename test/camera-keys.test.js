@@ -52,9 +52,9 @@ test("a key pressed in OBS: that tile's number goes to the app, and the item is 
   assert.deepEqual(pressed, [3], 'other scenes, and hiding, are ignored');
 });
 
-test("the hotkeys in OBS's files: Ctrl+N and Numpad N, added once, and a key changed in OBS is kept", () => {
+test("the hotkeys in OBS's files: Ctrl+N and Numpad N (also where OBS saved an empty list), added once, and a key changed in OBS is kept", () => {
   const items = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => ({ name: `Camera key ${n}`, id: n + 10 }));
-  const col = JSON.stringify({ sources: [{ id: 'scene', name: 'Camera keys', settings: { items }, hotkeys: { 'libobs.show_scene_item.12': [{ key: 'OBS_KEY_F2' }] } }] });
+  const col = JSON.stringify({ sources: [{ id: 'scene', name: 'Camera keys', settings: { items }, hotkeys: { 'libobs.show_scene_item.12': [{ key: 'OBS_KEY_F2' }], 'libobs.show_scene_item.11': [], 'libobs.hide_scene_item.11': [] } }] });
   assert.equal(cameraKeysState('{"sources":[]}'), 'missing');
   assert.equal(cameraKeysState(col), 'unbound');
   const r = bindCameraKeys(col);

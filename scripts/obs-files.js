@@ -290,8 +290,11 @@ export function removeReplaySkips(replayDir) {
 // The app keeps a scene "Camera keys" in the main OBS with nine blank items ("Camera key 1"-"Camera key 9"). Each
 // item's "Show" hotkey is Ctrl+N and Numpad N: pressing one shows the item, the app sees that, hides it again and
 // switches to camera N (9: the adverts; server/camera-keys.js). OBS keeps hotkeys in the scene collection file and
-// reads them when it starts, so they're written while OBS is closed. A key changed or cleared in OBS Settings ->
-// Hotkeys is left alone.
+// reads them when it starts, so they're written while OBS is closed. OBS saves an empty list for every hotkey with
+// no key, so an empty one is filled in (a key cleared in OBS comes back); a key changed in OBS Settings -> Hotkeys
+// is left alone.
+
+const hasKey = (hotkeys, name) => Array.isArray(hotkeys?.[name]) && hotkeys[name].length > 0;
 
 /** The collection's Camera keys scene: 'missing', 'unbound' (an item without its hotkey yet) or 'bound'. */
 export function cameraKeysState(collectionText) {
@@ -301,7 +304,7 @@ export function cameraKeysState(collectionText) {
     if (!scene) return 'missing';
     const items = (scene.settings?.items || []).filter(it => /^Camera key [1-9]$/.test(it.name));
     if (items.length < KEY_SLOTS) return 'missing';
-    return items.every(it => `libobs.show_scene_item.${it.id}` in (scene.hotkeys || {})) ? 'bound' : 'unbound';
+    return items.every(it => hasKey(scene.hotkeys, `libobs.show_scene_item.${it.id}`)) ? 'bound' : 'unbound';
   } catch { return 'missing'; }
 }
 
@@ -315,7 +318,7 @@ export function bindCameraKeys(collectionText) {
   for (const it of scene.settings?.items || []) {
     const n = /^Camera key ([1-9])$/.exec(it.name)?.[1];
     const show = `libobs.show_scene_item.${it.id}`;
-    if (!n || show in scene.hotkeys) continue;
+    if (!n || hasKey(scene.hotkeys, show)) continue;
     scene.hotkeys[show] = [{ control: true, key: `OBS_KEY_${n}` }, { key: `OBS_KEY_NUM${n}` }];
     scene.hotkeys[`libobs.hide_scene_item.${it.id}`] = scene.hotkeys[`libobs.hide_scene_item.${it.id}`] || [];
     added++;
