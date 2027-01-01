@@ -30,7 +30,8 @@ Double-click **`start.bat`** (or the **Score Overlays** icon on the Desktop) bef
    - **Windows Update:** offers (once) to stop it restarting the laptop between 8am and 11pm, and says if it's
      waiting to restart for an update.
    - **Apps that compete with the stream:** OneDrive, Dropbox, Google Drive, Teams, Zoom, Steam, torrents and the
-     like use the upload or can take the webcam. It lists them and offers to close them.
+     like use the upload or can take the webcam. It lists them and offers to close them: Enter closes them all, **n**
+     none, or type the numbers of the ones to close (e.g. `1 3`) to keep the others open.
    - **Connection:** cable or Wi-Fi, with the Wi-Fi signal (weak under 70%).
    - **Upload speed:** a 10-second test (with Cloudflare's speed test). If the upload can't carry the 6000 kbps stream,
      it offers to lower the main OBS's stream bitrate for the day, and puts it back up when the upload allows;

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parsePowerStatus, parsePowercfgList, parseActiveHours, activeHoursCover, findCompeting, parseWlan, signalRating,
-  bitrateFor, measureUpload, mbps,
+  bitrateFor, measureUpload, mbps, pickApps,
 } from '../scripts/match-day.js';
 import { mainProfilePlan } from '../scripts/obs-files.js';
 
@@ -88,4 +88,14 @@ test("main OBS profile: the stream bitrate follows the day's upload, and is left
   assert.equal(plan(3000).to, '3000 kbps');
   assert.equal(plan(6000), undefined);
   assert.equal(plan(null), undefined);
+});
+
+test('choosing which competing apps to close: all, none, or some by number', () => {
+  assert.deepEqual(pickApps('', 3), [0, 1, 2], 'Enter closes them all');
+  assert.deepEqual(pickApps('y', 3), [0, 1, 2]);
+  assert.deepEqual(pickApps('n', 3), []);
+  assert.deepEqual(pickApps('1 3', 3), [0, 2]);
+  assert.deepEqual(pickApps('3,1, 1', 3), [0, 2]);
+  assert.equal(pickApps('4', 3), null, 'not in the list: asked again');
+  assert.equal(pickApps('one', 3), null);
 });

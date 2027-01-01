@@ -38,7 +38,7 @@ import { keepAwake } from './keep-awake.js';
 import { createProgress } from './progress.js';
 import {
   powerStatus, boostPower, restorePower, restartPending, readActiveHours, activeHoursCover, setActiveHours, ACTIVE_HOURS,
-  runningCompeting, closeApp, wiredUp, wlanStatus, signalRating, measureUpload, bitrateFor, mbps,
+  runningCompeting, pickApps, closeApp, wiredUp, wlanStatus, signalRating, measureUpload, bitrateFor, mbps,
 } from './match-day.js';
 import { deleteUnusedImages } from './unused-images.js';
 
@@ -460,12 +460,24 @@ async function stepApps() {
   const apps = runningCompeting();
   if (!apps.length) { ok('No apps competing with the stream for the upload or the webcam'); return; }
   warn('These are open and compete with the stream:');
-  for (const a of apps) say(`     ${a.name}: ${a.why}`);
-  if ((await ask('Close them now? (Y/n)', 'Y')).toLowerCase().startsWith('n')) { say('   Left open.'); return; }
-  for (const a of apps) closeApp(a);
+  const many = apps.length > 1;
+  apps.forEach((a, i) => say(`     ${many ? `${i + 1}. ` : ''}${a.name}: ${a.why}`));
+  let pick;
+  if (!many) pick = (await ask('Close it now? (Y/n)', 'Y')).toLowerCase().startsWith('n') ? [] : [0];
+  else {
+    // all, none, or just some of them (e.g. keep Teams open for a call)
+    while (!(pick = pickApps(await ask('Close which? Enter for all, n for none, or the numbers (e.g. 1 3)', ''), apps.length))) {
+      say(`   Type numbers from 1 to ${apps.length}, separated by spaces.`);
+    }
+  }
+  const chosen = pick.map(i => apps[i]);
+  const kept = apps.filter(a => !chosen.includes(a));
+  if (kept.length) say(`   Left open: ${kept.map(a => a.name).join(', ')}.`);
+  if (!chosen.length) return;
+  for (const a of chosen) closeApp(a);
   await sleep(2000);
-  const left = runningCompeting().filter(a => apps.some(b => b.name === a.name));
-  const closed = apps.filter(a => !left.some(b => b.name === a.name));
+  const left = runningCompeting().filter(a => chosen.some(b => b.name === a.name));
+  const closed = chosen.filter(a => !left.some(b => b.name === a.name));
   if (closed.length) { fixed(`Closed ${closed.map(a => a.name).join(', ')}`); fixes++; }
   if (left.length) warn(`Still open: ${left.map(a => a.name).join(', ')}. Close ${left.length > 1 ? 'them' : 'it'} by hand (right-click the icon by the clock → Quit).`);
 }
