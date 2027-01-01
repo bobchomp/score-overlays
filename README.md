@@ -38,7 +38,8 @@ Double-click **`start.bat`** (or the **Score Overlays** icon on the Desktop) bef
 4. checks this PC and both OBS, and sets up anything missing (on a new laptop, that's everything);
    it also deletes uploaded pictures (badges, logos, the camera swipe picture) that nothing uses any more;
 5. opens OBS and the Replay OBS, with the Replay Buffer running;
-6. opens the **Score Overlays** window, which runs the graphics.
+6. opens the **Score Overlays** window, which runs the graphics, and waits for Enter before its own window closes,
+   so you can read through everything it checked (closing it doesn't close the app).
 
 Anything it couldn't sort out (✗) or thinks you should know (!) also shows at the top of the dock's pre-match
 check, for 12 hours, as its window is gone by then.

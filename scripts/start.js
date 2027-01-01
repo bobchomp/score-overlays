@@ -893,6 +893,13 @@ async function main() {
   if (WIN) spawn('wscript.exe', ['//nologo', path.join(ROOT, 'scripts', 'hidden.vbs'), ROOT, 'node', 'scripts\\launcher.js'], { cwd: ROOT, detached: true, stdio: 'ignore' }).unref();
   else spawn(process.execPath, [path.join(ROOT, 'scripts', 'launcher.js')], { cwd: ROOT, detached: true, stdio: 'ignore' }).unref();
   await sleep(500);
+  // keep this window open so everything above can be read; closing it doesn't close the app
+  if (process.stdin.isTTY && process.env.SCORE_LAUNCHER !== '1') {
+    say('');
+    say(' The Score Overlays window is opening. Read through the checks above, then press Enter to close this window');
+    await rl.question('   (the app keeps running). ');
+  }
+  rl.close();
   process.exit(0);
 }
 
