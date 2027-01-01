@@ -5,7 +5,7 @@ import {
   parsePowerStatus, parsePowercfgList, parseActiveHours, activeHoursCover, findCompeting, parseWlan, signalRating,
   bitrateFor, measureUpload, mbps, pickApps,
 } from '../scripts/match-day.js';
-import { mainProfilePlan, nvencTestResult, usableEncoder } from '../scripts/obs-files.js';
+import { mainProfilePlan, nvencTestResult, usableEncoder, nvencFromLog, nvidiaDriver, NVENC_MIN_DRIVER } from '../scripts/obs-files.js';
 
 test('charger: on battery, plugged in, and a PC without a battery', () => {
   assert.deepEqual(parsePowerStatus('Offline|Low|23'), { battery: true, plugged: false, percent: 23 });
@@ -107,6 +107,14 @@ test("NVENC only recommended when OBS's own check says it works (e.g. not with a
   const gtx = { encoder: 'nvenc', hq: true, gpu: 'NVIDIA GeForce GTX 1060 6GB' };
   assert.equal(usableEncoder(gtx, false).encoder, 'x264');
   assert.equal(usableEncoder(gtx, false).hq, false);
+  assert.equal(usableEncoder(gtx, false, ['NVIDIA GeForce GTX 1060 6GB', 'Intel(R) UHD Graphics 630']).encoder, 'qsv', "the Intel chip's encoder next");
+  assert.equal(nvidiaDriver('27.21.14.5751'), 457.51);
+  assert.equal(nvidiaDriver('32.0.15.6094'), 560.94);
+  assert.equal(nvidiaDriver(''), null);
+  assert.ok(nvidiaDriver('27.21.14.5751') < NVENC_MIN_DRIVER, "a fresh Windows' 2020 driver is too old");
+  assert.equal(nvencFromLog('[obs-nvenc] Current driver version does not support this NVENC version, please upgrade your driver'), false);
+  assert.equal(nvencFromLog('[obs-nvenc] NVENC version: 12.2 (compiled) / 13.0 (driver), CUDA'), true);
+  assert.equal(nvencFromLog('nothing'), null);
   assert.equal(usableEncoder(gtx, true).encoder, 'nvenc');
   assert.equal(usableEncoder(gtx, null).encoder, 'nvenc', "can't tell: NVIDIA's encoder as before");
   assert.equal(usableEncoder({ encoder: 'qsv', hq: false }, false).encoder, 'qsv');

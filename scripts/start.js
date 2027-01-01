@@ -30,7 +30,7 @@ import readline from 'node:readline/promises';
 import { ROOT, DATA_DIR, CONFIG_DIR, LOGOS_DIR, REMOTE_FILE, START_RESULTS_FILE, remoteWanted, loadEnv, setEnvValues, loadObsConfig, readJson, writeJsonAtomic } from '../server/config.js';
 import { ObsLink } from '../server/obs.js';
 import { createObsSetup, FPS_OPTIONS, defaultReplayFolder, SHARED_SCENE } from '../server/obs-setup.js';
-import { replayCopyFilter, removeReplaySkips, websocketPlan, iniGet, iniSet, replayProfile, pickEncoder, nvencTestResult, usableEncoder, mainProfilePlan, applyProfileChanges, ENCODER_NAMES, STREAM_BITRATE, readCameraKeys, writeCameraKeys, readVcamScene, writeVcamScene, fixMissingClips } from './obs-files.js';
+import { replayCopyFilter, removeReplaySkips, websocketPlan, iniGet, iniSet, replayProfile, pickEncoder, nvencTestResult, nvencFromLog, nvidiaDriver, NVENC_MIN_DRIVER, usableEncoder, mainProfilePlan, applyProfileChanges, ENCODER_NAMES, STREAM_BITRATE, readCameraKeys, writeCameraKeys, readVcamScene, writeVcamScene, fixMissingClips } from './obs-files.js';
 import { REPLAY_SCENE, REPLAY_PLAYER } from '../server/replays.js';
 import { ADVERT_PLAYER } from '../server/adverts.js';
 import { CameraKeys } from '../server/camera-keys.js';
@@ -364,22 +364,41 @@ async function stepReplayProfile(configDir, exe, folder, encoder) {
 
 /** Which encoder this laptop's graphics card has. */
 function detectEncoder() {
-  let names = [];
-  try { names = ps('Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name }').split(/\r?\n/).map(s => s.trim()).filter(Boolean); } catch {}
-  return pickEncoder(names);
+  let cards = [];
+  try {
+    cards = ps('Get-CimInstance Win32_VideoController | ForEach-Object { "$($_.Name)|$($_.DriverVersion)" }').split(/\r?\n/)
+      .map(s => s.trim()).filter(Boolean).map(s => { const [name, version = ''] = s.split('|'); return { name: name.trim(), version: version.trim() }; });
+  } catch {}
+  const names = cards.map(c => c.name);
+  return { ...pickEncoder(names), names, cards };
 }
 
 /**
  * Can OBS use NVENC? Asks OBS's own check program (OBS 31+); without it, whether the driver has NVENC's library.
  * { usable: true | false | null, reason }
  */
-function checkNvenc(mainDir) {
-  const test = path.join(mainDir, 'obs-plugins', '64bit', 'obs-nvenc-test.exe');
-  if (fs.existsSync(test)) {
-    const r = spawnSync(test, [], { encoding: 'utf8', timeout: 15000, windowsHide: true });
+function checkNvenc(mainDir, configDir, enc) {
+  // 1. the NVIDIA driver's version: too old and OBS can't use NVENC whatever else says
+  const card = (enc.cards || []).find(c => c.name === enc.gpu);
+  const driver = nvidiaDriver(card?.version);
+  if (driver != null && driver < NVENC_MIN_DRIVER) return { usable: false, reason: `NVIDIA driver ${driver.toFixed(2)} is too old` };
+  // 2. OBS's own check program (OBS 31+)
+  for (const rel of [['bin', '64bit'], ['obs-plugins', '64bit']]) {
+    const test = path.join(mainDir, ...rel, 'obs-nvenc-test.exe');
+    if (!fs.existsSync(test)) continue;
+    const r = spawnSync(test, [], { encoding: 'utf8', timeout: 15000, windowsHide: true, cwd: path.dirname(test) });
     const res = nvencTestResult(r.stdout);
     if (res.usable !== null) return res;
   }
+  // 3. what OBS wrote in its log the last time it started
+  try {
+    const dir = path.join(configDir, 'logs');
+    const last = fs.readdirSync(dir).filter(f => f.endsWith('.txt')).map(f => path.join(dir, f)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
+    const fromLog = last ? nvencFromLog(fs.readFileSync(last, 'utf8')) : null;
+    if (fromLog === false) return { usable: false, reason: 'OBS said the driver needs updating' };
+    if (fromLog === true) return { usable: true, reason: '' };
+  } catch {}
+  // 4. the driver has NVENC's library at all
   const dll = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'nvEncodeAPI64.dll');
   return fs.existsSync(dll) ? { usable: null, reason: '' } : { usable: false, reason: "the NVIDIA driver has no NVENC library" };
 }
@@ -796,16 +815,16 @@ async function main() {
     if (mainDir) {
       mainExe = exeOf(mainDir);
       let enc = detectEncoder();
+      const appdata = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+      mainConfig = path.join(appdata, 'obs-studio');
       if (enc.encoder === 'nvenc') {
-        const nv = checkNvenc(mainDir);
-        enc = usableEncoder(enc, nv.usable);
+        const nv = checkNvenc(mainDir, mainConfig, enc);
+        enc = usableEncoder(enc, nv.usable, enc.names);
         if (enc.nvencBlocked) {
-          warn(`OBS can't use this ${enc.gpu}'s video encoder (NVENC) yet${nv.reason ? ` (${nv.reason})` : ''}, so the software encoder is suggested for now. `
+          warn(`OBS can't use the ${enc.nvidia}'s video encoder (NVENC) yet${nv.reason ? ` (${nv.reason})` : ''}, so ${ENCODER_NAMES[enc.encoder]} is suggested for now. `
             + 'Update the NVIDIA driver (the NVIDIA App, or nvidia.com/drivers), restart the PC, then run start.bat again: it will offer NVENC then.');
         }
       }
-      const appdata = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
-      mainConfig = path.join(appdata, 'obs-studio');
       step(52, 'Main OBS: WebSocket');
       await stepWebsocket({ what: 'Main OBS', configDir: mainConfig, exe: mainExe, portKey: 'OBS_PORT', passwordKey: 'OBS_PASSWORD', defaultPort: 4455 });
       if (!isRunning(mainExe)) skipWizard(mainConfig);

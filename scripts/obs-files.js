@@ -121,19 +121,40 @@ export function nvencTestResult(text) {
   return { usable: ok[1].toLowerCase() === 'true', reason };
 }
 
-/**
- * The encoder to recommend once it's known whether OBS can use NVENC (usable false: it can't, e.g. a fresh Windows
- * with an old NVIDIA driver), so OBS isn't set to an encoder it will say is missing.
- */
-export function usableEncoder(enc, nvencUsable) {
-  if (enc.encoder !== 'nvenc' || nvencUsable !== false) return { ...enc, nvencBlocked: false };
-  return { ...enc, encoder: 'x264', hq: false, nvencBlocked: true };
+/** What OBS's log says about NVENC: true (it started), false (driver too old, not supported), or null. */
+export function nvencFromLog(text) {
+  const t = String(text || '');
+  if (/does not support this NVENC version|please upgrade your driver|NVENC not supported|Missing NvEncodeAPI/i.test(t)) return false;
+  if (/NVENC version: [\d.]+ \(compiled\)/i.test(t)) return true;
+  return null;
 }
 
-export function pickEncoder(gpuNames = []) {
+/**
+ * NVIDIA's driver number from Windows' driver version: the last five digits, e.g. 27.21.14.5751 -> 457.51 and
+ * 32.0.15.6094 -> 560.94. null if it doesn't look like one.
+ */
+export function nvidiaDriver(windowsVersion) {
+  const digits = String(windowsVersion || '').split('.').slice(-2).join('');
+  if (!/^\d{5,}$/.test(digits)) return null;
+  const five = digits.slice(-5);
+  return Number(`${five.slice(0, 3)}.${five.slice(3)}`);
+}
+// Older than this, today's OBS can't use NVENC at all (its NVENC needs at least NVIDIA's SDK 12.1 driver).
+export const NVENC_MIN_DRIVER = 531.61;
+
+/**
+ * The encoder to recommend once it's known whether OBS can use NVENC (usable false: it can't, e.g. a fresh Windows
+ * with an old NVIDIA driver), so OBS isn't set to an encoder it will say is missing: the next best card, else x264.
+ */
+export function usableEncoder(enc, nvencUsable, gpuNames = []) {
+  if (enc.encoder !== 'nvenc' || nvencUsable !== false) return { ...enc, nvencBlocked: false };
+  return { ...pickEncoder(gpuNames, { noNvenc: true }), nvencBlocked: true, nvidia: enc.gpu };
+}
+
+export function pickEncoder(gpuNames = [], { noNvenc = false } = {}) {
   const names = gpuNames.map(String);
   const nvidia = names.find(n => /nvidia/i.test(n) && !/\bMX\s?\d|\bGT\s?\d{3,4}\b|\bGT\s?10\d0\b/i.test(n));
-  if (nvidia) return { encoder: 'nvenc', hq: true, gpu: nvidia };
+  if (nvidia && !noNvenc) return { encoder: 'nvenc', hq: true, gpu: nvidia };
   const amd = names.find(n => /radeon|\bamd\b/i.test(n));
   if (amd) return { encoder: 'amd', hq: false, gpu: amd };
   const intel = names.find(n => /intel/i.test(n) && /(uhd|iris|arc|hd graphics)/i.test(n));
