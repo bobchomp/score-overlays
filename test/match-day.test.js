@@ -5,7 +5,7 @@ import {
   parsePowerStatus, parsePowercfgList, parseActiveHours, activeHoursCover, findCompeting, parseWlan, signalRating,
   bitrateFor, measureUpload, mbps, pickApps,
 } from '../scripts/match-day.js';
-import { mainProfilePlan } from '../scripts/obs-files.js';
+import { mainProfilePlan, nvencTestResult, usableEncoder } from '../scripts/obs-files.js';
 
 test('charger: on battery, plugged in, and a PC without a battery', () => {
   assert.deepEqual(parsePowerStatus('Offline|Low|23'), { battery: true, plugged: false, percent: 23 });
@@ -98,4 +98,16 @@ test('choosing which competing apps to close: all, none, or some by number', () 
   assert.deepEqual(pickApps('3,1, 1', 3), [0, 2]);
   assert.equal(pickApps('4', 3), null, 'not in the list: asked again');
   assert.equal(pickApps('one', 3), null);
+});
+
+test("NVENC only recommended when OBS's own check says it works (e.g. not with a fresh Windows' old driver)", () => {
+  assert.deepEqual(nvencTestResult('[general]\nok=true\nnvenc_ver=13.0\n'), { usable: true, reason: '' });
+  assert.deepEqual(nvencTestResult('[general]\r\nok=false\r\nreason=Driver version too old\r\n'), { usable: false, reason: 'Driver version too old' });
+  assert.deepEqual(nvencTestResult(''), { usable: null, reason: '' });
+  const gtx = { encoder: 'nvenc', hq: true, gpu: 'NVIDIA GeForce GTX 1060 6GB' };
+  assert.equal(usableEncoder(gtx, false).encoder, 'x264');
+  assert.equal(usableEncoder(gtx, false).hq, false);
+  assert.equal(usableEncoder(gtx, true).encoder, 'nvenc');
+  assert.equal(usableEncoder(gtx, null).encoder, 'nvenc', "can't tell: NVIDIA's encoder as before");
+  assert.equal(usableEncoder({ encoder: 'qsv', hq: false }, false).encoder, 'qsv');
 });

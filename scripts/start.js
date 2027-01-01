@@ -30,7 +30,7 @@ import readline from 'node:readline/promises';
 import { ROOT, DATA_DIR, CONFIG_DIR, LOGOS_DIR, REMOTE_FILE, START_RESULTS_FILE, remoteWanted, loadEnv, setEnvValues, loadObsConfig, readJson, writeJsonAtomic } from '../server/config.js';
 import { ObsLink } from '../server/obs.js';
 import { createObsSetup, FPS_OPTIONS, defaultReplayFolder, SHARED_SCENE } from '../server/obs-setup.js';
-import { replayCopyFilter, removeReplaySkips, websocketPlan, iniGet, iniSet, replayProfile, pickEncoder, mainProfilePlan, applyProfileChanges, ENCODER_NAMES, STREAM_BITRATE, readCameraKeys, writeCameraKeys, readVcamScene, writeVcamScene, fixMissingClips } from './obs-files.js';
+import { replayCopyFilter, removeReplaySkips, websocketPlan, iniGet, iniSet, replayProfile, pickEncoder, nvencTestResult, usableEncoder, mainProfilePlan, applyProfileChanges, ENCODER_NAMES, STREAM_BITRATE, readCameraKeys, writeCameraKeys, readVcamScene, writeVcamScene, fixMissingClips } from './obs-files.js';
 import { REPLAY_SCENE, REPLAY_PLAYER } from '../server/replays.js';
 import { ADVERT_PLAYER } from '../server/adverts.js';
 import { CameraKeys } from '../server/camera-keys.js';
@@ -367,6 +367,21 @@ function detectEncoder() {
   let names = [];
   try { names = ps('Get-CimInstance Win32_VideoController | ForEach-Object { $_.Name }').split(/\r?\n/).map(s => s.trim()).filter(Boolean); } catch {}
   return pickEncoder(names);
+}
+
+/**
+ * Can OBS use NVENC? Asks OBS's own check program (OBS 31+); without it, whether the driver has NVENC's library.
+ * { usable: true | false | null, reason }
+ */
+function checkNvenc(mainDir) {
+  const test = path.join(mainDir, 'obs-plugins', '64bit', 'obs-nvenc-test.exe');
+  if (fs.existsSync(test)) {
+    const r = spawnSync(test, [], { encoding: 'utf8', timeout: 15000, windowsHide: true });
+    const res = nvencTestResult(r.stdout);
+    if (res.usable !== null) return res;
+  }
+  const dll = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'nvEncodeAPI64.dll');
+  return fs.existsSync(dll) ? { usable: null, reason: '' } : { usable: false, reason: "the NVIDIA driver has no NVENC library" };
 }
 
 /** The main OBS's stream, recording and sound settings: shows what's different and asks before changing it. */
@@ -780,7 +795,15 @@ async function main() {
     if (mainDir) await stepObsUpdate(mainDir);
     if (mainDir) {
       mainExe = exeOf(mainDir);
-      const enc = detectEncoder();
+      let enc = detectEncoder();
+      if (enc.encoder === 'nvenc') {
+        const nv = checkNvenc(mainDir);
+        enc = usableEncoder(enc, nv.usable);
+        if (enc.nvencBlocked) {
+          warn(`OBS can't use this ${enc.gpu}'s video encoder (NVENC) yet${nv.reason ? ` (${nv.reason})` : ''}, so the software encoder is suggested for now. `
+            + 'Update the NVIDIA driver (the NVIDIA App, or nvidia.com/drivers), restart the PC, then run start.bat again: it will offer NVENC then.');
+        }
+      }
       const appdata = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
       mainConfig = path.join(appdata, 'obs-studio');
       step(52, 'Main OBS: WebSocket');

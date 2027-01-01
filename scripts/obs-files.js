@@ -110,6 +110,26 @@ export const ENCODER_NAMES = { x264: 'Software (x264)', nvenc: 'NVIDIA NVENC', a
  * The best OBS (Simple mode) encoder for the graphics cards Windows lists. NVIDIA's MX and older GT laptop chips have
  * no video encoder, so they don't count. hq: worth a separate higher-quality recording (only on NVIDIA).
  */
+/**
+ * Whether OBS can use NVENC, from the output of OBS's own check (obs-plugins/64bit/obs-nvenc-test.exe, OBS 31+), an
+ * ini like "[general]\nok=true\nnvenc_ver=..." or "ok=false\nreason=...". true / false, or null if it can't be read.
+ */
+export function nvencTestResult(text) {
+  const ok = /^\s*ok\s*=\s*(true|false)\s*$/im.exec(String(text || ''));
+  if (!ok) return { usable: null, reason: '' };
+  const reason = /^\s*reason\s*=\s*(.+?)\s*$/im.exec(text)?.[1] || '';
+  return { usable: ok[1].toLowerCase() === 'true', reason };
+}
+
+/**
+ * The encoder to recommend once it's known whether OBS can use NVENC (usable false: it can't, e.g. a fresh Windows
+ * with an old NVIDIA driver), so OBS isn't set to an encoder it will say is missing.
+ */
+export function usableEncoder(enc, nvencUsable) {
+  if (enc.encoder !== 'nvenc' || nvencUsable !== false) return { ...enc, nvencBlocked: false };
+  return { ...enc, encoder: 'x264', hq: false, nvencBlocked: true };
+}
+
 export function pickEncoder(gpuNames = []) {
   const names = gpuNames.map(String);
   const nvidia = names.find(n => /nvidia/i.test(n) && !/\bMX\s?\d|\bGT\s?\d{3,4}\b|\bGT\s?10\d0\b/i.test(n));
