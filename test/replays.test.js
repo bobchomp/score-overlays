@@ -616,6 +616,7 @@ test('clips are named from the match, cards and subs clip themselves, and the re
   assert.equal(replays.status.playing.reel, 'full');
   assert.equal(replays.status.playing.total, 3);
   assert.equal(replays.status.playing.caption, `DISALLOWED GOAL · 23' · ${scorer.name}`);
-  await replays.abort();
-  await idle();
+  await until(() => replays.session, 4000, 'the reel to start'); // ABORT before that would be ignored
+  replays.abort();
+  await idle(15000);
 });
