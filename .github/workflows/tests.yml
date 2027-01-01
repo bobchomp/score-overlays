@@ -20,7 +20,7 @@ jobs:
 
       - uses: actions/setup-node@v5
         with:
-          node-version: 22
+          node-version: lts/*  # what start.bat installs
           cache: npm
 
       - name: Install
@@ -28,6 +28,11 @@ jobs:
 
       - name: Unit and integration tests
         run: npm test
+
+      - name: Node.js and Git check, dry run (Windows PowerShell 5.1)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./scripts/tools.ps1 -DryRun
 
       - name: Updater dry run (Windows PowerShell 5.1)
         if: runner.os == 'Windows'

@@ -19,8 +19,10 @@ No internet is needed during a match, apart from the scores board and league tab
 
 Double-click **`start.bat`** (or the **Score Overlays** icon on the Desktop) before every match. In order, it:
 
-1. downloads any update (if that fails, e.g. no internet, it offers to start the version you have);
-2. runs the match-day checks:
+1. makes sure Node.js (the latest LTS version) and Git (the latest) are installed and up to date, installing or
+   updating them with winget if not (Windows may ask for permission). Node.js waits if Score Overlays is open;
+2. downloads any update (if that fails, e.g. no internet, it offers to start the version you have);
+3. runs the match-day checks:
    - **Charger:** on battery it asks you to plug in (and carries on by itself once you do). Windows' power plan goes
      to full performance while the app is open, and back as it was when you close it.
    - **Windows Update:** offers (once) to stop it restarting the laptop between 8am and 11pm, and says if it's
@@ -30,10 +32,10 @@ Double-click **`start.bat`** (or the **Score Overlays** icon on the Desktop) bef
    - **Connection:** cable or Wi-Fi, with the Wi-Fi signal (weak under 70%).
    - **Upload speed:** a 10-second test (with Cloudflare's speed test). If the upload can't carry the 6000 kbps stream,
      it offers to lower the main OBS's stream bitrate for the day, and puts it back up when the upload allows;
-3. checks this PC and both OBS, and sets up anything missing (on a new laptop, that's everything);
+4. checks this PC and both OBS, and sets up anything missing (on a new laptop, that's everything);
    it also deletes uploaded pictures (badges, logos, the camera swipe picture) that nothing uses any more;
-4. opens OBS and the Replay OBS, with the Replay Buffer running;
-5. opens the **Score Overlays** window, which runs the graphics.
+5. opens OBS and the Replay OBS, with the Replay Buffer running;
+6. opens the **Score Overlays** window, which runs the graphics.
 
 It only asks questions when something is missing or different, so on a normal match day it ticks through by
 itself. To go through every question again (e.g. to change camera or frame rate), run `start.bat setup`.

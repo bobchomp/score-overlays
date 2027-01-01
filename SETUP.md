@@ -5,7 +5,7 @@ About 15 minutes on a Windows 10 or 11 PC with internet. After that, [MATCHDAY.m
 ## 1. Install Node.js and Git
 
 Install the **LTS** version of Node.js from <https://nodejs.org> and Git from <https://git-scm.com/download/win>,
-with the default options. Restart the PC afterwards.
+with the default options. Restart the PC afterwards. After that, `start.bat` keeps both up to date by itself.
 
 ## 2. Download the app
 
