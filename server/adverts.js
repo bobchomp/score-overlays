@@ -152,7 +152,24 @@ export class Adverts extends EventEmitter {
     if (this.playing?.id === id) await this.skip();
     this.settings.list = this.settings.list.filter(x => x !== a);
     this.save();
-    for (const f of [this.path(a), path.join(this.dir, `${id}.jpg`)]) { try { fs.rmSync(f, { force: true }); } catch {} }
+    const file = this.path(a);
+    for (const f of [file, path.join(this.dir, `${id}.jpg`)]) { try { fs.rmSync(f, { force: true }); } catch {} }
+    await this.forgetFile(file);
+  }
+
+  /**
+   * The Advert Player keeps the last advert it played. If that file is deleted, OBS asks about a missing file every
+   * time it opens, so the player lets go of it (start.bat also points it at placeholder.mp4 if OBS was closed).
+   */
+  async forgetFile(file) {
+    if (!this.obs.status.connected) return;
+    const norm = p => String(p || '').replace(/\\/g, '/').toLowerCase();
+    try {
+      const { inputSettings } = await this.obs.call('GetInputSettings', { inputName: ADVERT_PLAYER });
+      if (inputSettings?.local_file && norm(inputSettings.local_file) === norm(file)) {
+        await this.obs.call('SetInputSettings', { inputName: ADVERT_PLAYER, inputSettings: { local_file: '' }, overlay: true });
+      }
+    } catch {}
   }
 
   /** The dock's new order (ids, first to play first). */

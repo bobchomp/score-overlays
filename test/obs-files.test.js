@@ -145,6 +145,9 @@ test('missing clips: the Replay Player (and Recordings clips) that are gone poin
   assert.equal(src[0].settings.local_file, 'C:/Users/me/score-overlays/Recordings/placeholder.mp4');
   assert.equal(src[2].settings.local_file, 'D:/Videos/intro.mp4');
   assert.equal(src[3].settings.local_file, 'C:/Users/me/score-overlays/Recordings/kept.mp4');
+  // the Advert Player is ours wherever its file was (the app's adverts folder)
+  const ad = JSON.stringify({ sources: [{ id: 'ffmpeg_source', name: 'Advert Player', settings: { local_file: 'C:/score-overlays/data/adverts/542b3530b1.mov' } }] });
+  assert.deepEqual(pointMissingClips(ad, { ...o, players: [...o.players, 'Advert Player'] }).changed, ['Advert Player']);
   // nothing missing: left exactly as it was
   const again = pointMissingClips(r.text, { ...o, exists: f => /placeholder|kept/.test(f) });
   assert.deepEqual(again.changed, []);

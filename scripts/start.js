@@ -32,6 +32,7 @@ import { ObsLink } from '../server/obs.js';
 import { createObsSetup, FPS_OPTIONS, defaultReplayFolder, SHARED_SCENE } from '../server/obs-setup.js';
 import { replayCopyFilter, removeReplaySkips, websocketPlan, iniGet, iniSet, replayProfile, pickEncoder, mainProfilePlan, applyProfileChanges, ENCODER_NAMES, STREAM_BITRATE, readVcamScene, writeVcamScene, fixMissingClips } from './obs-files.js';
 import { REPLAY_SCENE, REPLAY_PLAYER } from '../server/replays.js';
+import { ADVERT_PLAYER } from '../server/adverts.js';
 import { keepAwake } from './keep-awake.js';
 import {
   powerStatus, boostPower, restorePower, restartPending, readActiveHours, activeHoursCover, setActiveHours, ACTIVE_HOURS,
@@ -172,8 +173,8 @@ async function stepObsUpdate(mainDir) {
   else bad(`OBS still says ${now || have}: the update may not have finished. You can update it from obsproject.com.`);
 }
 
-/** Recordings\placeholder.mp4 (a second of black, shipped with the app), and the main OBS's Replay Player pointed at
- *  it if its last clip has been deleted, so OBS doesn't ask about a missing file when it opens. */
+/** Recordings\placeholder.mp4 (a second of black, shipped with the app), and the main OBS's Replay Player and Advert
+ *  Player pointed at it if the last clip or advert they played has been deleted, so OBS doesn't ask about a missing file when it opens. */
 function stepPlaceholder(configDir, exe) {
   const folder = defaultReplayFolder();
   const placeholder = path.join(folder, 'placeholder.mp4');
@@ -182,11 +183,11 @@ function stepPlaceholder(configDir, exe) {
   } catch (err) { bad(`Couldn't put placeholder.mp4 in ${folder}: ${err.message}`); return; }
   if (isRunning(exe)) return; // OBS keeps its scenes in memory and would write over the change
   const names = readJson(path.join(DATA_DIR, 'replays.json'), {})?.settings?.names || {};
-  const players = [REPLAY_PLAYER, names.playerB].filter(Boolean);
+  const players = [REPLAY_PLAYER, names.playerB, ADVERT_PLAYER].filter(Boolean);
   try {
     const changed = fixMissingClips(configDir, { players, folder, placeholder, exists: f => fs.existsSync(f) });
     if (changed.length) { fixed(`Main OBS: ${changed.join(', ')} pointed at placeholder.mp4 (its last clip was deleted), so OBS won't ask about a missing file`); fixes++; }
-  } catch (err) { bad(`Main OBS: couldn't check the Replay Player's file: ${err.message}`); }
+  } catch (err) { bad(`Main OBS: couldn't check the Replay and Advert Players' files: ${err.message}`); }
 }
 
 async function stepReplayCopy(mainDir, replayDir) {

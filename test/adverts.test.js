@@ -17,7 +17,7 @@ function rig() {
   let transition = 'Fade';
   const inputs = { 'Match Graphics': { url: 'http://localhost:3000/overlay/' } };
   const obs = Object.assign(new EventEmitter(), {
-    obs: ws, status: { connected: true }, config: { mainScene: 'Main' }, log, muted, scenes,
+    obs: ws, status: { connected: true }, config: { mainScene: 'Main' }, log, muted, scenes, inputs,
     async call(type, d = {}) {
       log.push([type, d]);
       switch (type) {
@@ -38,6 +38,7 @@ function rig() {
         case 'GetInputMute': return { inputMuted: muted[d.inputName] };
         case 'SetInputMute': if (d.inputName in muted) muted[d.inputName] = d.inputMuted; return {};
         case 'GetMediaInputStatus': return { mediaState: 'OBS_MEDIA_STATE_PLAYING', mediaDuration: 4000, mediaCursor: 0 };
+        case 'SetInputSettings': if (inputs[d.inputName]) Object.assign(inputs[d.inputName], d.inputSettings); return {};
         case 'GetSourceScreenshot': return { imageData: `data:image/jpg;base64,${Buffer.from('jpeg').toString('base64')}` };
         default: return {};
       }
@@ -73,7 +74,7 @@ test('the next advert skips unticked ones, and wraps round only when looping', (
 });
 
 test('uploads are named from the file, can be renamed, reordered, unticked and removed', async () => {
-  const { ads } = await withAds(['Ross_Motors', 'acme-bakery']);
+  const { obs, ads } = await withAds(['Ross_Motors', 'acme-bakery']);
   const [a, b] = ads.settings.list;
   assert.deepEqual([a.name, b.name], ['Ross Motors', 'acme bakery']);
   assert.equal(a.durationMs, 30000);
@@ -81,7 +82,10 @@ test('uploads are named from the file, can be renamed, reordered, unticked and r
   ads.update(b.id, { name: 'Acme Bakery', on: false });
   ads.order([b.id, a.id]);
   assert.deepEqual(ads.status().list.map(x => [x.name, x.on, x.file]), [['Acme Bakery', false, 'acme-bakery.mp4'], ['Ross Motors', true, 'Ross_Motors.mp4']]);
+  // the Advert Player last played this one: deleting it makes the player let go, so OBS won't ask about a missing file
+  obs.inputs[ADVERT_PLAYER] = { local_file: ads.path(b).replace(/\\/g, '/') };
   await ads.remove(b.id);
+  assert.equal(obs.inputs[ADVERT_PLAYER].local_file, '');
   assert.equal(ads.settings.list.length, 1);
   assert.ok(!fs.existsSync(path.join(ads.dir, b.file)), 'the video is deleted');
   // kept on disk: a new start reads the list back
