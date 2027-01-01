@@ -4,18 +4,15 @@ About 20 minutes on a Windows 10 or 11 PC with internet. After that, [MATCHDAY.m
 
 ## 1. Download the app
 
-Open **PowerShell** (Start, type PowerShell, Enter), paste this and press Enter:
-```
-winget install -e --id Git.Git --accept-source-agreements --accept-package-agreements; & "$env:ProgramFiles\Git\cmd\git.exe" clone https://github.com/bobchomp/score-overlays.git "$HOME\Desktop\score-overlays"
-```
-It installs Git (click *Yes* if Windows asks) and makes a **score-overlays** folder on the Desktop. Downloading with
-Git (not as a ZIP) lets the app update itself. You don't need to install Node.js: `start.bat` does that, and keeps
-both up to date. If `winget` isn't recognised, install Git from <https://git-scm.com/download/win>, open a new
-PowerShell window and run `git clone https://github.com/bobchomp/score-overlays.git "$HOME\Desktop\score-overlays"`.
+Download <https://github.com/bobchomp/score-overlays/archive/refs/heads/main.zip>, open it, and drag the
+**score-overlays-main** folder inside it onto the Desktop. Nothing needs installing first: `start.bat` installs Git
+and Node.js (and keeps them up to date), and the first time it makes the folder a Git copy, so the app updates
+itself from then on. (`git clone https://github.com/bobchomp/score-overlays.git` works too.)
 
 ## 2. Double-click `start.bat`
 
-Plug the cameras in, then double-click **`start.bat`** in the score-overlays folder. On a new laptop it sets everything up, asking as it goes:
+Plug the cameras in, then double-click **`start.bat`** in that folder (the first time, if Windows warns it came
+from the internet, click **More info → Run anyway**). On a new laptop it sets everything up, asking as it goes:
 
 - a **PIN** for the dock (4 to 8 digits; everyone who controls the graphics needs it);
 - it installs **OBS** if it isn't there (click *Yes* if Windows asks), and makes the **Replay OBS**, a second copy
