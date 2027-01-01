@@ -28,6 +28,7 @@ import { ROOT, DATA_DIR, CONFIG_DIR, LOGOS_DIR, loadEnv, setEnvValues, loadObsCo
 import { ObsLink } from '../server/obs.js';
 import { createObsSetup, FPS_OPTIONS, defaultReplayFolder, SHARED_SCENE } from '../server/obs-setup.js';
 import { replayCopyFilter, removeReplaySkips, websocketPlan, iniGet, iniSet, replayProfile, pickEncoder, mainProfilePlan, applyProfileChanges, ENCODER_NAMES, readVcamScene, writeVcamScene, fixMissingClips } from './obs-files.js';
+import { REPLAY_SCENE, REPLAY_PLAYER } from '../server/replays.js';
 import { keepAwake } from './keep-awake.js';
 import { deleteUnusedImages } from './unused-images.js';
 
@@ -173,7 +174,7 @@ function stepPlaceholder(configDir, exe) {
   } catch (err) { bad(`Couldn't put placeholder.mp4 in ${folder}: ${err.message}`); return; }
   if (isRunning(exe)) return; // OBS keeps its scenes in memory and would write over the change
   const names = readJson(path.join(DATA_DIR, 'replays.json'), {})?.settings?.names || {};
-  const players = [names.player || 'Replay Player', names.playerB].filter(Boolean);
+  const players = [REPLAY_PLAYER, names.playerB].filter(Boolean);
   try {
     const changed = fixMissingClips(configDir, { players, folder, placeholder, exists: f => fs.existsSync(f) });
     if (changed.length) { fixed(`Main OBS: ${changed.join(', ')} pointed at placeholder.mp4 (its last clip was deleted), so OBS won't ask about a missing file`); fixes++; }
@@ -476,7 +477,6 @@ function stepVcam(configDir) {
 
 async function phase2(mainExe, replayExe, replaysOn, mainConfig) {
   const env = loadEnv();
-  const names = (readJson(path.join(DATA_DIR, 'replays.json'), {})?.settings?.names) || { scene: 'REPLAY', player: 'Replay Player' };
   say('');
   say(' Connecting to OBS…');
   const main = await connect('Main OBS', env.obs);
@@ -484,7 +484,7 @@ async function phase2(mainExe, replayExe, replaysOn, mainConfig) {
   if (!main.status.connected) bad(`Main OBS: couldn't connect (${main.status.error}).`);
   if (replay && !replay.status.connected) bad(`Replay OBS: couldn't connect (${replay.status.error}).`);
   const setup = createObsSetup({
-    mainObs: main, getReplayObs: () => replay, getNames: () => ({ scene: names.scene || 'REPLAY', player: names.player || 'Replay Player' }),
+    mainObs: main, getReplayObs: () => replay, getNames: () => ({ scene: REPLAY_SCENE, player: REPLAY_PLAYER }),
     port: env.port, liveScene: loadObsConfig().mainScene,
     mainVcamScene: mainConfig ? () => readVcamScene(mainConfig) : null,
   });

@@ -61,7 +61,6 @@ Resolve.
 - **Between clips** in Play all: fade (default), full stinger or cut.
 - **Clips saved by themselves:** goals, cards and subs (each can be turned off).
 - **Half-time and full-time reel:** the kinds of clip that go in, and whether the full-time reel is the whole match or the second half.
-- Scene and source names, if yours differ from **REPLAY** and **Replay Player**.
 
 ## If something's wrong
 

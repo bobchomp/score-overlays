@@ -70,6 +70,14 @@ function mergeSettings(base, over) {
   return out;
 }
 
+/**
+ * The replay scene and its media source always have these names: start.bat checks the main OBS for them and adds
+ * them if they're missing, so there's nothing to set (older saved names are replaced).
+ */
+export const REPLAY_SCENE = 'REPLAY';
+export const REPLAY_PLAYER = 'Replay Player';
+function fixedNames(s) { s.names.scene = REPLAY_SCENE; s.names.player = REPLAY_PLAYER; return s; }
+
 function clampInt(v, min, max, fallback) {
   const n = Math.round(Number(v));
   return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
@@ -103,6 +111,7 @@ export class Replays extends EventEmitter {
     this.getPeriod = getPeriod;
     const saved = readJson(file, {}) || {};
     this.settings = mergeSettings(DEFAULT_SETTINGS, saved.settings);
+    fixedNames(this.settings);
     delete this.settings.main; delete this.settings.replay; // OBS addresses and passwords live in .env now
     this.queue = Array.isArray(saved.queue) ? saved.queue.filter(c => c && c.id && c.path) : [];
     this.bus = new EventEmitter(); // internal: 'saved', 'ended', 'transitionEnded', 'abort'
@@ -810,7 +819,8 @@ export class Replays extends EventEmitter {
     const s = structuredClone(this.settings);
     const str = (v, max = 200) => String(v ?? '').trim().slice(0, max);
     if (p.names) for (const k of Object.keys(DEFAULT_SETTINGS.names)) if (p.names[k] !== undefined) s.names[k] = str(p.names[k], 100);
-    for (const k of ['scene', 'player', 'transition']) if (!s.names[k]) s.names[k] = DEFAULT_SETTINGS.names[k];
+    if (!s.names.transition) s.names.transition = DEFAULT_SETTINGS.names.transition;
+    fixedNames(s);
     if (p.stinger) {
       if (p.stinger.mode !== undefined) s.stinger.mode = p.stinger.mode === 'obs' ? 'obs' : 'overlay';
       if (p.stinger.cutTransition !== undefined) s.stinger.cutTransition = str(p.stinger.cutTransition, 100) || 'Cut';

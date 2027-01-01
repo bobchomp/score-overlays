@@ -605,6 +605,11 @@ test('clips are named from the match, cards and subs clip themselves, and the re
   assert.deepEqual(replays.reelClips('full').map(c => c.id), [red.id], 'full time: second half only, the kinds ticked');
   assert.deepEqual(replays.publicStatus().reel, { half: 1, full: 1 });
 
+  // the replay scene and media source names are fixed (start.bat checks OBS has them)
+  replays.updateSettings({ names: { scene: 'Other scene', player: 'Other player' } });
+  assert.equal(replays.settings.names.scene, 'REPLAY');
+  assert.equal(replays.settings.names.player, 'Replay Player');
+
   // playing it: each clip says what it is in the replay bug
   replays.updateSettings({ reel: { fullTime: 'match', types: ['Goal', 'Disallowed goal', 'Chance', 'Red card'] } });
   await replays.handle('reel', { which: 'full' });

@@ -112,9 +112,16 @@ export function initReplays({ sock, toast, promptSheet, openSheet, closeSheet, g
       <div class="r-sec">OBS connections</div>
       <p class="r-conn-info">Main OBS: <code>${esc(r?.main?.url || '')}</code><br>Replay OBS: <code>${esc(r?.replayObs?.url || '')}</code><br>
         Set in <code>.env</code> (<code>OBS_HOST</code>, <code>OBS_PORT</code>, <code>OBS_PASSWORD</code>, and <code>REPLAY_OBS_…</code> for the Replay OBS). Restart the app after changing them.</p>
-      <div class="r-sec">Names in the main OBS</div>
-      ${field('Replay scene', 'names.scene', n.scene)}
-      ${field('Media source', 'names.player', n.player)}
+      <div class="r-sec">Clips saved by themselves</div>
+      <label class="check"><input type="checkbox" name="autoGoalClip" ${s.autoGoalClip !== false ? 'checked' : ''}> Every goal</label>
+      <label class="check"><input type="checkbox" name="autoCardClip" ${s.autoCardClip !== false ? 'checked' : ''}> Every yellow and red card</label>
+      <label class="check"><input type="checkbox" name="autoSubClip" ${s.autoSubClip !== false ? 'checked' : ''}> Every substitution</label>
+      <p class="hint">Saved the moment you press the button, and named from the match, e.g. "${esc("23' Goal - Ross County - Dan Kerr (1-0)")}".</p>
+      <div class="r-sec">Half-time and full-time reel</div>
+      <div class="r-reel-types">${(r?.reelTypes || []).map(t => `<label class="check"><input type="checkbox" name="reelType" value="${esc(t)}" ${(s.reel?.types || []).includes(t) ? 'checked' : ''}> ${esc({ Other: 'Other', 'No tag': 'Clips with no tag' }[t] || `${t}s`)}</label>`).join('')}</div>
+      <div class="field">Full-time reel
+        <span class="r-seg">${[['match', 'Whole match'], ['second', 'Second half']].map(([v, l]) => `<label><input type="radio" name="reelFullTime" value="${v}" ${(s.reel?.fullTime || 'match') === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</span></div>
+      <p class="hint">The reel plays this match's clips of these kinds in match order, with the swipe between them and what each one is in the replay bug. Half time: the first half's.</p>
       </div><div class="r-col">
       <div class="r-sec">Stinger</div>
       <label class="check"><input type="radio" name="stinger.mode" value="overlay" ${s.stinger.mode !== 'obs' ? 'checked' : ''}> Graphics wipe in the home team's colours (no video needed)</label>
@@ -138,16 +145,6 @@ export function initReplays({ sock, toast, promptSheet, openSheet, closeSheet, g
         ${field('Its media source', 'names.playerB', n.playerB, 'placeholder="e.g. Replay Player 2"')}
       </details>
       </div>
-      <div class="r-sec">Clips saved by themselves</div>
-      <label class="check"><input type="checkbox" name="autoGoalClip" ${s.autoGoalClip !== false ? 'checked' : ''}> Every goal</label>
-      <label class="check"><input type="checkbox" name="autoCardClip" ${s.autoCardClip !== false ? 'checked' : ''}> Every yellow and red card</label>
-      <label class="check"><input type="checkbox" name="autoSubClip" ${s.autoSubClip !== false ? 'checked' : ''}> Every substitution</label>
-      <p class="hint">Saved the moment you press the button, and named from the match, e.g. "${esc("23' Goal - Ross County - Dan Kerr (1-0)")}".</p>
-      <div class="r-sec">Half-time and full-time reel</div>
-      <div class="r-reel-types">${(r?.reelTypes || []).map(t => `<label class="check"><input type="checkbox" name="reelType" value="${esc(t)}" ${(s.reel?.types || []).includes(t) ? 'checked' : ''}> ${esc({ Other: 'Other', 'No tag': 'Clips with no tag' }[t] || `${t}s`)}</label>`).join('')}</div>
-      <div class="field">Full-time reel
-        <span class="r-seg">${[['match', 'Whole match'], ['second', 'Second half']].map(([v, l]) => `<label><input type="radio" name="reelFullTime" value="${v}" ${(s.reel?.fullTime || 'match') === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</span></div>
-      <p class="hint">The reel plays this match's clips of these kinds in match order, with the swipe between them and what each one is in the replay bug. Half time: the first half's.</p>
       <div class="r-sec">Replay OBS</div>
       <label class="check"><input type="checkbox" name="desktopShortcut" ${s.desktopShortcut !== false ? 'checked' : ''}> Put a "Replay OBS" shortcut on the Desktop when the app opens (untick it, then delete the shortcut: it won't come back)</label>
       <div class="r-sec">Playback</div>
@@ -189,7 +186,7 @@ export function initReplays({ sock, toast, promptSheet, openSheet, closeSheet, g
     const v = name => form.elements[name]?.value ?? '';
     const payload = {
       names: {
-        scene: v('names.scene'), player: v('names.player'), transition: v('names.transition'),
+        transition: v('names.transition'),
         sceneB: v('names.sceneB'), playerB: v('names.playerB'),
       },
       stinger: {
