@@ -12,6 +12,8 @@
 param([string]$Folder = '')
 
 $ErrorActionPreference = 'Continue'   # we check every git/npm exit code ourselves
+$bar = Join-Path $PSScriptRoot 'progress.ps1'
+if (Test-Path $bar) { . $bar } else { function Set-Bar { } }
 if ($Folder) { $root = (Resolve-Path $Folder).Path } else { $root = Split-Path -Parent $PSScriptRoot }
 Set-Location $root
 
@@ -38,6 +40,7 @@ Say '=== Score Overlays update ===' 'Cyan'
 Say "Folder: $root"
 
 # ---- 1. tools --------------------------------------------------------------
+Set-Bar 11 'Updating Score Overlays'
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
   Fail 'Git is not installed (or not on PATH). Install it from https://git-scm.com/download/win and run start.bat again.'
 }
@@ -49,6 +52,7 @@ if (-not (Test-Path (Join-Path $root '.git'))) {
 }
 
 # ---- 2. stop the server ----------------------------------------------------
+Set-Bar 12 'Stopping the score server'
 try {
   $procs = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction Stop |
     Where-Object { $_.CommandLine -match 'server[\\/]+index\.js' })
@@ -77,6 +81,7 @@ if (Test-Path $tunnelPid) {
 }
 
 # ---- 3. local edits that would block the pull ------------------------------
+Set-Bar 13 'Checking for edited files'
 $before = (Run-Git @('rev-parse', 'HEAD')).Out.Trim()
 $status = Run-Git @('status', '--porcelain', '--untracked-files=no')
 if ($status.Code -ne 0) { Fail "git status failed:`n$($status.Out)" }
@@ -116,6 +121,7 @@ if ($changed.Count -gt 0) {
 }
 
 # ---- 4. pull ---------------------------------------------------------------
+Set-Bar 14 'Downloading the latest version'
 Say ''
 Say 'Downloading the latest version...' 'Cyan'
 $pull = Run-Git @('pull', '--ff-only', 'origin', 'main')
@@ -148,6 +154,7 @@ if ($after -eq $before) {
 }
 
 # ---- 5. dependencies -------------------------------------------------------
+Set-Bar 17 'Checking what the app needs'
 $needInstall = -not (Test-Path (Join-Path $root 'node_modules'))
 if (-not $needInstall -and $after -ne $before) {
   $deps = Run-Git @('diff', '--name-only', $before, $after, '--', 'package.json', 'package-lock.json')
@@ -161,6 +168,7 @@ if ($needInstall) {
 }
 
 # ---- 6. remote access: install (or upgrade) cloudflared when a tunnel token is in .env -----
+Set-Bar 18 'Checking cloudflared'
 $envFile = Join-Path $root '.env'
 $wantTunnel = (Test-Path $envFile) -and ((Get-Content $envFile) -match '^\s*CLOUDFLARE_TUNNEL_TOKEN\s*=\s*\S')
 if ($wantTunnel) {
@@ -192,4 +200,5 @@ if ($wantTunnel) {
 
 Say ''
 Say 'Update complete. The overlay and dock reload themselves once the server is running.' 'Green'
+Set-Bar 20 'Updated'
 exit 0

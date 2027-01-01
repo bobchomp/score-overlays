@@ -7,6 +7,8 @@
 param([switch]$DryRun)
 
 $ErrorActionPreference = 'Continue'
+$bar = Join-Path $PSScriptRoot 'progress.ps1'
+if (Test-Path $bar) { . $bar } else { function Set-Bar { } }
 
 function Say([string]$msg, [string]$color = 'Gray') { Write-Host $msg -ForegroundColor $color }
 
@@ -48,6 +50,7 @@ function Winget-Install([string]$id, [string]$name) {
     return $false
   }
   Say "   Installing $name (say Yes if Windows asks for permission)..." 'Cyan'
+  Set-Bar 0 "Installing $name"
   & winget install -e --id $id --silent --accept-source-agreements --accept-package-agreements --disable-interactivity | Out-Host
   $code = $LASTEXITCODE
   Refresh-Path
@@ -78,13 +81,16 @@ function Check-Tool($t) {
 
 Say ''
 Say '=== Node.js and Git ===' 'Cyan'
+Set-Bar 1 'Checking Node.js'
 Check-Tool @{
   Name = 'Node.js'; Cmd = 'node'; Args = @('-v'); Id = 'OpenJS.NodeJS.LTS'; Url = 'https://nodejs.org (the LTS version)'
   Latest = { $list = Get-Json 'https://nodejs.org/dist/index.json'; if ($list) { To-Version (@($list | Where-Object { $_.lts })[0].version) } }
 }
+Set-Bar 5 'Checking Git'
 Check-Tool @{
   Name = 'Git'; Cmd = 'git'; Args = @('--version'); Id = 'Git.Git'; Url = 'https://git-scm.com/download/win'
   Latest = { $r = Get-Json 'https://api.github.com/repos/git-for-windows/git/releases/latest'; if ($r) { To-Version $r.tag_name } }
 }
+Set-Bar 10 'Node.js and Git checked'
 if ($problems) { exit 1 }
 exit 0

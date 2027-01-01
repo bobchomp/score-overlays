@@ -34,6 +34,7 @@ import { replayCopyFilter, removeReplaySkips, websocketPlan, iniGet, iniSet, rep
 import { REPLAY_SCENE, REPLAY_PLAYER } from '../server/replays.js';
 import { ADVERT_PLAYER } from '../server/adverts.js';
 import { keepAwake } from './keep-awake.js';
+import { createProgress } from './progress.js';
 import {
   powerStatus, boostPower, restorePower, restartPending, readActiveHours, activeHoursCover, setActiveHours, ACTIVE_HOURS,
   runningCompeting, closeApp, wiredUp, wlanStatus, signalRating, measureUpload, bitrateFor, mbps,
@@ -49,6 +50,9 @@ const REPLAY_ARGS = ['--portable', '--multi', '--disable-shutdown-check', '--sta
 const sharedCamera = () => (readJson(SETUP_FILE, {}) || {}).sharedCamera === true;
 const mainArgs = () => (sharedCamera() ? ['--startvirtualcam'] : []);
 const SETUP_FILE = path.join(DATA_DIR, 'obs-setup.json');
+// the bar along the bottom of the window (the PowerShell steps before this took it to 20%)
+const bar = createProgress();
+const step = (pct, text) => bar.set(pct, text);
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 // Everything shown here is also saved to data/start-log.txt (the last run only), to look back at afterwards.
 const LOG_FILE = path.join(DATA_DIR, 'start-log.txt');
@@ -474,7 +478,9 @@ async function stepNetwork() {
   }
   say(' Testing the upload speed (about 10 seconds)…');
   try {
-    const r = await measureUpload();
+    let creep = 36;
+    const timer = setInterval(() => step(Math.min(46, ++creep), 'Testing the upload speed'), 1000);
+    const r = await measureUpload().finally(() => clearInterval(timer));
     if (!r.kbps) throw new Error('nothing got through');
     const bitrate = bitrateFor(r.kbps, STREAM_BITRATE);
     const text = `Upload ${mbps(r.kbps)} Mbps`;
@@ -637,6 +643,7 @@ async function phase2(mainExe, replayExe, replaysOn, mainConfig) {
     }
     const changedChoice = rep.items.some(it => it.status === 'ok' && it.choices.some(c => choices[c.key] !== undefined && choices[c.key] !== c.value));
     if (!rep.items.some(i => i.status === 'fix') && !changedChoice) return { results: [], restartReplayObs: false, restartMainObs: rep.items.some(i => i.restartMainObs), fixed: 0 };
+    step(85, 'Setting up scenes and sources');
     const r = await setup.apply(choices);
     say('');
     for (const x of r.results) (x.ok ? fixed : bad)(`${x.label}: ${x.message}`);
@@ -645,6 +652,7 @@ async function phase2(mainExe, replayExe, replaysOn, mainConfig) {
   };
 
   if (main.status.connected || replay?.status.connected) {
+    step(76, 'Checking scenes, sources and cameras');
     const r = await run();
     let reopened = false;
     if (r.restartMainObs) {
@@ -698,7 +706,9 @@ async function main() {
   console.log = quiet(log);
 
   loadEnv();
+  step(22, 'Checking the PIN');
   await stepPin();
+  step(24, 'Remote access');
   await stepRemote();
   stepImages();
   const replaysOn = readJson(path.join(DATA_DIR, 'replays.json'), {})?.settings?.enabled !== false;
@@ -708,30 +718,40 @@ async function main() {
     say(' (Not Windows: skipping the install and OBS file steps; checking scenes and sources only.)');
   } else {
     // match-day checks: charger, Windows Update, apps competing with the stream, the connection and its upload
+    step(26, 'Checking the charger and power plan');
     await stepPower();
+    step(29, 'Checking Windows Update');
     await stepUpdates();
+    step(32, 'Checking for apps using the upload');
     await stepApps();
+    step(34, 'Checking the connection');
     speed = await stepNetwork();
+    step(47, 'Checking OBS');
     const mainDir = await stepInstall();
+    step(49, 'Checking for a newer OBS');
     if (mainDir) await stepObsUpdate(mainDir);
     if (mainDir) {
       mainExe = exeOf(mainDir);
       const enc = detectEncoder();
       const appdata = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
       mainConfig = path.join(appdata, 'obs-studio');
+      step(52, 'Main OBS: WebSocket');
       await stepWebsocket({ what: 'Main OBS', configDir: mainConfig, exe: mainExe, portKey: 'OBS_PORT', passwordKey: 'OBS_PASSWORD', defaultPort: 4455 });
       if (!isRunning(mainExe)) skipWizard(mainConfig);
+      step(55, 'Main OBS: stream and recording settings');
       await stepMainProfile(mainConfig, mainExe, enc, speed);
       if (sharedCamera() && !isRunning(mainExe)) stepVcam(mainConfig);
       stepPlaceholder(mainConfig, mainExe);
 
       if (replaysOn) {
         const replayDir = process.env.REPLAY_OBS_DIR || path.join(os.homedir(), 'OBS-Replay');
+        step(58, 'Replay OBS');
         await stepReplayCopy(mainDir, replayDir);
         replayExe = exeOf(replayDir);
         const replayConfig = path.join(replayDir, 'config', 'obs-studio');
         await stepWebsocket({ what: 'Replay OBS', configDir: replayConfig, exe: replayExe, portKey: 'REPLAY_OBS_PORT', passwordKey: 'REPLAY_OBS_PASSWORD', defaultPort: 4456 });
         if (!isRunning(replayExe)) { skipWizard(replayConfig); replayInTray(replayConfig); replayNoUpdates(replayConfig); }
+        step(62, 'Replay OBS: Replay Buffer');
         await stepReplayProfile(replayConfig, replayExe, defaultReplayFolder(), enc.encoder);
       } else say(' - Replays are turned off (Settings → Replays): skipping the Replay OBS.');
     }
@@ -745,14 +765,17 @@ async function main() {
   }
 
   if (WIN) {
+    step(66, 'Opening OBS');
     // open both OBS (the Replay OBS starts its Replay Buffer by itself)
     if (mainExe && !isRunning(mainExe)) { say(' Opening OBS…'); start(mainExe, mainArgs()); }
     if (replayExe && !isRunning(replayExe)) { say(' Opening the Replay OBS…'); start(replayExe, REPLAY_ARGS); }
     if (mainExe || replayExe) await sleep(4000);
   }
 
+  step(70, 'Connecting to OBS');
   await phase2(mainExe, replayExe, replaysOn, mainConfig);
 
+  step(95, 'Nearly done');
   say('');
   if (problems) {
     say(` ${problems} thing${problems > 1 ? 's' : ''} still need${problems > 1 ? '' : 's'} sorting (marked \u2717 above).${fixes ? ` ${fixes} fixed.` : ''}`);
@@ -760,6 +783,9 @@ async function main() {
     try { await rl.question(' Press Enter to start Score Overlays anyway.'); } catch {}
   } else say(fixes ? ` All set: ${fixes} thing${fixes > 1 ? 's' : ''} fixed.` : ' All set.');
   rl.close();
+  step(100, 'Done');
+  await sleep(400);
+  bar.done();
 
   if (ARGS.has('--no-launch')) process.exit(0);
   console.log = log;
@@ -778,4 +804,4 @@ async function main() {
   process.exit(0);
 }
 
-main().catch(err => { console.error(`\n Stopped: ${err.message}`); logLine(`Stopped: ${err.stack || err.message}`); rl.close(); process.exit(1); });
+main().catch(err => { bar.done(); console.error(`\n Stopped: ${err.message}`); logLine(`Stopped: ${err.stack || err.message}`); rl.close(); process.exit(1); });
