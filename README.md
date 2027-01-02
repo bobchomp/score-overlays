@@ -163,7 +163,9 @@ once it's imported.
 
 Or double-click **`export_data.bat`** in the app's folder: it saves the same file to the Desktop
 ("Score Overlays settings <date and time>.json"), asking for the password twice. It reads the app's saved files, so
-the app can be open or closed.
+the app can be open or closed. **`import_data.bat`** brings a file back in, with the same choices as the dock (add or
+replace teams, load the match, set up remote access): it lists the settings files on the Desktop and in Downloads, or
+drag a file onto it. With the app open the settings are in use straight away; with it closed, they're there next time.
 
 The PIN and OBS passwords aren't in the file: `start.bat` sets those up on each PC (it asks for a PIN if there isn't
 one, and reads the OBS WebSocket ports and passwords from OBS itself). The adverts aren't in it either: the videos can
