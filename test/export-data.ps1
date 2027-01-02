@@ -26,3 +26,5 @@ Remove-Item -Recurse -Force $out
 & powershell -NoProfile -ExecutionPolicy Bypass -File "$repo\scripts\export-data.ps1" -Folder $out -Password 'short' | Out-Host
 Check ($LASTEXITCODE -eq 1) 'a too-short password exits 1'
 Check (@(Get-ChildItem $out -Filter '*.json' -ErrorAction SilentlyContinue).Count -eq 0) 'and saves nothing'
+Write-Host 'Export settings test passed.' -ForegroundColor Green
+exit 0
