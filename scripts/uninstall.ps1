@@ -184,7 +184,7 @@ if (((Picked 2) -or (Picked 3)) -and -not $NoExport -and -not $script:Scripted -
   if (-not $a.ToLower().StartsWith('n')) {
     $file = Join-Path $DesktopDir ("Score Overlays settings {0}.json" -f (Get-Date -Format 'yyyy-MM-dd'))
     for ($try = 0; $try -lt 3; $try++) {
-      $s1 = Read-Host 'Choose a password (at least 8 characters)' -AsSecureString
+      $s1 = Read-Host 'Choose a password (at least 6 characters)' -AsSecureString
       $s2 = Read-Host 'Type it again' -AsSecureString
       $p1 = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s1))
       $p2 = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s2))

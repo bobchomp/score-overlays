@@ -161,6 +161,10 @@ key. Sound settings go by OBS source name, so on the other PC they apply to sour
 can read it without that. **⬆ Import settings…** on the other PC asks for the password and loads it. Delete the file
 once it's imported.
 
+Or double-click **`export_data.bat`** in the app's folder: it saves the same file to the Desktop
+("Score Overlays settings <date and time>.json"), asking for the password twice. It reads the app's saved files, so
+the app can be open or closed.
+
 The PIN and OBS passwords aren't in the file: `start.bat` sets those up on each PC (it asks for a PIN if there isn't
 one, and reads the OBS WebSocket ports and passwords from OBS itself). The adverts aren't in it either: the videos can
 be big, so add them on each PC. Nor are each PC's camera order and test video.

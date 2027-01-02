@@ -43,3 +43,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: powershell
         run: ./test/uninstall.ps1
+
+      - name: Export settings (export_data.bat, Windows PowerShell 5.1)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./test/export-data.ps1
