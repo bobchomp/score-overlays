@@ -883,15 +883,15 @@ async function main() {
     say(' The pre-match check in the dock shows them too. Run start.bat again once they are sorted.');
     try { await rl.question(' Press Enter to start Score Overlays anyway.'); } catch {}
   } else say(fixes ? ` All set: ${fixes} thing${fixes > 1 ? 's' : ''} fixed.` : ' All set.');
-  rl.close();
   step(100, 'Done');
   await sleep(400);
   bar.done();
 
-  if (ARGS.has('--no-launch')) process.exit(0);
+  if (ARGS.has('--no-launch')) { rl.close(); process.exit(0); }
   console.log = log;
   if (IN_TERMINAL) {
-    // the old way, for troubleshooting: the server runs in this window
+    // the old way, for troubleshooting: the server runs in this window (and gets the keyboard)
+    rl.close();
     keepAwake();
     say(' Starting the score server in this window (close it to stop)...');
     const r = spawnSync(process.execPath, [path.join(ROOT, 'server', 'index.js')], { cwd: ROOT, stdio: 'inherit' });
@@ -906,7 +906,7 @@ async function main() {
   if (process.stdin.isTTY && process.env.SCORE_LAUNCHER !== '1') {
     say('');
     say(' The Score Overlays window is opening. Read through the checks above, then press Enter to close this window');
-    await rl.question('   (the app keeps running). ');
+    try { await rl.question('   (the app keeps running). '); } catch {} // the app is open by now: nothing here can stop it
   }
   rl.close();
   process.exit(0);
