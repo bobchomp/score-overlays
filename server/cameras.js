@@ -67,10 +67,10 @@ export function graphicsIndexFix(cams, graphics) {
 export class Cameras extends EventEmitter {
   /**
    * @param {{obs: import('./obs.js').ObsLink, wanted: () => boolean, pollMs?: number,
-   *   transition?: () => ('cut'|'fade'|'swipe'), wipeMs?: () => number, fadeMs?: number}} o
+   *   transition?: () => ('cut'|'fade'|'swipe'), wipeMs?: () => number, fadeMs?: () => number}} o
    *   wanted: a dock is open. transition: how to switch (Live tab). wipeMs: the replay swipe's length (same swipe).
    */
-  constructor({ obs, wanted = () => true, pollMs = POLL_MS, transition = () => 'cut', wipeMs = () => 1300, fadeMs = FADE_MS, orderFile = path.join(DATA_DIR, 'camera-order.json') }) {
+  constructor({ obs, wanted = () => true, pollMs = POLL_MS, transition = () => 'cut', wipeMs = () => 1300, fadeMs = () => FADE_MS, orderFile = path.join(DATA_DIR, 'camera-order.json') }) {
     super();
     this.orderFile = orderFile;
     this.order = orderFile ? (readJson(orderFile, {}).order || []) : []; // camera names, chosen in the dock
@@ -221,7 +221,7 @@ export class Cameras extends EventEmitter {
     const start = Date.now();
     try {
       for (;;) {
-        const k = Math.min(1, (Date.now() - start) / this.fadeMs);
+        const k = Math.min(1, (Date.now() - start) / Math.max(1, Number(this.fadeMs()) || FADE_MS));
         const eased = k * k * (3 - 2 * k);
         await this.setOpacity(fader.name, fadeIn ? eased : 1 - eased);
         if (k >= 1) break;

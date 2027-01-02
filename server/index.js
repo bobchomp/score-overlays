@@ -52,6 +52,7 @@ const isDock = ws => ws.hello && ws.role === 'control' && ws.authed;
 const cameras = new Cameras({
   obs, wanted: () => [...wss.clients].some(isDock),
   transition: () => store.state.settings.camTransition || 'cut',
+  fadeMs: () => store.state.settings.camFadeMs || 1000, // Fade speed (dock)
   wipeMs: () => replays?.settings?.stinger?.durationMs ?? 1300, // the same swipe as replays
 });
 const testVideo = new TestVideo({ obs, cameras, getReplayObs: () => (replays?.settings?.enabled !== false ? replays?.replayObs : null) }); // Settings: a looping video in place of the camera, for testing

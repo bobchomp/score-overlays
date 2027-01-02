@@ -128,6 +128,9 @@
           <button class="seg" data-camtrans="fade">Fade</button>
           <button class="seg" data-camtrans="swipe">Swipe</button>
         </div>
+        <label class="cam-fade" id="cam-fade" hidden><span class="cam-trans-lbl">Fade speed</span>
+          <span class="cam-fade-end">Quick</span><input type="range" min="200" max="3000" step="100" data-camfade>
+          <span class="cam-fade-end">Slow</span><b data-camfade-val></b></label>
       </section>
       <!-- What can be heard now, with mute buttons and any sound warning (sound.js); the rest is on the Sound tab -->
       <section class="card snd-card" id="snd-card">
@@ -331,7 +334,10 @@
           <button class="seg" data-camtrans="fade">Fade</button>
           <button class="seg" data-camtrans="swipe">Swipe</button>
         </div>
-        <p class="sn-note">Fade is a one-second crossfade; Swipe is the replay swipe with your own word. The same as on the Live tab.</p>
+        <label class="cam-fade" id="sn-fade" hidden><span class="cam-trans-lbl">Fade speed</span>
+          <span class="cam-fade-end">Quick</span><input type="range" min="200" max="3000" step="100" data-camfade>
+          <span class="cam-fade-end">Slow</span><b data-camfade-val></b></label>
+        <p class="sn-note">Fade crossfades from one camera to the next, taking as long as its speed says. Swipe is the replay swipe with your own word. The same as on the Live tab.</p>
       </section>
     </div>
   </main>

@@ -76,7 +76,7 @@ test('switching cameras: cut, crossfade both ways (order kept), swipe, and one a
   assert.equal(FADE_FILTER, 'Camera fade');
   let how = 'cut';
   const obs = switchObs();
-  const cams = new Cameras({ obs, transition: () => how, fadeMs: 120, wipeMs: () => 600, orderFile: null });
+  const cams = new Cameras({ obs, transition: () => how, fadeMs: () => 120, wipeMs: () => 600, orderFile: null });
 
   await cams.cut('Cam B');
   assert.deepEqual(onAir(obs), ['Cam B']);
@@ -146,4 +146,16 @@ test('cameras: the order chosen in the dock decides the numbers, and is kept', a
   assert.deepEqual(sent, ['Camera', 'Pi', 'Dugout'], 'the dock gets the new order straight away');
   assert.deepEqual(new Cameras({ obs, orderFile }).order, ['Camera', 'Pi'], 'and it is still there after a restart');
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('fade speed: kept to 0.2–3 s in tenths, and starts at 1 s', async () => {
+  const { actions } = await import('../server/actions.js');
+  const { defaultState } = await import('../server/store.js');
+  const st = defaultState();
+  assert.equal(st.settings.camFadeMs, 1000);
+  const set = v => { actions['settings.set'].run(st, { camFadeMs: v }); return st.settings.camFadeMs; };
+  assert.equal(set(1540), 1500);
+  assert.equal(set(50), 200);
+  assert.equal(set(99999), 3000);
+  assert.throws(() => set('fast'));
 });

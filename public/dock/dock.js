@@ -1067,6 +1067,11 @@ function renderCameras() {
   $('cam-trans').hidden = list.length < 2;
   const how = snap?.state?.settings?.camTransition || 'cut';
   document.querySelectorAll('#cam-trans [data-camtrans], #sn-trans [data-camtrans]').forEach(b => b.classList.toggle('active', b.dataset.camtrans === how));
+  // Fade speed: under both, only while Fade is picked
+  $('cam-fade').hidden = $('cam-trans').hidden || how !== 'fade';
+  $('sn-fade').hidden = how !== 'fade';
+  const fadeMs = snap?.state?.settings?.camFadeMs || 1000;
+  document.querySelectorAll('[data-camfade]').forEach(r => { if (document.activeElement !== r) { r.value = fadeMs; showFade(r); } });
   // while the adverts are on air the cameras aren't: the one that's on in the live scene comes back after them
   const adOn = !!snap?.adverts?.onAir;
   $('cam-grid').querySelectorAll('[data-cam]').forEach(b => {
@@ -1116,6 +1121,12 @@ async function cutTo(name) {
   const r = await sock.camera(name);
   if (!r.ok) toast(r.error || 'Could not switch camera', true);
 }
+const fadeText = ms => `${(ms / 1000).toFixed(1)} s`;
+function showFade(r) { r.closest('.cam-fade').querySelector('[data-camfade-val]').textContent = fadeText(Number(r.value)); }
+document.querySelectorAll('[data-camfade]').forEach(r => {
+  r.addEventListener('input', () => showFade(r));
+  r.addEventListener('change', () => { act('settings.set', { camFadeMs: Number(r.value) }); r.blur(); });
+});
 for (const id of ['cam-trans', 'sn-trans']) $(id).addEventListener('click', e => {
   const b = e.target.closest('[data-camtrans]');
   if (b) act('settings.set', { camTransition: b.dataset.camtrans });

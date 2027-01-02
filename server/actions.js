@@ -6,6 +6,7 @@ import { TABLE_LEAGUES, tickedLeagues } from '../public/shared/tables.js';
 import {
   PERIODS, PLAYING_PERIODS, eventMinute, shootoutSummary, elapsedMs, findPlayer, otherSide, yellowCount, isSentOff,
 } from '../public/shared/match.js';
+export const FADE_MIN_MS = 200, FADE_MAX_MS = 3000; // the camera fade's length (Live tab and Sound tab sliders)
 
 const SIDES = ['home', 'away'];
 const LT_BADGES = ['club', 'home', 'away', 'none'];
@@ -652,6 +653,11 @@ export const actions = {
       if ('camTransition' in p) {
         if (!['cut', 'fade', 'swipe'].includes(p.camTransition)) throw new Error('Unknown camera transition');
         state.settings.camTransition = p.camTransition;
+      }
+      if ('camFadeMs' in p) {
+        const ms = Math.round(Number(p.camFadeMs) / 100) * 100;
+        if (!Number.isFinite(ms)) throw new Error('Fade speed must be a number');
+        state.settings.camFadeMs = Math.min(FADE_MAX_MS, Math.max(FADE_MIN_MS, ms));
       }
     },
   },

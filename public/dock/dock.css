@@ -447,6 +447,11 @@ body { padding-bottom: 40px; }
 .cam-trans[hidden] { display: none; }
 .cam-trans-lbl { font-size: 12.5px; color: var(--ui-muted); margin-right: 4px; }
 .cam-trans .seg { min-height: 32px; font-size: 13px; }
+.cam-fade { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.cam-fade[hidden] { display: none; }
+.cam-fade input { flex: 1; min-width: 0; accent-color: var(--ui-accent, #f5c84c); }
+.cam-fade-end { font-size: 11.5px; color: var(--ui-muted); }
+.cam-fade b { font-size: 13px; min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
 
 /* goals elsewhere: two columns of one-line games */
 .ge-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -515,6 +520,7 @@ body { padding-bottom: 40px; }
 #sound-app { display: grid; grid-template-columns: 1fr; gap: 10px; padding: 10px; align-items: start; }
 #sound-app[hidden] { display: none; }
 .sn-main, .sn-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.sn-main > *, .sn-side > * { flex-shrink: 0; } /* never squashed below their content (some browsers cut the last card's text off) */
 @media (min-width: 1000px) {
   #sound-app { grid-template-columns: minmax(0, 1fr) 360px; flex: 1; min-height: 0; overflow-y: auto; width: 100%; }
 }
