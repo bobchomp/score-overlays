@@ -129,6 +129,22 @@ async function sceneHasOnTop(obs, sceneName, sourceNames) {
   return mine.some(it => it.sceneItemIndex === top) ? 'top' : 'below';
 }
 
+/**
+ * What's missing from the main OBS's stream settings (GetStreamServiceSettings), or null if it can go live:
+ * a service like YouTube needs its stream key; a custom server needs the server address.
+ */
+export function streamSettingsProblem({ streamServiceType: type = '', streamServiceSettings: s = {} } = {}) {
+  s = s || {};
+  if (type === 'rtmp_common') {
+    if (!String(s.service || '').trim()) return 'No streaming service chosen in OBS.';
+    if (!String(s.key || '').trim()) return `No stream key in OBS${s.service ? ` for ${s.service}` : ''}, so going live won't reach anyone.`;
+    return null;
+  }
+  if (/custom/.test(type) && !String(s.server || '').trim()) return 'No server address in OBS\'s stream settings.';
+  return null;
+}
+export const STREAM_KEY_FIX = 'In OBS: Settings → Stream, choose the service and paste the stream key (from its live dashboard). Ignore this if you only record.';
+
 export async function runHealth({ env, obs, replays, clients, build, commit, startedAt, state = null, tunnel = null, startResults = null }) {
   const items = [];
   const safe = async (fn, fallbackLabel) => {
@@ -190,6 +206,12 @@ export async function runHealth({ env, obs, replays, clients, build, commit, sta
       'Open OBS, enable Tools → WebSocket Server Settings (port 4455), and check OBS_HOST / OBS_PORT / OBS_PASSWORD in .env (then restart the app).'));
   } else {
     items.push(item('main-obs', 'Main OBS connection', OK, `Connected · live scene: ${obs.status.currentScene || '?'}`));
+    await safe(async () => {
+      const r = await obs.call('GetStreamServiceSettings');
+      const problem = streamSettingsProblem(r);
+      const service = r?.streamServiceSettings?.service || (String(r?.streamServiceType || '').includes('custom') ? 'custom server' : '');
+      items.push(problem ? item('stream-key', 'Stream key', WARN, problem, STREAM_KEY_FIX) : item('stream-key', 'Stream key', OK, `Set${service ? ` (${service})` : ''}`));
+    }, 'Stream key');
     let sources = [];
     await safe(async () => {
       sources = await overlaySources(obs);
@@ -329,7 +351,7 @@ export function startBatChecks(r, now = Date.now()) {
 const GROUPS = [
   { id: 'g-start', label: 'start.bat', ids: [], match: id => id.startsWith('startbat') },
   { id: 'g-server', label: 'Graphics server', ids: ['server', 'pin', 'docks', 'tunnel'] },
-  { id: 'g-obs', label: 'Main OBS & overlay', ids: ['main-obs', 'overlay', 'overlay-size', 'obs-source', 'top-live scene', 'top-replay scene'] },
+  { id: 'g-obs', label: 'Main OBS & overlay', ids: ['main-obs', 'stream-key', 'overlay', 'overlay-size', 'obs-source', 'top-live scene', 'top-replay scene'] },
   { id: 'g-sound', label: 'Live sound during replays', ids: ['live-audio'] },
   { id: 'g-replays', label: 'Replays', ids: ['replay-obs', 'buffer', 'disk', 'replay-setup', 'replays'] },
   { id: 'g-lineups', label: 'Lineups', ids: ['teams', 'lineup-home', 'lineup-away', 'kits'] },
@@ -343,6 +365,7 @@ function okText(i) {
     case 'startbat': return i.detail.replace(/^All set/, 'all set');
     case 'tunnel': return i.detail.includes('cloudflared') ? `remote access on (${/cloudflared \S+/.exec(i.detail)[0]})` : 'remote access on';
     case 'main-obs': return i.detail;
+    case 'stream-key': return 'stream key set';
     case 'overlay': return 'overlay loaded';
     case 'overlay-size': return i.detail;
     case 'top-live scene': return 'on top in the live scene';

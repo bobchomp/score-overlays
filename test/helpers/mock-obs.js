@@ -17,6 +17,7 @@ export function startMockObs({
   emitSaved = true,        // false: never send ReplayBufferSaved (tests the fallback)
   mediaDurationMs = 3000,
   stingerMs = 120,
+  stream = { streamServiceType: 'rtmp_common', streamServiceSettings: { service: 'YouTube - RTMPS', key: 'abcd-1234' } }, // Settings → Stream
   // Browser Sources (for the health check): name -> { url, width, height, shutdown, scenes: { scene: 'top'|'below' } }
   browserSources = {},
   recordDirectory = null,
@@ -58,6 +59,7 @@ export function startMockObs({
 
   const handlers = {
     GetVersion: () => ({ obsVersion: '30.0.0' }),
+    GetStreamServiceSettings: () => structuredClone(stream),
     GetSceneList: () => ({ currentProgramSceneName: st.program, scenes: scenes.map((s, i) => ({ sceneName: s, sceneIndex: scenes.length - i })) }),
     GetCurrentProgramScene: () => ({ currentProgramSceneName: st.program, sceneName: st.program }),
     SetCurrentProgramScene: ({ sceneName }) => {

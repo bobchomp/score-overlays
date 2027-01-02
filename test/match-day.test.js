@@ -119,3 +119,14 @@ test("NVENC only recommended when OBS's own check says it works (e.g. not with a
   assert.equal(usableEncoder(gtx, null).encoder, 'nvenc', "can't tell: NVIDIA's encoder as before");
   assert.equal(usableEncoder({ encoder: 'qsv', hq: false }, false).encoder, 'qsv');
 });
+
+test('lid: reads the AC and DC lid settings from powercfg', async () => {
+  const { parseLidQuery } = await import('../scripts/match-day.js');
+  const out = `Power Setting GUID: 5ca83367-6e45-459f-a27b-476b1d01c936  (Lid close action)
+      Possible Setting Index: 000
+      Possible Setting Friendly Name: Do nothing
+    Current AC Power Setting Index: 0x00000001
+    Current DC Power Setting Index: 0x00000002`;
+  assert.deepEqual(parseLidQuery(out), { ac: 1, dc: 2 });
+  assert.deepEqual(parseLidQuery('nothing here'), { ac: undefined, dc: undefined });
+});

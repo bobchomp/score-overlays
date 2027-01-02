@@ -949,6 +949,34 @@ document.addEventListener('keydown', e => {
   // server/camera-keys.js), from any window on the PC running OBS
 });
 
+// ------------------------------------------------------------------ remote access (Settings)
+// The Cloudflare tunnel, switched on or off straight away; the choice is kept for next time.
+const remoteUi = { busy: false };
+const viaRemote = () => !/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1)/.test(location.hostname);
+function renderRemote(r) {
+  $('remote-card').hidden = !r?.configured;
+  if (!r?.configured) return;
+  if (!remoteUi.busy) $('remote-on').checked = !!r.on;
+  $('remote-url').textContent = r.url ? `(${r.url.replace(/^https?:\/\//, '')}/dock)` : '';
+  $('remote-status').textContent = !r.on ? 'Off: only this PC, and phones and tablets on its Wi-Fi, can use the dock.'
+    : r.state === 'connected' ? 'On: connected. Every page needs the PIN through this address.'
+    : r.state === 'error' ? `On, but there's a problem: ${r.error || 'the tunnel isn\'t connecting'}. The graphics aren't affected.`
+    : 'On: connecting to Cloudflare…';
+}
+$('remote-on').addEventListener('change', async e => {
+  const on = e.target.checked;
+  if (!on && viaRemote() && !await ask("You're using the dock through remote access, so switching it off disconnects you here. Only this PC, or a phone or tablet on its Wi-Fi, can switch it back on.", 'Switch off', true)) {
+    e.target.checked = true; return;
+  }
+  remoteUi.busy = true;
+  try {
+    const res = await fetch('/api/remote', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-pin': getPin() }, body: JSON.stringify({ on }) });
+    const j = await res.json().catch(() => ({ ok: false, error: `Failed (${res.status})` }));
+    if (!j.ok) { e.target.checked = !on; toast(j.error || 'Could not change remote access', true); }
+    else toast(on ? 'Remote access on' : 'Remote access off');
+  } finally { remoteUi.busy = false; }
+});
+
 // ------------------------------------------------------------------ test video (Settings)
 // A looping video in place of the camera, for testing on a PC without one (server/test-video.js).
 const tv = { uploading: false, key: '' };
@@ -1408,6 +1436,7 @@ function render() {
   try { renderTextCard(); } catch (err) { console.warn('text lower third:', err); }
   try { renderCameras(); } catch (err) { console.warn('cameras:', err); }
   try { renderTestVideo(snap.testVideo); } catch (err) { console.warn('test video:', err); }
+  try { renderRemote(snap.remote); } catch (err) { console.warn('remote access:', err); }
 
   // header
   $('top-title').textContent = st.teams.home.short && st.teams.away.short

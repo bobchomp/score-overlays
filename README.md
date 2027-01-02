@@ -26,7 +26,8 @@ Double-click **`start.bat`** (or the **Score Overlays** icon on the Desktop) bef
    puts one back;
 3. runs the match-day checks:
    - **Charger:** on battery it asks you to plug in (and carries on by itself once you do). Windows' power plan goes
-     to full performance while the app is open, and back as it was when you close it.
+     to full performance while the app is open, and closing a laptop's lid does nothing (so the stream carries on
+     with the lid shut); both go back as they were when you close the app.
    - **Windows Update:** offers (once) to stop it restarting the laptop between 8am and 11pm, and says if it's
      waiting to restart for an update.
    - **Apps that compete with the stream:** OneDrive, Dropbox, Google Drive, Teams, Zoom, Steam, torrents and the
@@ -35,7 +36,8 @@ Double-click **`start.bat`** (or the **Score Overlays** icon on the Desktop) bef
    - **Connection:** cable or Wi-Fi, with the Wi-Fi signal (weak under 70%).
    - **Upload speed:** a 10-second test (with Cloudflare's speed test). If the upload can't carry the 6000 kbps stream,
      it offers to lower the main OBS's stream bitrate for the day, and puts it back up when the upload allows;
-4. checks this PC and both OBS, and sets up anything missing (on a new laptop, that's everything);
+4. checks this PC and both OBS, and sets up anything missing (on a new laptop, that's everything). It warns if OBS
+   has no stream key (Settings → Stream), which it can't fill in for you;
    it also deletes uploaded pictures (badges, logos, the camera swipe picture) that nothing uses any more;
 5. opens OBS and the Replay OBS, with the Replay Buffer running;
 6. opens the **Score Overlays** window, which runs the graphics, and waits for Enter before its own window closes,
@@ -51,7 +53,10 @@ It only asks questions when something is missing or different, so on a normal ma
 itself. To go through every question again (e.g. to change camera or frame rate), run `start.bat setup`.
 
 Leave the Score Overlays window open during the match. While it's open the laptop won't sleep or dim its screen
-(closing the lid still sleeps it). Closing the window stops the graphics (it asks first).
+(or when its lid is closed). Closing the window stops the graphics (it asks first).
+
+**Remote access** (if you've set it up, [SETUP.md](SETUP.md#remote-access-optional)) is switched on or off in the dock:
+**Settings → General → Remote access**. It changes straight away, without restarting, and stays that way next time.
 
 The window shows the addresses to use, for example:
 ```

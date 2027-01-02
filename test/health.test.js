@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ObsLink } from '../server/obs.js';
 import { Replays } from '../server/replays.js';
-import { runHealth, refreshOverlayInObs } from '../server/health.js';
+import { runHealth, refreshOverlayInObs, streamSettingsProblem } from '../server/health.js';
 import { startMockObs } from './helpers/mock-obs.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -197,4 +197,12 @@ test('the dock gets a few grouped lines; failing checks are listed inside their 
   assert.equal(g.items[2].status, 'bad');
   assert.equal(g.items[3].detail, 'Ross 4-4-2 · Cove 3-4-3');
   assert.deepEqual(g.counts, { bad: 1, warn: 1 }, 'counts still per check');
+});
+
+test('stream key: a service without its key, or a custom server without an address, is flagged', () => {
+  assert.equal(streamSettingsProblem({ streamServiceType: 'rtmp_common', streamServiceSettings: { service: 'YouTube - RTMPS', key: 'abc' } }), null);
+  assert.match(streamSettingsProblem({ streamServiceType: 'rtmp_common', streamServiceSettings: { service: 'YouTube - RTMPS', key: '' } }), /No stream key in OBS for YouTube/);
+  assert.match(streamSettingsProblem({ streamServiceType: 'rtmp_common', streamServiceSettings: {} }), /No streaming service/);
+  assert.equal(streamSettingsProblem({ streamServiceType: 'rtmp_custom', streamServiceSettings: { server: 'rtmp://x/live/key', key: '' } }), null, 'the key can be in the address');
+  assert.match(streamSettingsProblem({ streamServiceType: 'rtmp_custom', streamServiceSettings: { server: '' } }), /No server address/);
 });

@@ -49,6 +49,13 @@ export function createApi({ store, auth, demo, onThemeChange, snapshot, replays,
   // Everything below needs the PIN.
   api.use(requirePin);
 
+  // ---------- remote access on/off (Settings → General): starts or stops the Cloudflare tunnel straight away ----------
+  api.post('/remote', (req, res) => {
+    if (!remote?.toggle) return res.status(404).json({ ok: false, error: 'Not available' });
+    if (!remote.get().token) return res.status(400).json({ ok: false, error: 'Remote access isn\'t set up on this PC (see SETUP.md)' });
+    try { remote.toggle(!!req.body?.on); res.json({ ok: true }); } catch (err) { res.status(500).json({ ok: false, error: err.message }); }
+  });
+
   // ---------- pre-match health check ----------
   api.get('/health', async (req, res) => {
     try { res.json(await health()); } catch (err) { res.status(500).json({ ok: false, error: err.message }); }

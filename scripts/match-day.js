@@ -75,6 +75,7 @@ export function boostPower() {
 /** Put the power plan back as it was before start.bat (the app is closing). */
 export function restorePower() {
   if (process.platform !== 'win32') return;
+  restoreLid();
   const saved = readJson(POWER_FILE, null);
   if (!saved) return;
   try {
@@ -82,6 +83,51 @@ export function restorePower() {
     if (saved.overlay && /^[0-9a-f-]{36}$/.test(saved.overlay)) ps(`${OVERLAY_API}; [void][SO.Pwr]::PowerSetActiveOverlayScheme([Guid]'${saved.overlay}')`);
   } catch {}
   try { fs.rmSync(POWER_FILE, { force: true }); } catch {}
+}
+
+// ---------------------------------------------------------------- laptop lid
+export const LID_FILE = path.join(DATA_DIR, 'lid.json');
+const LID = ['SUB_BUTTONS', 'LIDACTION']; // 0 do nothing, 1 sleep, 2 hibernate, 3 shut down
+
+/** powercfg /query … LIDACTION → { ac, dc } (numbers; undefined if not shown) */
+export function parseLidQuery(out) {
+  const val = which => { const m = String(out).match(new RegExp(`Current ${which} Power Setting Index:\\s*0x([0-9a-f]+)`, 'i')); return m ? parseInt(m[1], 16) : undefined; };
+  return { ac: val('AC'), dc: val('DC') };
+}
+
+/**
+ * Closing the lid does nothing while the app is open (laptops only: the setting is in the power plan now in use,
+ * so this runs after boostPower). What it was is kept in data/lid.json and put back when the app closes
+ * (restoreLid). Returns a line to show, or throws.
+ */
+export function keepAwakeWithLidClosed() {
+  const plan = parsePowercfgList(run('powercfg', ['/list'])).find(p => p.active);
+  if (!plan) throw new Error('no active power plan');
+  const now = parseLidQuery(run('powercfg', ['/query', plan.guid, ...LID]));
+  if (now.ac === undefined) throw new Error('this PC has no lid setting');
+  if (now.ac === 0 && now.dc === 0) return { changed: false, text: 'Closing the lid: does nothing' };
+  if (!readJson(LID_FILE, null)) writeJsonAtomic(LID_FILE, { plan: plan.guid, ac: now.ac, dc: now.dc });
+  run('powercfg', ['/setacvalueindex', plan.guid, ...LID, '0']);
+  run('powercfg', ['/setdcvalueindex', plan.guid, ...LID, '0']);
+  run('powercfg', ['/setactive', plan.guid]); // apply
+  return { changed: true, text: 'Closing the lid: does nothing while Score Overlays is open (so the stream carries on)' };
+}
+
+/** Put the lid setting back (the app is closing). */
+export function restoreLid() {
+  if (process.platform !== 'win32') return;
+  const saved = readJson(LID_FILE, null);
+  if (!saved) return;
+  try {
+    if (/^[0-9a-f-]{36}$/.test(saved.plan)) {
+      for (const [flag, v] of [['/setacvalueindex', saved.ac], ['/setdcvalueindex', saved.dc]]) {
+        if (Number.isInteger(v) && v >= 0 && v <= 3) run('powercfg', [flag, saved.plan, ...LID, String(v)]);
+      }
+      const active = parsePowercfgList(run('powercfg', ['/list'])).find(p => p.active);
+      if (active) run('powercfg', ['/setactive', active.guid]);
+    }
+  } catch {}
+  try { fs.rmSync(LID_FILE, { force: true }); } catch {}
 }
 
 // ---------------------------------------------------------------- Windows Update

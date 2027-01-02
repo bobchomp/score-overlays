@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import express from 'express';
 import { WebSocketServer } from 'ws';
-import { loadEnv, loadTheme, loadObsConfig, themeCss, PUBLIC_DIR, DATA_DIR, setEnvValues, remoteWanted, START_RESULTS_FILE, readJson } from './config.js';
+import { loadEnv, loadTheme, loadObsConfig, themeCss, PUBLIC_DIR, DATA_DIR, setEnvValues, remoteWanted, REMOTE_FILE, START_RESULTS_FILE, readJson, writeJsonAtomic } from './config.js';
 import { Store } from './store.js';
 import { ObsLink } from './obs.js';
 import { Demo } from './demo.js';
@@ -122,23 +122,42 @@ const scores = new Scores({ isOnScreen: () => !!(store.state.graphics.scores?.vi
 // League tables (BBC Sport feed) for the league table board.
 const tables = new Tables({ isOnScreen: () => !!store.state.graphics.table?.visible });
 
-// start.bat asks each time whether to use it: no → the tunnel stays off until the next start (the token is kept)
-const remoteOff = !!env.tunnel.token && !remoteWanted();
-let tunnel = new Tunnel({ ...env.tunnel, token: remoteOff ? '' : env.tunnel.token, pidFile: tunnelPidFile(DATA_DIR) });
+// Remote access can be switched on and off in the dock (Settings → General) while the app runs; the choice is kept in
+// data/remote.json. Off: the tunnel isn't started (the token stays in .env).
+let remoteOn = remoteWanted();
+let tunnel = null;
 let lastTunnelState = null;
 let lastOriginWarn = 0;
-tunnel.on('change', onTunnelChange);
+function makeTunnel() {
+  tunnel = new Tunnel({ ...env.tunnel, token: remoteOn ? env.tunnel.token : '', pidFile: tunnelPidFile(DATA_DIR) });
+  tunnel.on('change', s => { onTunnelChange(s); broadcastState(); });
+  lastTunnelState = null;
+}
+makeTunnel();
+/** Stop the tunnel and start it again as the settings now say (off: not started). */
+function applyTunnel() {
+  try { tunnel.stop(); } catch {}
+  makeTunnel();
+  if (tunnel.token) {
+    console.log(`[remote] Starting remote access${env.tunnel.publicUrl ? `: ${env.tunnel.publicUrl}/dock` : ''}`);
+    try { tunnel.start(); } catch (err) { console.warn('[remote] could not start:', err.message); }
+  } else if (env.tunnel.token) console.log('[remote] Remote access off (switch it on in the dock: Settings → General)');
+  broadcastState();
+}
 /** New remote-access settings (e.g. from an imported settings file): restart the tunnel with them. */
 function restartTunnel({ token, publicUrl }) {
   env.tunnel = { ...env.tunnel, token: String(token || '').trim(), publicUrl: String(publicUrl || '').trim().replace(/\/+$/, '') };
-  try { tunnel.stop(); } catch {}
-  tunnel = new Tunnel({ ...env.tunnel, pidFile: tunnelPidFile(DATA_DIR) });
-  tunnel.on('change', onTunnelChange);
-  lastTunnelState = null;
-  if (env.tunnel.token) {
-    console.log(`[remote] Starting remote access${env.tunnel.publicUrl ? `: ${env.tunnel.publicUrl}/dock` : ''}`);
-    try { tunnel.start(); } catch (err) { console.warn('[remote] could not start:', err.message); }
-  }
+  applyTunnel();
+}
+/** The dock's switch. */
+function setRemote(on) {
+  remoteOn = !!on;
+  writeJsonAtomic(REMOTE_FILE, { use: remoteOn });
+  applyTunnel();
+}
+function remoteStatus() {
+  const s = tunnel?.status || {};
+  return { configured: !!env.tunnel.token, on: remoteOn, url: env.tunnel.publicUrl || '', state: env.tunnel.token && remoteOn ? s.state : 'off', error: s.error || null };
 }
 function onTunnelChange(s) {
   if (s.originErrorAt && s.originErrorAt - lastOriginWarn > 60000) {
@@ -171,6 +190,7 @@ function snapshot() {
     testVideo: testVideo.status(),
     adverts: adverts.status(),
     cameraWipe: cameras.wipe,
+    remote: remoteStatus(),
     serverTime: Date.now(),
   };
 }
@@ -190,7 +210,7 @@ app.get('/theme.css', (req, res) => {
 
 app.use('/api', createApi({
   store, auth, demo, snapshot, replays, health, commit: COMMIT, testVideo, adverts, sound,
-  remote: { get: () => ({ token: env.tunnel.token, publicUrl: env.tunnel.publicUrl }), set: r => { setEnvValues({ CLOUDFLARE_TUNNEL_TOKEN: r.token, PUBLIC_URL: r.publicUrl }); restartTunnel(r); } },
+  remote: { get: () => ({ token: env.tunnel.token, publicUrl: env.tunnel.publicUrl }), set: r => { setEnvValues({ CLOUDFLARE_TUNNEL_TOKEN: r.token, PUBLIC_URL: r.publicUrl }); restartTunnel(r); }, toggle: setRemote },
   onThemeChange() { theme = loadTheme(); themeRev = Date.now(); broadcastState(); },
 }));
 
@@ -462,7 +482,7 @@ server.listen(env.port, '0.0.0.0', () => {
     console.log(`  !! CONTROL_PIN is not set in .env. Temporary PIN for this run: ${env.pin}`);
   }
   console.log(line);
-  if (remoteOff) console.log('  Remote (Cloudflare tunnel):     off this time (you said no in start.bat)');
+  if (env.tunnel.token && !remoteOn) console.log('  Remote (Cloudflare tunnel):     off (switch it on in the dock: Settings → General)');
   else if (env.tunnel.token) console.log(`  Remote (Cloudflare tunnel):     ${env.tunnel.publicUrl ? `${env.tunnel.publicUrl}/dock` : 'starting (set PUBLIC_URL in .env to show the address here)'}`);
   obs.start();
   streamHealth.start();

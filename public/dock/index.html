@@ -423,6 +423,12 @@
           <button class="btn small" data-act="test-alert-sound">Test sound</button></div>
         <label class="check"><input type="checkbox" id="opt-ge-pops"> Pop up goals from other games</label>
       </section>
+      <!-- Remote access: the Cloudflare tunnel, on or off straight away (server/index.js setRemote). Only when it's set up. -->
+      <section class="card remote-card" id="remote-card" hidden>
+        <h2>Remote access</h2>
+        <label class="check"><input type="checkbox" id="remote-on"> Use the dock from anywhere <span id="remote-url"></span></label>
+        <p class="hint" id="remote-status"></p>
+      </section>
       <!-- Test video: a looping video in place of the camera, for testing without one (dock.js, server/test-video.js) -->
       <section class="card tv-card">
         <h2>Test video or picture</h2>

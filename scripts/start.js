@@ -27,17 +27,18 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFileSync, spawnSync } from 'node:child_process';
 import readline from 'node:readline/promises';
-import { ROOT, DATA_DIR, CONFIG_DIR, LOGOS_DIR, REMOTE_FILE, START_RESULTS_FILE, remoteWanted, loadEnv, setEnvValues, loadObsConfig, readJson, writeJsonAtomic } from '../server/config.js';
+import { ROOT, DATA_DIR, CONFIG_DIR, LOGOS_DIR, START_RESULTS_FILE, remoteWanted, loadEnv, setEnvValues, loadObsConfig, readJson, writeJsonAtomic } from '../server/config.js';
 import { ObsLink } from '../server/obs.js';
 import { createObsSetup, FPS_OPTIONS, defaultReplayFolder, SHARED_SCENE } from '../server/obs-setup.js';
 import { replayCopyFilter, removeReplaySkips, websocketPlan, iniGet, iniSet, replayProfile, pickEncoder, nvencTestResult, nvencFromLog, nvidiaDriver, NVENC_MIN_DRIVER, usableEncoder, mainProfilePlan, applyProfileChanges, ENCODER_NAMES, STREAM_BITRATE, readCameraKeys, writeCameraKeys, readVcamScene, writeVcamScene, fixMissingClips } from './obs-files.js';
 import { REPLAY_SCENE, REPLAY_PLAYER } from '../server/replays.js';
 import { ADVERT_PLAYER } from '../server/adverts.js';
 import { CameraKeys } from '../server/camera-keys.js';
+import { streamSettingsProblem, STREAM_KEY_FIX } from '../server/health.js';
 import { keepAwake } from './keep-awake.js';
 import { createProgress } from './progress.js';
 import {
-  powerStatus, boostPower, restorePower, restartPending, readActiveHours, activeHoursCover, setActiveHours, ACTIVE_HOURS,
+  powerStatus, boostPower, restorePower, keepAwakeWithLidClosed, restartPending, readActiveHours, activeHoursCover, setActiveHours, ACTIVE_HOURS,
   runningCompeting, pickApps, pickNumbers, closeApp, wiredUp, wlanStatus, signalRating, measureUpload, bitrateFor, mbps,
 } from './match-day.js';
 import { deleteUnusedImages } from './unused-images.js';
@@ -277,11 +278,9 @@ async function stepPin() {
 async function stepRemote() {
   const env = loadEnv();
   if (!env.tunnel.token) return;
-  const last = remoteWanted();
-  const a = (await ask(`Use remote access (the Cloudflare tunnel${env.tunnel.publicUrl ? `, ${env.tunnel.publicUrl}` : ''}) this time? (${last ? 'Y/n' : 'y/N'})`, last ? 'Y' : 'N')).toLowerCase();
-  const use = a.startsWith('y');
-  try { writeJsonAtomic(REMOTE_FILE, { use }); } catch (err) { warn(`Couldn't save the answer (${err.message})`); }
-  if (use) ok('Remote access: on'); else say(' - Remote access: off this time (only phones and tablets on this network can use the dock)');
+  // switched on or off in the dock (Settings → General), straight away; kept for next time
+  if (remoteWanted()) ok(`Remote access: on${env.tunnel.publicUrl ? ` (${env.tunnel.publicUrl}/dock)` : ''}. Switch it off in the dock: Settings → General`);
+  else say(' - Remote access: off (only phones and tablets on this network can use the dock). Switch it on in the dock: Settings → General');
 }
 
 /** WebSocket server on in one OBS; .env made to match. */
@@ -475,6 +474,9 @@ async function stepPower() {
     if (plugged) ok('On the charger'); else warn('Carrying on, on battery');
   } else if (p.battery) ok(`On the charger${p.percent != null ? ` (${p.percent}%)` : ''}`);
   try { ok(boostPower().text); } catch (err) { warn(`Couldn't turn the power plan up (${errText(err)})`); }
+  if (p.battery) {
+    try { ok(keepAwakeWithLidClosed().text); } catch (err) { warn(`Couldn't stop the laptop sleeping when its lid is closed (${errText(err)}). Keep the lid open.`); }
+  }
 }
 
 /** No Windows Update restarts during the day (active hours), and a restart it's waiting for. */
@@ -724,6 +726,13 @@ async function phase2(mainExe, replayExe, replaysOn, mainConfig) {
   if (main.status.connected || replay?.status.connected) {
     step(76, 'Checking scenes, sources and cameras');
     const r = await run();
+    // somewhere to stream to (start.bat can't fill in the stream key: it's the person's own)
+    if (main.status.connected) {
+      try {
+        const problem = streamSettingsProblem(await main.call('GetStreamServiceSettings'));
+        if (problem) warn(`Main OBS: ${problem} ${STREAM_KEY_FIX}`); else ok('Main OBS: stream key set');
+      } catch {}
+    }
     // the Camera keys scene (OBS hotkeys for the cameras): made now if it's new; its keys go into OBS's files
     // while OBS is closed, so the first time OBS is reopened once
     let keysRestart = false;
